@@ -109,6 +109,13 @@ export interface VideoEditSpecs {
 
 export type VideoFormat = 'long' | 'short';
 
+export interface VideoResearchLink {
+  id: string;
+  label: string;
+  url: string;
+  note?: string;
+}
+
 export interface Video extends BaseEntity {
   channelId: string;
   title: string;
@@ -122,6 +129,7 @@ export interface Video extends BaseEntity {
   keywords?: string[];
   referenceUrl?: string;
   score?: number;
+  researchLinks?: VideoResearchLink[];
   stage: PipelineStage;
   stageChangedAt?: string;
   priority: PriorityLevel;

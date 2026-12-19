@@ -10,6 +10,7 @@ import { ChannelOverviewPage, ChannelOverviewSkeleton } from '@/src/components/c
 import { ChannelPublishedVideosPage } from '@/src/components/channel/ChannelPublishedVideosPage';
 import { ChannelSettingsTab } from '@/src/components/channel/ChannelSettingsTab';
 import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
+import { VideoDetailPage } from '@/src/pages/VideoDetailPage';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
 import { cn, formatCompactNumber, formatDateTime, formatSubscriberCount } from '@/src/lib/utils';
@@ -29,6 +30,9 @@ export function ChannelPage() {
   const isOverview = Boolean(
     matchPath('/channel/:id/overview', location.pathname) ||
       matchPath('/channel/:id', location.pathname)
+  );
+  const isIdeaDetail = Boolean(
+    matchPath('/channel/:id/ideas/:videoId', location.pathname)
   );
 
   const channel = useMemo(() => channels.find((c) => c.id === id), [channels, id]);
@@ -78,7 +82,7 @@ export function ChannelPage() {
     }
   }
 
-  if (isOverview) {
+  if (isOverview || isIdeaDetail) {
     return <Outlet context={{ channel, channelVideos, channelSnapshots } satisfies ChannelOutletContext} />;
   }
 
@@ -159,6 +163,10 @@ export function ChannelIdeasRoute() {
   const [searchParams] = useSearchParams();
   const stageQuery = searchParams.get('stage') || 'all';
   return <ChannelIdeasPage channel={channel} channelVideos={channelVideos} initialStageFilter={stageQuery} />;
+}
+
+export function ChannelIdeaDetailRoute() {
+  return <VideoDetailPage />;
 }
 
 export function ChannelVideosPlaceholderRoute() {

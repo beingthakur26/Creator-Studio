@@ -132,7 +132,7 @@ function IdeaCard({
 
   return (
     <Link
-      to={`/video/${video.id}`}
+      to={`/channel/${video.channelId}/ideas/${video.id}`}
       className="group rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden flex flex-col hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500"
     >
       {/* Thumbnail preview or colored header */}

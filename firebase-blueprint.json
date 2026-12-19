@@ -57,6 +57,7 @@
         "keywords": { "type": "array" },
         "referenceUrl": { "type": "string", "maxLength": 500 },
         "score": { "type": "number" },
+        "researchLinks": { "type": "array" },
         "stage": {
           "type": "string",
           "enum": ["Idea", "Approved", "Researching", "Scripting", "Script Done", "Production", "Editing", "Ready", "Scheduled", "Published", "Analyzed"]

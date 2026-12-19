@@ -79,6 +79,26 @@ service cloud.firestore {
       );
     }
 
+    function isValidResearchLinks(data) {
+      return !('researchLinks' in data) || (
+        data.researchLinks is list
+        && data.researchLinks.size() <= 100
+        && (data.researchLinks.size() == 0 || (
+          data.researchLinks[0] is map
+          && data.researchLinks[0].keys().hasOnly(['id', 'label', 'url', 'note'])
+          && data.researchLinks[0].keys().hasAll(['id', 'label', 'url'])
+          && data.researchLinks[0].id is string
+          && data.researchLinks[0].id.size() > 0
+          && data.researchLinks[0].id.size() <= 128
+          && data.researchLinks[0].label is string
+          && data.researchLinks[0].label.size() <= 160
+          && data.researchLinks[0].url is string
+          && data.researchLinks[0].url.size() <= 1000
+          && (!('note' in data.researchLinks[0]) || (data.researchLinks[0].note is string && data.researchLinks[0].note.size() <= 1000))
+        ))
+      );
+    }
+
     function isBoundedStrList(data, key, maxLen) {
       return data[key] is list
         && data[key].size() <= maxLen
@@ -157,6 +177,7 @@ service cloud.firestore {
         && (!('keywords' in data) || isBoundedStrList(data, 'keywords', 50))
         && optStr(data, 'referenceUrl', 500)
         && (!('score' in data) || (data.score is number && data.score >= 1 && data.score <= 5))
+        && isValidResearchLinks(data)
         && data.stage in ['Idea', 'Approved', 'Researching', 'Scripting', 'Script Done', 'Production', 'Editing', 'Ready', 'Scheduled', 'Published', 'Analyzed']
         && optStr(data, 'stageChangedAt', 64)
         && data.priority in ['low', 'med', 'high']
@@ -334,7 +355,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(videoId)
         && incoming().keys().hasAll(['userId', 'channelId', 'title', 'titleOptions', 'stage', 'priority', 'tags', 'checklist', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'title', 'titleOptions', 'hook', 'summary', 'cta', 'angle', 'targetLength', 'format', 'keywords', 'referenceUrl', 'score', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl', 'duration', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'title', 'titleOptions', 'hook', 'summary', 'cta', 'angle', 'targetLength', 'format', 'keywords', 'referenceUrl', 'score', 'researchLinks', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl', 'duration', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidVideo(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -350,7 +371,7 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'stageChangedAt', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'title', 'titleOptions', 'hook', 'summary', 'cta', 'angle', 'targetLength', 'format', 'keywords', 'referenceUrl', 'score', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl', 'duration', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'title', 'titleOptions', 'hook', 'summary', 'cta', 'angle', 'targetLength', 'format', 'keywords', 'referenceUrl', 'score', 'researchLinks', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl', 'duration', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'updatedAt'])
         );
       allow delete: if isVerifiedUser() && isValidId(videoId) && isOwnerResource();
     }

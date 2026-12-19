@@ -8,6 +8,7 @@ import {
   ChannelAssetsRoute,
   ChannelCalendarRoute,
   ChannelCompetitorsRoute,
+  ChannelIdeaDetailRoute,
   ChannelIdeasRoute,
   ChannelOverviewRoute,
   ChannelPage,
@@ -17,7 +18,26 @@ import {
 import { DashboardPage } from '@/src/pages/DashboardPage';
 import { LoginPage } from '@/src/pages/LoginPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
-import { VideoDetailPage } from '@/src/pages/VideoDetailPage';
+import { useStudio } from '@/src/contexts/StudioContext';
+import { useParams } from 'react-router-dom';
+
+function LegacyVideoRedirect() {
+  const { id } = useParams<{ id: string }>();
+  const { videos, loading } = useStudio();
+  const match = videos.find((v) => v.id === id);
+
+  if (match) {
+    return <Navigate to={`/channel/${match.channelId}/ideas/${match.id}`} replace />;
+  }
+  if (loading) {
+    return (
+      <div className="min-h-[40vh] flex items-center justify-center">
+        <div className="w-6 h-6 rounded-full border-2 border-slate-300 border-t-blue-600 animate-spin" aria-label="Loading" />
+      </div>
+    );
+  }
+  return <Navigate to="/" replace />;
+}
 
 function AuthGate() {
   const { user, authReady, isAllowed } = useAuth();
@@ -42,6 +62,7 @@ function AuthGate() {
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<ChannelOverviewRoute />} />
             <Route path="ideas" element={<ChannelIdeasRoute />} />
+            <Route path="ideas/:videoId" element={<ChannelIdeaDetailRoute />} />
             <Route path="videos" element={<ChannelVideosPlaceholderRoute />} />
             <Route path="calendar" element={<ChannelCalendarRoute />} />
             <Route path="competitors" element={<ChannelCompetitorsRoute />} />
@@ -50,7 +71,7 @@ function AuthGate() {
             <Route path="settings" element={<ChannelSettingsRoute />} />
             <Route path="*" element={<Navigate to="overview" replace />} />
           </Route>
-          <Route path="/video/:id" element={<VideoDetailPage />} />
+          <Route path="/video/:id" element={<LegacyVideoRedirect />} />
           <Route path="/calendar" element={<Navigate to="/" replace />} />
           <Route path="/competitors" element={<Navigate to="/" replace />} />
           <Route path="/stats" element={<Navigate to="/" replace />} />

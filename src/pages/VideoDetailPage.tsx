@@ -1,119 +1,554 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { deleteField, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2 } from 'lucide-react';
-import { AiBadge, ChannelAvatar, EmptyState, LoadingRows } from '@/src/components/ui/Primitives';
+import { AlertCircle, ArrowLeft, Check, Loader2, Trash2 } from 'lucide-react';
+import { ChannelAvatar, EmptyState, LoadingRows, Modal } from '@/src/components/ui/Primitives';
+import { VideoBriefTab, type VideoBriefDraft } from '@/src/components/video/VideoBriefTab';
 import { VideoEditNotesTab } from '@/src/components/video/VideoEditNotesTab';
-import { VideoIdeaDetailsTab } from '@/src/components/video/VideoIdeaDetailsTab';
 import { VideoMetricsTab } from '@/src/components/video/VideoMetricsTab';
 import { VideoPublishTab } from '@/src/components/video/VideoPublishTab';
+import { VideoResearchTab } from '@/src/components/video/VideoResearchTab';
 import { VideoScriptTab } from '@/src/components/video/VideoScriptTab';
 import { VideoThumbnailTab } from '@/src/components/video/VideoThumbnailTab';
-import { VideoTitlesTab } from '@/src/components/video/VideoTitlesTab';
-import { activityRepo } from '@/src/data/repositories';
 import { useStudio } from '@/src/contexts/StudioContext';
-import { PIPELINE_STAGES } from '@/src/lib/constants';
-import { cn, formatDateShort, formatDateTime, getChecklistProgress } from '@/src/lib/utils';
-import type { ActivityLog, PipelineStage, Video } from '@/src/types/models';
+import { activityRepo } from '@/src/data/repositories';
+import { PIPELINE_STAGES, PRIORITY_OPTIONS } from '@/src/lib/constants';
+import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
+import {
+  cn,
+  getChecklistProgress,
+  isValidSafeUrl,
+  toDateInputValue,
+} from '@/src/lib/utils';
+import type {
+  PipelineStage,
+  PriorityLevel,
+  Video,
+  VideoFormat,
+  VideoResearchLink,
+} from '@/src/types/models';
 
-type VideoTab = 'details' | 'script' | 'thumbnail' | 'titles' | 'edit' | 'publish' | 'metrics' | 'activity';
+type VideoSection =
+  | 'brief'
+  | 'script'
+  | 'thumbnails'
+  | 'research'
+  | 'edit'
+  | 'publish'
+  | 'metrics'
+  | 'assets';
 
-const VIDEO_TABS: { key: VideoTab; label: string }[] = [
-  { key: 'details', label: 'Details' },
+type SaveStatus = 'saved' | 'saving' | 'error';
+
+const AUTOSAVE_DEBOUNCE_MS = 1500;
+
+const VIDEO_SECTIONS: { key: VideoSection; label: string }[] = [
+  { key: 'brief', label: 'Brief' },
   { key: 'script', label: 'Script' },
-  { key: 'thumbnail', label: 'Thumbnail' },
-  { key: 'titles', label: 'Titles & Hooks' },
+  { key: 'thumbnails', label: 'Thumbnails' },
+  { key: 'research', label: 'Research' },
   { key: 'edit', label: 'Edit notes' },
   { key: 'publish', label: 'Publish' },
   { key: 'metrics', label: 'Metrics' },
-  { key: 'activity', label: 'Activity' },
+  { key: 'assets', label: 'Assets' },
 ];
 
-export function VideoDetailPage() {
-  const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
-  const { videos, channels, loading, updateVideo, moveVideoStage, deleteVideo, notify } = useStudio();
-  const [tab, setTab] = useState<VideoTab>('script');
-  const [logs, setLogs] = useState<ActivityLog[]>([]);
+interface EditableDraft extends VideoBriefDraft {
+  priority: PriorityLevel;
+  publishAtDate: string;
+  notes: string;
+  researchLinks: VideoResearchLink[];
+}
 
-  const video = useMemo(() => videos.find((v) => v.id === id), [videos, id]);
+function buildDraftFromVideo(video: Video): EditableDraft {
+  return {
+    title: video.title,
+    titleOptions: video.titleOptions?.length ? [...video.titleOptions] : [video.title],
+    summary: video.summary || '',
+    hook: video.hook || '',
+    cta: video.cta || '',
+    angle: video.angle || '',
+    targetLength: typeof video.targetLength === 'number' ? String(video.targetLength) : '',
+    format: video.format || '',
+    keywordsText: (video.keywords || []).join(', '),
+    referenceUrl: video.referenceUrl || '',
+    score: typeof video.score === 'number' ? video.score : null,
+    priority: video.priority,
+    publishAtDate: toDateInputValue(video.publishAt),
+    notes: video.notes || '',
+    researchLinks: Array.isArray(video.researchLinks) ? [...video.researchLinks] : [],
+  };
+}
+
+function parseKeywords(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean)
+    )
+  ).slice(0, 50);
+}
+
+const CLEARABLE_KEYS = new Set(['targetLength', 'format', 'score']);
+
+export function VideoDetailPage() {
+  const params = useParams<{ id?: string; videoId?: string }>();
+  const resolvedVideoId = params.videoId || params.id;
+  const navigate = useNavigate();
+
+  const {
+    videos,
+    channels,
+    loading,
+    updateVideo,
+    moveVideoStage,
+    deleteVideo,
+    refreshAll,
+    notify,
+  } = useStudio();
+
+  const [section, setSection] = useState<VideoSection>('brief');
+  const [draft, setDraft] = useState<EditableDraft | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+
+  const pendingPatchRef = useRef<Record<string, unknown>>({});
+  const pendingClearsRef = useRef<Set<string>>(new Set());
+  const timerRef = useRef<number | null>(null);
+  const savingInFlightRef = useRef(false);
+  const activeVideoIdRef = useRef<string | null>(null);
+  const loadedVideoRef = useRef<Video | null>(null);
+
+  const video = useMemo(
+    () => videos.find((v) => v.id === resolvedVideoId),
+    [videos, resolvedVideoId]
+  );
   const channel = useMemo(
     () => channels.find((c) => c.id === video?.channelId),
     [channels, video?.channelId]
   );
 
+  loadedVideoRef.current = video || null;
+
+  // Initialize draft when navigating to a different video
   useEffect(() => {
-    if (!video || tab !== 'activity') return;
-    activityRepo.listByVideo(video.id).then(setLogs).catch(() => {});
-  }, [video, tab]);
+    if (!video) return;
+    if (activeVideoIdRef.current !== video.id) {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      activeVideoIdRef.current = video.id;
+      pendingPatchRef.current = {};
+      pendingClearsRef.current = new Set();
+      setDraft(buildDraftFromVideo(video));
+      setSaveStatus('saved');
+      setSaveError(null);
+      setIsDirty(false);
+    }
+  }, [video]);
+
+  // Clear pending timer on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  // Warn before closing/reloading tab with unsaved changes
+  useEffect(() => {
+    if (!isDirty) return;
+    function handleBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  const flushSave = useCallback(async (): Promise<boolean> => {
+    const vidId = activeVideoIdRef.current;
+    if (!vidId) return true;
+
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+
+    const patchSnapshot = { ...pendingPatchRef.current };
+    const clearSnapshot = new Set(pendingClearsRef.current);
+
+    if (Object.keys(patchSnapshot).length === 0 && clearSnapshot.size === 0) {
+      if (!savingInFlightRef.current) {
+        setIsDirty(false);
+        setSaveStatus('saved');
+        setSaveError(null);
+      }
+      return true;
+    }
+
+    if (savingInFlightRef.current) {
+      return false;
+    }
+
+    // Clear queued snapshot before awaiting network so concurrent edits stay queued
+    pendingPatchRef.current = {};
+    pendingClearsRef.current = new Set();
+    savingInFlightRef.current = true;
+    setSaveStatus('saving');
+    setSaveError(null);
+
+    try {
+      const currentVideo = loadedVideoRef.current;
+      const effectiveClears = Array.from(clearSnapshot).filter((key) => {
+        if (!currentVideo) return false;
+        return (currentVideo as unknown as Record<string, unknown>)[key] !== undefined;
+      });
+
+      if (effectiveClears.length > 0) {
+        const firestorePatch: Record<string, unknown> = {
+          ...patchSnapshot,
+          updatedAt: serverTimestamp(),
+        };
+        for (const key of effectiveClears) {
+          firestorePatch[key] = deleteField();
+        }
+        try {
+          await updateDoc(doc(db, 'videos', vidId), firestorePatch);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `videos/${vidId}`);
+        }
+        await refreshAll();
+      } else if (Object.keys(patchSnapshot).length > 0) {
+        await updateVideo(vidId, patchSnapshot as Partial<Video>);
+      }
+
+      const stillPending =
+        Object.keys(pendingPatchRef.current).length > 0 ||
+        pendingClearsRef.current.size > 0;
+
+      if (stillPending) {
+        setIsDirty(true);
+        setSaveStatus('saving');
+        timerRef.current = window.setTimeout(() => {
+          void flushSave();
+        }, AUTOSAVE_DEBOUNCE_MS);
+      } else {
+        setIsDirty(false);
+        setSaveStatus('saved');
+        setSaveError(null);
+      }
+      return true;
+    } catch (err: unknown) {
+      // Restore failed snapshot without overwriting newer edits
+      pendingPatchRef.current = {
+        ...patchSnapshot,
+        ...pendingPatchRef.current,
+      };
+      for (const k of clearSnapshot) {
+        if (!(k in pendingPatchRef.current)) {
+          pendingClearsRef.current.add(k);
+        }
+      }
+      const msg = err instanceof Error ? err.message : 'Autosave failed.';
+      setSaveStatus('error');
+      setSaveError(msg);
+      setIsDirty(true);
+      return false;
+    } finally {
+      savingInFlightRef.current = false;
+    }
+  }, [refreshAll, updateVideo]);
+
+  const queuePatch = useCallback(
+    (patch: Record<string, unknown>, clears: string[] = []) => {
+      for (const [k, v] of Object.entries(patch)) {
+        pendingPatchRef.current[k] = v;
+        if (CLEARABLE_KEYS.has(k)) {
+          pendingClearsRef.current.delete(k);
+        }
+      }
+      for (const k of clears) {
+        delete pendingPatchRef.current[k];
+        pendingClearsRef.current.add(k);
+      }
+
+      setIsDirty(true);
+      setSaveStatus('saving');
+      setSaveError(null);
+
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+      timerRef.current = window.setTimeout(() => {
+        void flushSave();
+      }, AUTOSAVE_DEBOUNCE_MS);
+    },
+    [flushSave]
+  );
+
+  function updateDraft(patch: Partial<EditableDraft>) {
+    setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+
+    const fsPatch: Record<string, unknown> = {};
+    const clears: string[] = [];
+
+    if ('title' in patch) {
+      const clean = (patch.title || '').trim().slice(0, 200);
+      if (clean) {
+        fsPatch.title = clean;
+      } else {
+        setIsDirty(true);
+        setSaveStatus('error');
+        setSaveError('Title cannot be empty.');
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        return;
+      }
+    }
+
+    if ('titleOptions' in patch && patch.titleOptions) {
+      fsPatch.titleOptions = patch.titleOptions.slice(0, 50);
+    }
+    if ('summary' in patch) {
+      fsPatch.summary = (patch.summary || '').trim().slice(0, 2000);
+    }
+    if ('hook' in patch) {
+      fsPatch.hook = (patch.hook || '').trim().slice(0, 2000);
+    }
+    if ('cta' in patch) {
+      fsPatch.cta = (patch.cta || '').trim().slice(0, 500);
+    }
+    if ('angle' in patch) {
+      fsPatch.angle = (patch.angle || '').trim().slice(0, 500);
+    }
+    if ('targetLength' in patch) {
+      const raw = (patch.targetLength || '').trim();
+      if (raw === '') {
+        clears.push('targetLength');
+      } else {
+        const n = Number(raw);
+        if (Number.isFinite(n) && n >= 0 && n <= 1440) {
+          fsPatch.targetLength = n;
+        }
+      }
+    }
+    if ('format' in patch) {
+      const fmt = patch.format as '' | VideoFormat;
+      if (fmt === 'long' || fmt === 'short') {
+        fsPatch.format = fmt;
+      } else {
+        clears.push('format');
+      }
+    }
+    if ('keywordsText' in patch) {
+      fsPatch.keywords = parseKeywords(patch.keywordsText || '');
+    }
+    if ('referenceUrl' in patch) {
+      const raw = (patch.referenceUrl || '').trim().slice(0, 500);
+      if (raw === '' || isValidSafeUrl(raw)) {
+        fsPatch.referenceUrl = raw;
+      }
+    }
+    if ('score' in patch) {
+      if (typeof patch.score === 'number' && patch.score >= 1 && patch.score <= 5) {
+        fsPatch.score = Math.round(patch.score);
+      } else {
+        clears.push('score');
+      }
+    }
+    if ('priority' in patch && patch.priority) {
+      fsPatch.priority = patch.priority;
+    }
+    if ('publishAtDate' in patch) {
+      const d = (patch.publishAtDate || '').trim();
+      fsPatch.publishAt = d ? new Date(`${d}T12:00:00`).toISOString() : '';
+    }
+    if ('notes' in patch) {
+      fsPatch.notes = (patch.notes || '').slice(0, 10000);
+    }
+    if ('researchLinks' in patch && patch.researchLinks) {
+      fsPatch.researchLinks = patch.researchLinks.slice(0, 100);
+    }
+
+    if (Object.keys(fsPatch).length > 0 || clears.length > 0) {
+      queuePatch(fsPatch, clears);
+    }
+  }
+
+  async function handleChildPatch(patch: Partial<Video>) {
+    if (!video) return;
+    setSaveStatus('saving');
+    setSaveError(null);
+    try {
+      await updateVideo(video.id, patch);
+      if ('publishAt' in patch) {
+        setDraft((prev) =>
+          prev ? { ...prev, publishAtDate: toDateInputValue(patch.publishAt) } : prev
+        );
+      }
+      setSaveStatus(isDirty ? 'saving' : 'saved');
+    } catch (err: unknown) {
+      setSaveStatus('error');
+      setSaveError(err instanceof Error ? err.message : 'Save failed.');
+      throw err;
+    }
+  }
+
+  async function handleStageChange(next: PipelineStage) {
+    if (!video || next === video.stage) return;
+    setSaveStatus('saving');
+    try {
+      await moveVideoStage(video.id, next);
+      await activityRepo.log(video.id, 'stage', `Moved from ${video.stage} to ${next}`);
+      setSaveStatus(isDirty ? 'saving' : 'saved');
+      notify(`Stage changed to ${next}.`, 'success');
+    } catch (err: unknown) {
+      setSaveStatus('error');
+      setSaveError(err instanceof Error ? err.message : 'Stage update failed.');
+    }
+  }
+
+  async function handleDelete() {
+    if (!video || !channel) return;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setIsDirty(false);
+    await deleteVideo(video.id);
+    navigate(`/channel/${channel.id}/ideas`);
+  }
+
+  function handleBackClick(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (isDirty) {
+      e.preventDefault();
+      setLeaveModalOpen(true);
+    }
+  }
 
   if (loading && !video) return <LoadingRows count={5} />;
-  if (!video || !channel) {
+  if (!video || !channel || !draft) {
     return (
       <div className="space-y-4">
         <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
           <ArrowLeft className="w-4 h-4" /> Dashboard
         </Link>
-        <EmptyState title="Video not found" description="This video may have been deleted." />
+        <EmptyState title="Idea not found" description="This video idea may have been deleted." />
       </div>
     );
   }
 
+  const ideasPath = `/channel/${channel.id}/ideas`;
   const progress = getChecklistProgress(video.checklist);
-
-  async function handlePatch(patch: Partial<Video>) {
-    if (!video) return;
-    await updateVideo(video.id, patch);
-  }
-
-  async function handleStageChange(next: PipelineStage) {
-    if (!video || next === video.stage) return;
-    await moveVideoStage(video.id, next);
-    await activityRepo.log(video.id, 'stage', `Moved from ${video.stage} to ${next}`);
-    notify(`Stage changed to ${next}.`, 'success');
-  }
-
-  async function handleDelete() {
-    if (!video) return;
-    await deleteVideo(video.id);
-    navigate(`/channel/${channel?.id || ''}`);
-  }
 
   return (
     <div className="space-y-5">
       {/* Sticky header */}
       <div className="sticky top-[68px] z-20 -mx-4 md:-mx-6 px-4 md:px-6 pt-3 pb-0 bg-[#F7F8FA]/95 dark:bg-[#0B0D11]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-1">
-            <Link
-              to={`/channel/${channel.id}/ideas`}
-              className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
-            >
-              <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="xs" />
-              <span>{channel.name}</span>
-              <span>·</span>
-              <span>Publish: {formatDateShort(video.publishAt)}</span>
-            </Link>
-            <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-snug">
-              {video.title}
-            </h1>
-          </div>
+        {/* Top row: back link + autosave indicator */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link
+            to={ideasPath}
+            onClick={handleBackClick}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="xs" />
+            <span>Ideas · {channel.name}</span>
+          </Link>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 text-xs">
+            {saveStatus === 'saving' && (
+              <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400" aria-live="polite">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Saving…
+              </span>
+            )}
+            {saveStatus === 'saved' && (
+              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400" aria-live="polite">
+                <Check className="w-3.5 h-3.5" />
+                Saved
+              </span>
+            )}
+            {saveStatus === 'error' && (
+              <span className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400" role="alert">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate max-w-[180px]" title={saveError || 'Error saving'}>
+                  Error
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void flushSave()}
+                  className="underline underline-offset-2 font-medium hover:opacity-80"
+                >
+                  Retry
+                </button>
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Title + controls row */}
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+          <input
+            type="text"
+            aria-label="Video title"
+            value={draft.title}
+            maxLength={200}
+            onChange={(e) => updateDraft({ title: e.target.value })}
+            placeholder="Untitled idea…"
+            className="flex-1 min-w-0 bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-800 focus:border-blue-500 focus:bg-white dark:focus:bg-[#13161C] rounded-lg px-2 py-1 -ml-2 font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none transition-colors"
+          />
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <select
               aria-label="Video pipeline stage"
               value={video.stage}
               onChange={(e) => void handleStageChange(e.target.value as PipelineStage)}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-3 py-1.5 text-xs font-medium"
+              className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-2.5 text-xs font-medium text-slate-800 dark:text-slate-200"
             >
               {PIPELINE_STAGES.map((s) => (
-                <option key={s} value={s}>{s}</option>
+                <option key={s} value={s}>
+                  {s}
+                </option>
               ))}
             </select>
+
+            <input
+              type="date"
+              aria-label="Planned publish date"
+              value={draft.publishAtDate}
+              onChange={(e) => updateDraft({ publishAtDate: e.target.value })}
+              className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-2.5 text-xs font-mono text-slate-800 dark:text-slate-200"
+            />
+
+            <select
+              aria-label="Priority"
+              value={draft.priority}
+              onChange={(e) => updateDraft({ priority: e.target.value as PriorityLevel })}
+              className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-2.5 text-xs font-medium text-slate-800 dark:text-slate-200"
+            >
+              {PRIORITY_OPTIONS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+
             <button
               type="button"
               onClick={() => void handleDelete()}
               aria-label="Delete video"
-              className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -133,16 +568,22 @@ export function VideoDetailPage() {
           </span>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 overflow-x-auto">
-          {VIDEO_TABS.map((t) => (
+        {/* Section navigation tabs (scroll-snap on mobile) */}
+        <div
+          className="flex gap-1 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0"
+          role="tablist"
+          aria-label="Idea sections"
+        >
+          {VIDEO_SECTIONS.map((t) => (
             <button
               key={t.key}
               type="button"
-              onClick={() => setTab(t.key)}
+              role="tab"
+              aria-selected={section === t.key}
+              onClick={() => setSection(t.key)}
               className={cn(
-                'px-3 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0',
-                tab === t.key
+                'snap-start px-3 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0',
+                section === t.key
                   ? 'border-blue-600 text-slate-900 dark:text-white'
                   : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               )}
@@ -153,37 +594,92 @@ export function VideoDetailPage() {
         </div>
       </div>
 
-      {/* Tab content */}
+      {/* Section content */}
       <div>
-        {tab === 'details' && <VideoIdeaDetailsTab video={video} onUpdated={handlePatch} />}
-        {tab === 'script' && <VideoScriptTab video={video} channel={channel} />}
-        {tab === 'thumbnail' && <VideoThumbnailTab video={video} channel={channel} />}
-        {tab === 'titles' && <VideoTitlesTab video={video} channel={channel} onUpdated={handlePatch} />}
-        {tab === 'edit' && <VideoEditNotesTab video={video} onUpdated={handlePatch} />}
-        {tab === 'publish' && <VideoPublishTab video={video} onUpdated={handlePatch} />}
-        {tab === 'metrics' && <VideoMetricsTab video={video} onUpdated={handlePatch} />}
-        {tab === 'activity' && (
-          <div className="max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] divide-y divide-slate-100 dark:divide-slate-800/80">
-            {logs.length === 0 ? (
-              <p className="p-5 text-sm text-slate-500">
-                No activity recorded yet. Stage moves, AI drafts, and metric logs appear here.
-              </p>
-            ) : (
-              logs.map((l) => (
-                <div key={l.id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {l.type === 'ai' && <AiBadge />}
-                    <span className="text-slate-800 dark:text-slate-200 truncate">{l.message}</span>
-                  </div>
-                  <span className="font-mono tabular-nums text-[11px] text-slate-500 shrink-0">
-                    {formatDateTime(l.createdAt)}
-                  </span>
-                </div>
-              ))
-            )}
+        {section === 'brief' && (
+          <VideoBriefTab
+            video={video}
+            channel={channel}
+            draft={draft}
+            onChange={(patch) => updateDraft(patch)}
+          />
+        )}
+        {section === 'script' && <VideoScriptTab video={video} channel={channel} />}
+        {section === 'thumbnails' && <VideoThumbnailTab video={video} channel={channel} />}
+        {section === 'research' && (
+          <VideoResearchTab
+            links={draft.researchLinks}
+            notes={draft.notes}
+            onLinksChange={(next) => updateDraft({ researchLinks: next })}
+            onNotesChange={(next) => updateDraft({ notes: next })}
+          />
+        )}
+        {section === 'edit' && <VideoEditNotesTab video={video} onUpdated={handleChildPatch} />}
+        {section === 'publish' && <VideoPublishTab video={video} onUpdated={handleChildPatch} />}
+        {section === 'metrics' && <VideoMetricsTab video={video} onUpdated={handleChildPatch} />}
+        {section === 'assets' && (
+          <div className="max-w-2xl">
+            <EmptyState
+              title="Assets"
+              description="Coming soon — linking channel music, templates, and B-roll assets to this idea will be added in a later step."
+            />
           </div>
         )}
       </div>
+
+      {/* Unsaved changes leave confirmation */}
+      <Modal
+        open={leaveModalOpen}
+        title="Unsaved changes"
+        onClose={() => setLeaveModalOpen(false)}
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            You have unsaved edits on this idea. Save them before leaving?
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setLeaveModalOpen(false)}
+              className="px-3.5 py-2 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (timerRef.current !== null) {
+                  window.clearTimeout(timerRef.current);
+                  timerRef.current = null;
+                }
+                pendingPatchRef.current = {};
+                pendingClearsRef.current = new Set();
+                setIsDirty(false);
+                setLeaveModalOpen(false);
+                navigate(ideasPath);
+              }}
+              className="px-3.5 py-2 text-xs font-medium rounded-lg border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+            >
+              Leave without saving
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void flushSave().then((ok) => {
+                  if (ok) {
+                    setLeaveModalOpen(false);
+                    navigate(ideasPath);
+                  }
+                });
+              }}
+              className="px-3.5 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+            >
+              Save &amp; leave
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
