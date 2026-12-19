@@ -6,6 +6,9 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const disableHmr =
+    process.env.DISABLE_HMR === 'true' ||
+    Boolean(process.env.APP_URL?.includes('.run.app'));
   return {
     plugins: [
       react(),
@@ -113,8 +116,9 @@ export default defineConfig(() => {
       },
     },
     server: {
-      hmr: process.env.DISABLE_HMR !== 'true',
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      hmr: !disableHmr,
+      ...(disableHmr ? {ws: false as const} : {}),
+      watch: disableHmr ? null : {},
     },
   };
 });
