@@ -15,6 +15,7 @@ const MAX_SYSTEM_CHARS = 24_000;
 const MAX_SCHEMA_CHARS = 20_000;
 const MAX_TOOLS = 16;
 const MODEL_NAME_PATTERN = /^[a-zA-Z0-9._:/-]{1,100}$/;
+const EXTRA_ALLOWED_MODEL = 'gemini-3.5-flash-lite';
 
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
@@ -59,7 +60,7 @@ const AiRequestSchema = z.object({
   system: z.string().max(MAX_SYSTEM_CHARS).optional(),
   responseSchema: z.record(z.string(), z.unknown()).optional(),
   tools: z.array(ToolSchema).max(MAX_TOOLS).optional(),
-  model: z.string().trim().regex(MODEL_NAME_PATTERN).optional(),
+  model: z.string().trim().max(100).optional(),
 });
 
 type AiMessage = z.infer<typeof MessageSchema>;
@@ -703,11 +704,19 @@ export async function handleAiRequest(req: NodeReq, res: NodeRes): Promise<void>
       return;
     }
 
-    const model = parsed.data.model || process.env.MODEL_DEFAULT?.trim() || '';
+    const modelDefault = process.env.MODEL_DEFAULT?.trim() || '';
+    const allowedModels = new Set<string>([EXTRA_ALLOWED_MODEL]);
+    if (modelDefault && MODEL_NAME_PATTERN.test(modelDefault)) {
+      allowedModels.add(modelDefault);
+    }
+
+    const requestedModel = parsed.data.model?.trim() || '';
+    const model =
+      requestedModel && allowedModels.has(requestedModel) ? requestedModel : modelDefault;
     if (!model || !MODEL_NAME_PATTERN.test(model)) {
       sendJson(res, 400, {
         error: 'missing_model',
-        message: 'No valid model provided and MODEL_DEFAULT is not configured on the server.',
+        message: 'No allowed model selected and MODEL_DEFAULT is not configured on the server.',
       });
       return;
     }

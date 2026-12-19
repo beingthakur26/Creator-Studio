@@ -95,7 +95,7 @@ export const ASSET_TYPES: { value: AssetType; label: string }[] = [
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export const AI_MODELS = [
-  { id: 'gemini-helium', label: 'Gemini Helium (Recommended)' },
+  { id: '', label: 'Default (Recommended)' },
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Fast)' },
 ];
 

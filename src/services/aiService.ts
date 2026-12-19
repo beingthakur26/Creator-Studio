@@ -112,18 +112,27 @@ const IdeaListSchema = z.object({
 });
 
 const MODEL_STORAGE_KEY = 'cs_ai_model';
+const DEFAULT_MODEL_ID = '';
+const LEGACY_MODEL_IDS = new Set(['gemini-helium']);
 
 export function getPreferredAiModel(): string {
   try {
-    return localStorage.getItem(MODEL_STORAGE_KEY) || 'gemini-helium';
+    const stored = localStorage.getItem(MODEL_STORAGE_KEY);
+    if (!stored || LEGACY_MODEL_IDS.has(stored)) {
+      if (stored) {
+        localStorage.setItem(MODEL_STORAGE_KEY, DEFAULT_MODEL_ID);
+      }
+      return DEFAULT_MODEL_ID;
+    }
+    return stored;
   } catch {
-    return 'gemini-helium';
+    return DEFAULT_MODEL_ID;
   }
 }
 
 export function setPreferredAiModel(model: string): void {
   try {
-    localStorage.setItem(MODEL_STORAGE_KEY, model);
+    localStorage.setItem(MODEL_STORAGE_KEY, LEGACY_MODEL_IDS.has(model) ? DEFAULT_MODEL_ID : model);
   } catch {
     // ignore storage errors
   }
