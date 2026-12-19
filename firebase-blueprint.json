@@ -32,6 +32,8 @@
         "color": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^#[0-9a-fA-F]{3,8}$" },
         "status": { "type": "string", "enum": ["active", "planned", "paused"] },
         "lastSyncedAt": { "type": "string", "maxLength": 64 },
+        "weeklyAiReview": { "type": "string", "maxLength": 8000 },
+        "weeklyAiReviewAt": { "type": "string", "maxLength": 64 },
         "stats": { "type": "object" },
         "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -63,6 +65,7 @@
           "enum": ["Idea", "Approved", "Researching", "Scripting", "Script Done", "Production", "Editing", "Ready", "Scheduled", "Published", "Analyzed"]
         },
         "stageChangedAt": { "type": "string", "maxLength": 64 },
+        "stageHistory": { "type": "array" },
         "priority": { "type": "string", "enum": ["low", "med", "high"] },
         "publishAt": { "type": "string", "maxLength": 64 },
         "publishedAt": { "type": "string", "maxLength": 64 },

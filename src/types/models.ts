@@ -77,6 +77,8 @@ export interface Channel extends BaseEntity {
   color: string;
   status: ChannelStatus;
   lastSyncedAt?: string;
+  weeklyAiReview?: string;
+  weeklyAiReviewAt?: string;
   stats: ChannelStats;
 }
 
@@ -116,6 +118,11 @@ export interface VideoResearchLink {
   note?: string;
 }
 
+export interface StageHistoryEntry {
+  stage: PipelineStage;
+  at: string;
+}
+
 export interface Video extends BaseEntity {
   channelId: string;
   title: string;
@@ -132,6 +139,7 @@ export interface Video extends BaseEntity {
   researchLinks?: VideoResearchLink[];
   stage: PipelineStage;
   stageChangedAt?: string;
+  stageHistory?: StageHistoryEntry[];
   priority: PriorityLevel;
   publishAt?: string;
   publishedAt?: string;

@@ -211,17 +211,30 @@ export function StudioProvider({ children }: { children: ReactNode }) {
 
   const moveVideoStage = useCallback(async (id: string, stage: PipelineStage) => {
     const now = new Date().toISOString();
+    const target = videos.find((v) => v.id === id);
+    const existingHistory = target?.stageHistory?.length
+      ? target.stageHistory
+      : target
+      ? [{ stage: target.stage, at: target.stageChangedAt || target.createdAt }]
+      : [];
+    const nextHistory =
+      target && target.stage === stage && existingHistory.length > 0
+        ? existingHistory.slice(-100)
+        : [...existingHistory, { stage, at: now }].slice(-100);
+
     setVideos((prev) =>
-      prev.map((v) => (v.id === id ? { ...v, stage, stageChangedAt: now, updatedAt: now } : v))
+      prev.map((v) =>
+        v.id === id ? { ...v, stage, stageChangedAt: now, stageHistory: nextHistory, updatedAt: now } : v
+      )
     );
     try {
-      await videoRepo.moveStage(id, stage);
+      await videoRepo.moveStage(id, stage, nextHistory);
     } catch (err) {
       notify('Could not update stage. Refreshing…', 'error');
       await refreshAll();
       throw err;
     }
-  }, [notify, refreshAll]);
+  }, [notify, refreshAll, videos]);
 
   const deleteVideo = useCallback(async (id: string) => {
     await videoRepo.remove(id);

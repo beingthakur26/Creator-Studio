@@ -9,6 +9,7 @@ import type {
   CompetitorVideo,
   PipelineStage,
   ScriptVersion,
+  StageHistoryEntry,
   StudioTask,
   ThumbnailOption,
   Video,
@@ -81,6 +82,9 @@ export const videoRepo = {
         : undefined;
     const format = input.format === 'long' || input.format === 'short' ? input.format : undefined;
 
+    const nowIso = new Date().toISOString();
+    const initialStage = input.stage || 'Idea';
+
     return createOwnedDoc<Video>('videos', 'vid', {
       channelId: input.channelId,
       title: input.title.trim().slice(0, 200),
@@ -94,8 +98,9 @@ export const videoRepo = {
       keywords,
       referenceUrl: input.referenceUrl !== undefined ? input.referenceUrl.trim().slice(0, 500) : undefined,
       score,
-      stage: input.stage || 'Idea',
-      stageChangedAt: new Date().toISOString(),
+      stage: initialStage,
+      stageChangedAt: nowIso,
+      stageHistory: [{ stage: initialStage, at: nowIso }],
       priority: input.priority || 'med',
       publishAt: input.publishAt || '',
       tags: [],
@@ -108,8 +113,14 @@ export const videoRepo = {
   },
   update: (id: string, patch: Partial<Omit<Video, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>) =>
     updateOwnedDoc('videos', id, patch as Record<string, unknown>),
-  moveStage: (id: string, stage: PipelineStage) =>
-    updateOwnedDoc('videos', id, { stage, stageChangedAt: new Date().toISOString() }),
+  moveStage: (id: string, stage: PipelineStage, stageHistory?: StageHistoryEntry[]) => {
+    const nowIso = new Date().toISOString();
+    const patch: Record<string, unknown> = { stage, stageChangedAt: nowIso };
+    if (stageHistory) {
+      patch.stageHistory = stageHistory.slice(-100);
+    }
+    return updateOwnedDoc('videos', id, patch);
+  },
   remove: (id: string) => deleteOwnedDoc('videos', id),
 };
 
