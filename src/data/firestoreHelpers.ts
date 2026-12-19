@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
   query,
   serverTimestamp,
@@ -52,15 +53,25 @@ export function hydrateEntity<T>(id: string, data: DocumentData): T {
 
 export async function listByUser<T>(collectionName: string, maxRows = 250): Promise<T[]> {
   const uid = requireUid();
+  const q = query(
+    collection(db, collectionName),
+    where('userId', '==', uid),
+    limit(maxRows)
+  );
   try {
-    const q = query(
-      collection(db, collectionName),
-      where('userId', '==', uid),
-      limit(maxRows)
-    );
-    const snap = await getDocs(q);
+    const snap = await getDocsFromServer(q);
     return snap.docs.map((d) => hydrateEntity<T>(d.id, d.data()));
   } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (code === 'unavailable' || msg.includes('offline') || msg.includes('unavailable')) {
+      try {
+        const cached = await getDocs(q);
+        return cached.docs.map((d) => hydrateEntity<T>(d.id, d.data()));
+      } catch (fallbackError) {
+        handleFirestoreError(fallbackError, OperationType.LIST, collectionName);
+      }
+    }
     handleFirestoreError(error, OperationType.LIST, collectionName);
   }
 }

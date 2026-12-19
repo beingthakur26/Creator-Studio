@@ -1,11 +1,29 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type TouchEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Columns3, Plus, Table2 } from 'lucide-react';
+import { Columns3, GripVertical, Plus, Table2 } from 'lucide-react';
 import { EmptyState } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { PIPELINE_STAGES } from '@/src/lib/constants';
 import { cn, formatDateShort, getChecklistProgress } from '@/src/lib/utils';
 import type { Channel, PipelineStage, PriorityLevel, Video } from '@/src/types/models';
+
+interface TouchDragPreview {
+  videoId: string;
+  title: string;
+  x: number;
+  y: number;
+}
+
+interface TouchOrigin {
+  videoId: string;
+  title: string;
+  startX: number;
+  startY: number;
+}
+
+const LONG_PRESS_MS = 180;
+const MOVE_CANCEL_PX = 10;
+const AUTO_SCROLL_EDGE_PX = 48;
 
 export function ChannelVideosTab({
   channel,
@@ -24,6 +42,16 @@ export function ChannelVideosTab({
   const [query, setQuery] = useState('');
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropStage, setDropStage] = useState<PipelineStage | null>(null);
+  const [touchDrag, setTouchDrag] = useState<TouchDragPreview | null>(null);
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const videosRef = useRef(videos);
+  videosRef.current = videos;
+  const touchTimerRef = useRef<number | null>(null);
+  const touchOriginRef = useRef<TouchOrigin | null>(null);
+  const touchDraggingRef = useRef(false);
+  const dropStageRef = useRef<PipelineStage | null>(null);
+  const suppressClickRef = useRef(false);
 
   const batchTags = useMemo(() => {
     const set = new Set<string>();
@@ -46,18 +74,151 @@ export function ChannelVideosTab({
     });
   }, [videos, stageFilter, priorityFilter, batchFilter, query]);
 
-  async function handleDrop(stage: PipelineStage) {
-    setDropStage(null);
-    if (!draggingId) return;
-    const vid = videos.find((v) => v.id === draggingId);
-    setDraggingId(null);
-    if (!vid || vid.stage === stage) return;
-    try {
-      await moveVideoStage(vid.id, stage);
-      notify(`Moved to ${stage}.`, 'success');
-    } catch {
-      // handled in context
+  const moveVideoToStage = useCallback(
+    async (videoId: string, stage: PipelineStage) => {
+      const vid = videosRef.current.find((v) => v.id === videoId);
+      if (!vid || vid.stage === stage) return;
+      try {
+        await moveVideoStage(vid.id, stage);
+        notify(`Moved to ${stage}.`, 'success');
+      } catch {
+        // handled in context
+      }
+    },
+    [moveVideoStage, notify]
+  );
+
+  const clearTouchTimer = useCallback(() => {
+    if (touchTimerRef.current !== null) {
+      window.clearTimeout(touchTimerRef.current);
+      touchTimerRef.current = null;
     }
+  }, []);
+
+  useEffect(() => {
+    function findStageAtPoint(x: number, y: number): PipelineStage | null {
+      const el = document.elementFromPoint(x, y);
+      const stageEl = el?.closest('[data-stage]') as HTMLElement | null;
+      const stage = stageEl?.dataset.stage;
+      return stage && PIPELINE_STAGES.includes(stage as PipelineStage)
+        ? (stage as PipelineStage)
+        : null;
+    }
+
+    function handleTouchMove(e: globalThis.TouchEvent) {
+      const origin = touchOriginRef.current;
+      if (!origin || e.touches.length === 0) return;
+      const touch = e.touches[0];
+
+      if (!touchDraggingRef.current) {
+        if (Math.hypot(touch.clientX - origin.startX, touch.clientY - origin.startY) > MOVE_CANCEL_PX) {
+          clearTouchTimer();
+          touchOriginRef.current = null;
+        }
+        return;
+      }
+
+      e.preventDefault();
+      setTouchDrag({ videoId: origin.videoId, title: origin.title, x: touch.clientX, y: touch.clientY });
+
+      const target = findStageAtPoint(touch.clientX, touch.clientY);
+      if (target !== dropStageRef.current) {
+        dropStageRef.current = target;
+        setDropStage(target);
+      }
+
+      const scroller = scrollContainerRef.current;
+      if (scroller) {
+        const rect = scroller.getBoundingClientRect();
+        if (touch.clientX < rect.left + AUTO_SCROLL_EDGE_PX) {
+          scroller.scrollLeft -= 14;
+        } else if (touch.clientX > rect.right - AUTO_SCROLL_EDGE_PX) {
+          scroller.scrollLeft += 14;
+        }
+      }
+    }
+
+    function finishTouch(commit: boolean) {
+      clearTouchTimer();
+      const origin = touchOriginRef.current;
+      const wasDragging = touchDraggingRef.current;
+      const target = dropStageRef.current;
+
+      touchOriginRef.current = null;
+      touchDraggingRef.current = false;
+      dropStageRef.current = null;
+
+      if (!wasDragging) return;
+
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 300);
+
+      setTouchDrag(null);
+      setDraggingId(null);
+      setDropStage(null);
+
+      if (commit && origin && target) {
+        void moveVideoToStage(origin.videoId, target);
+      }
+    }
+
+    const onTouchEnd = () => finishTouch(true);
+    const onTouchCancel = () => finishTouch(false);
+
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchCancel);
+    return () => {
+      clearTouchTimer();
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchCancel);
+    };
+  }, [clearTouchTimer, moveVideoToStage]);
+
+  function activateTouchDrag(origin: TouchOrigin) {
+    touchDraggingRef.current = true;
+    dropStageRef.current = null;
+    setDraggingId(origin.videoId);
+    setTouchDrag({ videoId: origin.videoId, title: origin.title, x: origin.startX, y: origin.startY });
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(15);
+    }
+  }
+
+  function handleCardTouchStart(e: TouchEvent<HTMLElement>, video: Video, immediate: boolean) {
+    if (e.touches.length !== 1) return;
+    clearTouchTimer();
+    const touch = e.touches[0];
+    const origin: TouchOrigin = {
+      videoId: video.id,
+      title: video.title,
+      startX: touch.clientX,
+      startY: touch.clientY,
+    };
+    touchOriginRef.current = origin;
+    if (immediate) {
+      e.stopPropagation();
+      activateTouchDrag(origin);
+    } else {
+      touchTimerRef.current = window.setTimeout(() => {
+        if (touchOriginRef.current === origin) {
+          activateTouchDrag(origin);
+        }
+      }, LONG_PRESS_MS);
+    }
+  }
+
+  async function handleDrop(stage: PipelineStage, e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    setDropStage(null);
+    const droppedId = e.dataTransfer.getData('text/plain') || draggingId;
+    setDraggingId(null);
+    if (!droppedId) return;
+    await moveVideoToStage(droppedId, stage);
   }
 
   return (
@@ -158,75 +319,131 @@ export function ChannelVideosTab({
           onAction={() => openQuickAdd(channel.id)}
         />
       ) : view === 'kanban' ? (
-        <div className="flex gap-3 overflow-x-auto pb-3 snap-x">
-          {PIPELINE_STAGES.filter((s) => stageFilter === 'all' || s === stageFilter).map((stage) => {
-            const stageVideos = filtered.filter((v) => v.stage === stage);
-            const isOver = dropStage === stage;
-            return (
-              <div
-                key={stage}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDropStage(stage);
-                }}
-                onDragLeave={() => {
-                  if (dropStage === stage) setDropStage(null);
-                }}
-                onDrop={() => void handleDrop(stage)}
-                className={cn(
-                  'w-64 shrink-0 rounded-xl border p-2.5 flex flex-col gap-2 min-h-[220px] transition-colors snap-start',
-                  isOver
-                    ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20'
-                    : 'border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-[#101318]'
-                )}
-              >
-                <div className="flex items-center justify-between px-1 py-0.5">
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
-                    {stage}
-                  </span>
-                  <span className="font-mono tabular-nums text-[11px] text-slate-500">
-                    {stageVideos.length}
-                  </span>
-                </div>
+        <>
+          <div
+            ref={scrollContainerRef}
+            className={cn(
+              'flex gap-3 overflow-x-auto pb-3',
+              !touchDrag && 'snap-x'
+            )}
+          >
+            {PIPELINE_STAGES.filter((s) => stageFilter === 'all' || s === stageFilter).map((stage) => {
+              const stageVideos = filtered.filter((v) => v.stage === stage);
+              const isOver = dropStage === stage;
+              return (
+                <div
+                  key={stage}
+                  data-stage={stage}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    setDropStage(stage);
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropStage === stage) {
+                      setDropStage(null);
+                    }
+                  }}
+                  onDrop={(e) => void handleDrop(stage, e)}
+                  className={cn(
+                    'w-64 shrink-0 rounded-xl border p-2.5 flex flex-col gap-2 min-h-[220px] transition-colors',
+                    !touchDrag && 'snap-start',
+                    isOver
+                      ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-[#101318]'
+                  )}
+                >
+                  <div className="flex items-center justify-between px-1 py-0.5">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
+                      {stage}
+                    </span>
+                    <span className="font-mono tabular-nums text-[11px] text-slate-500">
+                      {stageVideos.length}
+                    </span>
+                  </div>
 
-                <div className="space-y-2 flex-1">
-                  {stageVideos.map((v) => {
-                    const prog = getChecklistProgress(v.checklist);
-                    return (
-                      <Link
-                        key={v.id}
-                        to={`/video/${v.id}`}
-                        draggable
-                        onDragStart={() => setDraggingId(v.id)}
-                        onDragEnd={() => {
-                          setDraggingId(null);
-                          setDropStage(null);
-                        }}
-                        className="block rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-3 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-grab active:cursor-grabbing"
-                      >
-                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">
-                          {v.title}
-                        </p>
-                        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className={v.priority === 'high' ? 'text-red-600 dark:text-red-400 font-medium' : ''}>
-                            {v.priority as PriorityLevel}
-                            {v.batchTag ? ` · ${v.batchTag}` : ''}
-                          </span>
-                          <span className="font-mono tabular-nums">{prog.done}/{prog.total}</span>
-                        </div>
-                        {v.publishAt && (
-                          <p className="mt-1.5 text-[11px] font-mono tabular-nums text-slate-500">
-                            {formatDateShort(v.publishAt)}
-                          </p>
-                        )}
-                      </Link>
-                    );
-                  })}
+                  <div className="space-y-2 flex-1">
+                    {stageVideos.map((v) => {
+                      const prog = getChecklistProgress(v.checklist);
+                      return (
+                        <Link
+                          key={v.id}
+                          to={`/video/${v.id}`}
+                          draggable
+                          onClick={(e) => {
+                            if (suppressClickRef.current) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }
+                          }}
+                          onContextMenu={(e) => {
+                            if (touchDraggingRef.current) e.preventDefault();
+                          }}
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData('text/plain', v.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            setDraggingId(v.id);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingId(null);
+                            setDropStage(null);
+                          }}
+                          onTouchStart={(e) => handleCardTouchStart(e, v, false)}
+                          className={cn(
+                            'block rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-3 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-grab active:cursor-grabbing select-none',
+                            draggingId === v.id && 'opacity-40'
+                          )}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 flex-1 min-w-0">
+                              {v.title}
+                            </p>
+                            <button
+                              type="button"
+                              data-drag-handle
+                              aria-label={`Drag ${v.title}`}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }}
+                              onTouchStart={(e) => handleCardTouchStart(e, v, true)}
+                              className="p-0.5 -mr-1 -mt-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 touch-none cursor-grab active:cursor-grabbing shrink-0"
+                            >
+                              <GripVertical className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className={v.priority === 'high' ? 'text-red-600 dark:text-red-400 font-medium' : ''}>
+                              {v.priority as PriorityLevel}
+                              {v.batchTag ? ` · ${v.batchTag}` : ''}
+                            </span>
+                            <span className="font-mono tabular-nums">{prog.done}/{prog.total}</span>
+                          </div>
+                          {v.publishAt && (
+                            <p className="mt-1.5 text-[11px] font-mono tabular-nums text-slate-500">
+                              {formatDateShort(v.publishAt)}
+                            </p>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+
+          {touchDrag && (
+            <div
+              className="fixed z-50 pointer-events-none w-56 rounded-lg border-2 border-blue-500 bg-white dark:bg-[#13161C] p-3 shadow-2xl opacity-95 -translate-x-1/2 -translate-y-1/2"
+              style={{ left: touchDrag.x, top: touchDrag.y }}
+            >
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">
+                {touchDrag.title}
+              </p>
+            </div>
+          )}
+        </>
       ) : (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-x-auto">
           <table className="w-full text-sm">

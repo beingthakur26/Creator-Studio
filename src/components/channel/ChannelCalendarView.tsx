@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Modal } from '@/src/components/ui/Primitives';
@@ -15,11 +15,12 @@ export function ChannelCalendarView({
   scopedChannelId?: string;
   allowAllToggle?: boolean;
 }) {
-  const { channels, videos, updateVideo, createVideo, notify } = useStudio();
+  const { channels, videos, updateVideo, createVideo, refreshAll, notify } = useStudio();
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
   const [showAllChannels, setShowAllChannels] = useState(!scopedChannelId);
   const [cursor, setCursor] = useState(() => new Date());
   const [draggingVideoId, setDraggingVideoId] = useState<string | null>(null);
+  const [dropDayKey, setDropDayKey] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newChannelId, setNewChannelId] = useState(scopedChannelId || channels[0]?.id || '');
@@ -65,18 +66,28 @@ export function ChannelCalendarView({
   }
 
   async function scheduleVideoOnDate(video: Video, date: Date) {
-    const scheduled = new Date(date);
-    scheduled.setHours(14, 0, 0, 0);
-    await updateVideo(video.id, { publishAt: scheduled.toISOString() });
-    notify(`Scheduled "${video.title}" for ${scheduled.toLocaleDateString()}.`, 'success');
+    const scheduled = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 14, 0, 0, 0);
+    const iso = scheduled.toISOString();
+    try {
+      await updateVideo(video.id, { publishAt: iso });
+      notify(`Scheduled "${video.title}" for ${scheduled.toLocaleDateString()}.`, 'success');
+    } catch {
+      notify('Could not save the new date. Refreshing…', 'error');
+      await refreshAll();
+    }
   }
 
-  async function handleDropOnDay(date: Date) {
-    if (!draggingVideoId) return;
-    const vid = videos.find((v) => v.id === draggingVideoId);
+  function handleDropOnDay(e: DragEvent<HTMLDivElement>, date: Date) {
+    e.preventDefault();
+    e.stopPropagation();
+    setDropDayKey(null);
+    const droppedId = e.dataTransfer.getData('text/plain') || draggingVideoId;
     setDraggingVideoId(null);
+    if (!droppedId) return;
+    const vid = videos.find((v) => v.id === droppedId);
     if (!vid) return;
-    await scheduleVideoOnDate(vid, date);
+    if (vid.publishAt && isSameDay(new Date(vid.publishAt), date)) return;
+    void scheduleVideoOnDate(vid, date);
   }
 
   async function handleCreateOnDay() {
@@ -179,17 +190,28 @@ export function ChannelCalendarView({
           ))}
         </div>
         <div className="grid grid-cols-7">
-          {daysGrid.map((day, idx) => {
+          {daysGrid.map((day) => {
+            const dayKey = `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
             const isCurrentMonth = day.getMonth() === cursor.getMonth();
             const isToday = isSameDay(day, new Date());
+            const isDropTarget = dropDayKey === dayKey;
             const dayVideos = visibleVideos.filter(
               (v) => v.publishAt && isSameDay(new Date(v.publishAt), day)
             );
             return (
               <div
-                key={idx}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => void handleDropOnDay(day)}
+                key={dayKey}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dropDayKey !== dayKey) setDropDayKey(dayKey);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropDayKey === dayKey) {
+                    setDropDayKey(null);
+                  }
+                }}
+                onDrop={(e) => handleDropOnDay(e, day)}
                 onClick={() => {
                   setSelectedDay(day);
                   setNewChannelId(scopedChannelId || channels[0]?.id || '');
@@ -197,7 +219,8 @@ export function ChannelCalendarView({
                 className={cn(
                   'border-b border-r border-slate-100 dark:border-slate-800/80 p-1.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors',
                   viewMode === 'week' ? 'min-h-[220px]' : 'min-h-[96px]',
-                  !isCurrentMonth && viewMode === 'month' && 'opacity-45'
+                  !isCurrentMonth && viewMode === 'month' && 'opacity-45',
+                  isDropTarget && 'bg-blue-50/60 dark:bg-blue-950/30 ring-1 ring-inset ring-blue-500'
                 )}
               >
                 <div className="flex items-center justify-between mb-1">
@@ -221,7 +244,15 @@ export function ChannelCalendarView({
                         to={`/video/${v.id}`}
                         draggable
                         onClick={(e) => e.stopPropagation()}
-                        onDragStart={() => setDraggingVideoId(v.id)}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/plain', v.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          setDraggingVideoId(v.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingVideoId(null);
+                          setDropDayKey(null);
+                        }}
                         className="block rounded px-1.5 py-1 text-[11px] font-medium text-white truncate hover:opacity-90 transition-opacity"
                         style={{ backgroundColor: ch?.color || '#2563EB' }}
                         title={`${ch?.name || ''} — ${v.title}`}
