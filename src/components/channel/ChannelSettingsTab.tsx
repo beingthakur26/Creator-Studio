@@ -774,6 +774,7 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
                   <div key={idx} className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
+                      aria-label={`Link ${idx + 1} label`}
                       value={lnk.label}
                       onChange={(e) => updateManualLinkRow(idx, { label: e.target.value })}
                       placeholder="Label (e.g. Newsletter)"
@@ -782,6 +783,7 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
                     />
                     <input
                       type="text"
+                      aria-label={`Link ${idx + 1} URL`}
                       value={lnk.url}
                       onChange={(e) => updateManualLinkRow(idx, { url: e.target.value })}
                       placeholder="https://... or mailto:..."

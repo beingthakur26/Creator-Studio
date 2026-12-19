@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteField, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Check, Loader2, Trash2 } from 'lucide-react';
 import { ChannelAvatar, EmptyState, LoadingRows, Modal } from '@/src/components/ui/Primitives';
 import { VideoAssetsTab } from '@/src/components/video/VideoAssetsTab';
@@ -110,7 +110,13 @@ export function VideoDetailPage() {
     notify,
   } = useStudio();
 
-  const [section, setSection] = useState<VideoSection>('brief');
+  const [searchParams] = useSearchParams();
+  const initialSectionParam = searchParams.get('section') as VideoSection | null;
+  const validInitialSection: VideoSection =
+    initialSectionParam && VIDEO_SECTIONS.some((s) => s.key === initialSectionParam)
+      ? initialSectionParam
+      : 'brief';
+  const [section, setSection] = useState<VideoSection>(validInitialSection);
   const [draft, setDraft] = useState<EditableDraft | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -507,7 +513,7 @@ export function VideoDetailPage() {
             maxLength={200}
             onChange={(e) => updateDraft({ title: e.target.value })}
             placeholder="Untitled idea…"
-            className="flex-1 min-w-0 bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-800 focus:border-blue-500 focus:bg-white dark:focus:bg-[#13161C] rounded-lg px-2 py-1 -ml-2 font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none transition-colors"
+            className="flex-1 min-w-0 bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-800 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:bg-white dark:focus:bg-[#13161C] rounded-lg px-2 py-1 -ml-2 font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none transition-colors"
           />
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -548,7 +554,16 @@ export function VideoDetailPage() {
             <button
               type="button"
               onClick={() => void handleDelete()}
-              aria-label="Delete video"
+              aria-label={
+                video.stage === 'Published' || video.stage === 'Analyzed'
+                  ? 'Delete video'
+                  : 'Delete idea'
+              }
+              title={
+                video.stage === 'Published' || video.stage === 'Analyzed'
+                  ? 'Delete video'
+                  : 'Delete idea'
+              }
               className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
             >
               <Trash2 className="w-4 h-4" />

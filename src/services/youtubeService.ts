@@ -684,12 +684,6 @@ export async function fetchRecentUploads(
   return fetchVideoStatsBatch(videoIds, signal);
 }
 
-export async function connectPrivateAnalytics(_channelId: string): Promise<{ accessToken: string; expiresAt: number }> {
-  // TODO(Phase 3): Use Google Identity Services token flow with scopes:
-  // youtube.readonly and yt-analytics.readonly. Never persist refresh tokens in the browser.
-  throw new Error('Private YouTube Analytics OAuth is planned for Phase 3.');
-}
-
 export async function testYouTubeConnection(
   youtubeChannelId: string,
   signal?: AbortSignal
@@ -739,5 +733,4 @@ export const youtubeService = {
   fetchUploadsPage,
   fetchRecentUploads,
   fetchVideoStatsBatch,
-  connectPrivateAnalytics,
 };

@@ -28,8 +28,17 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAllowedEmail() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          'singhmanas2918@gmail.com',
+          'msmanassingh2006@gmail.com'
+        ];
+    }
+
     function isOwnerResource() {
-      return isSignedIn() && existing().userId == request.auth.uid;
+      return isAllowedEmail() && existing().userId == request.auth.uid;
     }
 
     function optStr(data, key, maxLen) {
@@ -384,15 +393,15 @@ service cloud.firestore {
     // Channels
     match /channels/{channelId} {
       allow get: if isValidId(channelId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(channelId)
         && incoming().keys().hasAll(['userId', 'name', 'handle', 'niche', 'language', 'color', 'status', 'uploadsPerWeek', 'uploadDays', 'stats', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'name', 'title', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'country', 'channelPublishedAt', 'subscriberCount', 'hiddenSubscriberCount', 'viewCount', 'videoCount', 'keywords', 'uploadsPlaylistId', 'autoLinks', 'manualLinks', 'bible', 'bibleDetails', 'uploadsPerWeek', 'uploadDays', 'preferredUploadTime', 'subscriberGoal', 'monthlyUploadsGoal', 'color', 'status', 'lastSyncedAt', 'weeklyAiReview', 'weeklyAiReviewAt', 'stats', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidChannel(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
+      allow update: if isAllowedEmail()
         && isValidId(channelId)
         && isOwnerResource()
         && isValidChannel(incoming())
@@ -400,14 +409,14 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'country', 'channelPublishedAt', 'subscriberCount', 'hiddenSubscriberCount', 'viewCount', 'videoCount', 'keywords', 'uploadsPlaylistId', 'autoLinks', 'manualLinks', 'bible', 'bibleDetails', 'uploadsPerWeek', 'uploadDays', 'preferredUploadTime', 'subscriberGoal', 'monthlyUploadsGoal', 'color', 'status', 'lastSyncedAt', 'weeklyAiReview', 'weeklyAiReviewAt', 'stats', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(channelId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(channelId) && isOwnerResource();
     }
 
     // Videos (unified Idea -> Analyzed entity)
     match /videos/{videoId} {
       allow get: if isValidId(videoId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(videoId)
         && incoming().keys().hasAll(['userId', 'channelId', 'title', 'titleOptions', 'stage', 'priority', 'tags', 'checklist', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'channelId', 'title', 'titleOptions', 'hook', 'summary', 'cta', 'angle', 'targetLength', 'format', 'keywords', 'referenceUrl', 'score', 'researchLinks', 'stage', 'stageChangedAt', 'stageHistory', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl', 'duration', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'isDemo', 'createdAt', 'updatedAt'])
@@ -415,7 +424,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && ownsChannelAfter(incoming().channelId);
-      allow update: if isVerifiedUser()
+      allow update: if isAllowedEmail()
         && isValidId(videoId)
         && isOwnerResource()
         && isValidVideo(incoming())
@@ -428,14 +437,14 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'title', 'titleOptions', 'hook', 'summary', 'cta', 'angle', 'targetLength', 'format', 'keywords', 'referenceUrl', 'score', 'researchLinks', 'stage', 'stageChangedAt', 'stageHistory', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl', 'duration', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'updatedAt'])
         );
-      allow delete: if isVerifiedUser() && isValidId(videoId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(videoId) && isOwnerResource();
     }
 
     // Script versions
     match /scriptVersions/{versionId} {
       allow get: if isValidId(versionId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(versionId)
         && incoming().keys().hasAll(['userId', 'videoId', 'body', 'version', 'source', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'videoId', 'body', 'version', 'source', 'aiPrompt', 'label', 'isDemo', 'createdAt', 'updatedAt'])
@@ -443,7 +452,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && ownsVideoAfter(incoming().videoId);
-      allow update: if isVerifiedUser()
+      allow update: if isAllowedEmail()
         && isValidId(versionId)
         && isOwnerResource()
         && isValidScriptVersion(incoming())
@@ -452,14 +461,14 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['body', 'label', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(versionId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(versionId) && isOwnerResource();
     }
 
     // Thumbnails
     match /thumbnails/{thumbnailId} {
       allow get: if isValidId(thumbnailId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(thumbnailId)
         && incoming().keys().hasAll(['userId', 'videoId', 'concept', 'textOverlay', 'chosen', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'videoId', 'concept', 'textOverlay', 'imageUrl', 'externalLink', 'chosen', 'source', 'isDemo', 'createdAt', 'updatedAt'])
@@ -467,7 +476,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && ownsVideoAfter(incoming().videoId);
-      allow update: if isVerifiedUser()
+      allow update: if isAllowedEmail()
         && isValidId(thumbnailId)
         && isOwnerResource()
         && isValidThumbnail(incoming())
@@ -476,21 +485,21 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['concept', 'textOverlay', 'imageUrl', 'externalLink', 'chosen', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(thumbnailId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(thumbnailId) && isOwnerResource();
     }
 
     // Assets
     match /assets/{assetId} {
       allow get: if isValidId(assetId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(assetId)
         && incoming().keys().hasAll(['userId', 'name', 'type', 'link', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'channelId', 'videoId', 'name', 'type', 'link', 'notes', 'tags', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidAsset(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
+      allow update: if isAllowedEmail()
         && isValidId(assetId)
         && isOwnerResource()
         && isValidAsset(incoming())
@@ -498,14 +507,14 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'videoId', 'name', 'type', 'link', 'notes', 'tags', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(assetId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(assetId) && isOwnerResource();
     }
 
     // Competitors
     match /competitors/{competitorId} {
       allow get: if isValidId(competitorId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(competitorId)
         && incoming().keys().hasAll(['userId', 'channelId', 'name', 'url', 'subscriberCount', 'medianViews', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'channelId', 'youtubeChannelId', 'handle', 'name', 'url', 'avatarUrl', 'uploadsPlaylistId', 'subscriberCount', 'hiddenSubscriberCount', 'totalViews', 'medianViews', 'lastCheckedAt', 'isDemo', 'createdAt', 'updatedAt'])
@@ -513,7 +522,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && ownsChannelAfter(incoming().channelId);
-      allow update: if isVerifiedUser()
+      allow update: if isAllowedEmail()
         && isValidId(competitorId)
         && isOwnerResource()
         && isValidCompetitor(incoming())
@@ -522,14 +531,14 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (incoming().channelId == existing().channelId || ownsChannelAfter(incoming().channelId))
         && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'youtubeChannelId', 'handle', 'name', 'url', 'avatarUrl', 'uploadsPlaylistId', 'subscriberCount', 'hiddenSubscriberCount', 'totalViews', 'medianViews', 'lastCheckedAt', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(competitorId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(competitorId) && isOwnerResource();
     }
 
     // Competitor videos
     match /competitorVideos/{competitorVideoId} {
       allow get: if isValidId(competitorVideoId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(competitorVideoId)
         && incoming().keys().hasAll(['userId', 'competitorId', 'title', 'views', 'publishedAt', 'outlierScore', 'saved', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'competitorId', 'youtubeVideoId', 'title', 'thumbnailUrl', 'views', 'likes', 'comments', 'engagementRate', 'viewsPerDay', 'medianViews', 'publishedAt', 'outlierScore', 'isOutlier', 'isTrending', 'aiExplanation', 'saved', 'isDemo', 'createdAt', 'updatedAt'])
@@ -537,7 +546,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && ownsCompetitorAfter(incoming().competitorId);
-      allow update: if isVerifiedUser()
+      allow update: if isAllowedEmail()
         && isValidId(competitorVideoId)
         && isOwnerResource()
         && isValidCompetitorVideo(incoming())
@@ -546,14 +555,14 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'thumbnailUrl', 'views', 'likes', 'comments', 'engagementRate', 'viewsPerDay', 'medianViews', 'publishedAt', 'outlierScore', 'isOutlier', 'isTrending', 'aiExplanation', 'saved', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(competitorVideoId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(competitorVideoId) && isOwnerResource();
     }
 
     // Channel snapshots
     match /channelSnapshots/{snapshotId} {
       allow get: if isValidId(snapshotId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(snapshotId)
         && incoming().keys().hasAll(['userId', 'channelId', 'date', 'subscribers', 'totalViews', 'videoCount', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'channelId', 'date', 'subscribers', 'totalViews', 'videoCount', 'isDemo', 'createdAt', 'updatedAt'])
@@ -561,7 +570,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && ownsChannelAfter(incoming().channelId);
-      allow update: if isVerifiedUser()
+      allow update: if isAllowedEmail()
         && isValidId(snapshotId)
         && isOwnerResource()
         && isValidChannelSnapshot(incoming())
@@ -570,21 +579,21 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'subscribers', 'totalViews', 'videoCount', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(snapshotId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(snapshotId) && isOwnerResource();
     }
 
     // Tasks
     match /tasks/{taskId} {
       allow get: if isValidId(taskId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(taskId)
         && incoming().keys().hasAll(['userId', 'title', 'done', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'title', 'channelId', 'videoId', 'dueDate', 'done', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidTask(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
+      allow update: if isAllowedEmail()
         && isValidId(taskId)
         && isOwnerResource()
         && isValidTask(incoming())
@@ -592,14 +601,14 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'channelId', 'videoId', 'dueDate', 'done', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(taskId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(taskId) && isOwnerResource();
     }
 
     // Activity logs
     match /activityLogs/{logId} {
       allow get: if isValidId(logId) && isOwnerResource();
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isVerifiedUser()
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
         && isValidId(logId)
         && incoming().keys().hasAll(['userId', 'videoId', 'type', 'message', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['userId', 'videoId', 'type', 'message', 'isDemo', 'createdAt', 'updatedAt'])
@@ -608,7 +617,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && ownsVideoAfter(incoming().videoId);
       allow update: if false;
-      allow delete: if isVerifiedUser() && isValidId(logId) && isOwnerResource();
+      allow delete: if isAllowedEmail() && isValidId(logId) && isOwnerResource();
     }
   }
 }

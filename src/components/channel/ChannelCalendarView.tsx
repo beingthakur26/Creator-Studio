@@ -8,7 +8,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import { Modal } from '@/src/components/ui/Primitives';
+import { ErrorBanner, LoadingRows, Modal } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { cn, formatDateShort, isSameDay } from '@/src/lib/utils';
 import type { Video } from '@/src/types/models';
@@ -77,7 +77,7 @@ export function ChannelCalendarView({
   scopedChannelId?: string;
   allowAllToggle?: boolean;
 }) {
-  const { channels, videos, updateVideo, createVideo, refreshAll, notify } = useStudio();
+  const { channels, videos, loading, error, updateVideo, createVideo, refreshAll, notify } = useStudio();
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
   const [cursor, setCursor] = useState(() => new Date());
   const [draggingVideoId, setDraggingVideoId] = useState<string | null>(null);
@@ -267,8 +267,13 @@ export function ChannelCalendarView({
     return `/channel/${video.channelId}/ideas/${video.id}`;
   }
 
+  if (loading && channelVideos.length === 0) {
+    return <LoadingRows count={6} />;
+  }
+
   return (
     <div ref={calendarRootRef} className="space-y-4">
+      {error && <ErrorBanner message={error} onRetry={() => void refreshAll()} />}
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -903,6 +908,7 @@ export function ChannelCalendarView({
             </p>
             <input
               type="text"
+              aria-label="New idea title"
               value={newTitle}
               maxLength={200}
               onChange={(e) => setNewTitle(e.target.value)}

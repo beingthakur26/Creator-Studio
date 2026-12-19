@@ -17,6 +17,7 @@ import {
 } from '@/src/pages/ChannelPage';
 import { DashboardPage } from '@/src/pages/DashboardPage';
 import { LoginPage } from '@/src/pages/LoginPage';
+import { NotFoundPage } from '@/src/pages/NotFoundPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { useParams } from 'react-router-dom';
@@ -69,14 +70,14 @@ function AuthGate() {
             <Route path="analytics" element={<ChannelAnalyticsRoute />} />
             <Route path="assets" element={<ChannelAssetsRoute />} />
             <Route path="settings" element={<ChannelSettingsRoute />} />
-            <Route path="*" element={<Navigate to="overview" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="/video/:id" element={<LegacyVideoRedirect />} />
           <Route path="/calendar" element={<Navigate to="/" replace />} />
           <Route path="/competitors" element={<Navigate to="/" replace />} />
           <Route path="/stats" element={<Navigate to="/" replace />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </AppShell>
     </StudioProvider>

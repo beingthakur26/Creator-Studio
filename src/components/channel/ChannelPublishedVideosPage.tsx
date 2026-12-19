@@ -289,7 +289,7 @@ export function ChannelPublishedVideosPage({
               ? 'Load this channel’s uploads from YouTube using its uploads playlist. They will be cached in Firestore.'
               : 'Mark a video as Published or link this channel to YouTube to import uploads.'
           }
-          actionLabel={canLoadFromYouTube ? 'Load more from YouTube' : undefined}
+          actionLabel={canLoadFromYouTube ? 'Load videos from YouTube' : undefined}
           onAction={canLoadFromYouTube ? () => void handleLoadMore() : undefined}
         />
       ) : visibleVideos.length === 0 ? (

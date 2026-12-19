@@ -10,7 +10,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { EmptyState } from '@/src/components/ui/Primitives';
+import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { thumbnailRepo } from '@/src/data/repositories';
 import { IDEA_STAGES, PRIORITY_OPTIONS } from '@/src/lib/constants';
@@ -247,7 +247,7 @@ export function ChannelIdeasPage({
   channelVideos: Video[];
   initialStageFilter?: string;
 }) {
-  const { loading, searchQuery, setSearchQuery } = useStudio();
+  const { loading, error, refreshAll, searchQuery, setSearchQuery } = useStudio();
 
   const [view, setView] = useState<IdeasViewMode>(readInitialView);
   const [stageFilter, setStageFilter] = useState<string>(() =>
@@ -505,6 +505,8 @@ export function ChannelIdeasPage({
         </div>
       </div>
 
+      {error && <ErrorBanner message={error} onRetry={() => void refreshAll()} />}
+
       {/* Content */}
       {loading && ideas.length === 0 ? (
         <IdeasSkeleton />
@@ -512,7 +514,7 @@ export function ChannelIdeasPage({
         <EmptyState
           title="No ideas yet"
           description="Capture your next video concept with a hook, summary, angle, target length, and score."
-          actionLabel="Add idea"
+          actionLabel="New idea"
           onAction={() => setNewIdeaOpen(true)}
         />
       ) : visibleIdeas.length === 0 ? (

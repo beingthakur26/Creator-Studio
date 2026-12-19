@@ -377,7 +377,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F7F8FA] dark:bg-[#0B0D11] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex overflow-x-clip bg-[#F7F8FA] dark:bg-[#0B0D11] text-slate-900 dark:text-slate-100">
       {/* Desktop persistent left sidebar (collapsible) */}
       <aside
         className={cn(
@@ -404,7 +404,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Floating rounded top bar (centered on xl+, bounded clear of top-right cluster below xl) */}
       <header
         aria-label="Primary navigation bar"
-        className="fixed top-3 left-2.5 right-[130px] md:left-3 md:right-[180px] lg:right-[256px] xl:left-1/2 xl:right-auto xl:-translate-x-1/2 xl:w-[min(900px,calc(100vw-530px))] md:max-w-[900px] md:mx-auto z-40 h-12 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white/90 dark:bg-[#13161C]/90 backdrop-blur-md shadow-sm px-2 sm:px-2.5 flex items-center gap-1.5 sm:gap-2"
+        className="fixed top-3 left-2.5 right-[138px] md:left-3 md:right-[188px] lg:right-[268px] xl:left-1/2 xl:right-auto xl:-translate-x-1/2 xl:w-[min(900px,calc(100vw-552px))] md:max-w-[900px] md:mx-auto z-40 h-12 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white/90 dark:bg-[#13161C]/90 backdrop-blur-md shadow-sm px-2 sm:px-2.5 flex items-center gap-1.5 sm:gap-2"
       >
         <button
           type="button"
