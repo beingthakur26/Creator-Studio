@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Database, Download, Upload } from 'lucide-react';
 import { PWAInstallButton } from '@/src/components/PWAInstallButton';
+import { DataDangerZone } from '@/src/components/settings/DataDangerZone';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { exportAllDataAsJson, importDataFromJson, type StudioExportBundle } from '@/src/data/exportImport';
@@ -190,6 +191,8 @@ export function SettingsPage() {
           />
         </div>
       </section>
+
+      <DataDangerZone />
     </div>
   );
 }

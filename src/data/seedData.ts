@@ -113,6 +113,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
     chBatch.set(doc(db, 'channels', ch.id), {
       ...ch,
       userId: uid,
+      isDemo: true,
       lastSyncedAt: new Date().toISOString(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -143,6 +144,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
   for (const v of videos) {
     vidBatch.set(doc(db, 'videos', v.id), {
       userId: uid,
+      isDemo: true,
       channelId: v.channelId,
       title: v.title,
       titleOptions: [v.title],
@@ -172,6 +174,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
 
   extraBatch.set(doc(db, 'scriptVersions', 'demo_scr_01'), {
     userId: uid,
+    isDemo: true,
     videoId: 'demo_v01',
     version: 1,
     source: 'manual',
@@ -183,6 +186,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
 
   extraBatch.set(doc(db, 'thumbnails', 'demo_thm_01'), {
     userId: uid,
+    isDemo: true,
     videoId: 'demo_v01',
     concept: 'Split frame thermal camera shot: flat cool blue vs tilted bright red GPU die',
     textOverlay: '400 MHz GONE',
@@ -204,6 +208,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
     extraBatch.set(doc(db, 'assets', a.id), {
       ...a,
       userId: uid,
+      isDemo: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -218,6 +223,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
     extraBatch.set(doc(db, 'tasks', t.id), {
       ...t,
       userId: uid,
+      isDemo: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -236,6 +242,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
     extraBatch.set(doc(db, 'competitors', c.id), {
       ...c,
       userId: uid,
+      isDemo: true,
       lastCheckedAt: daysFromNow(-1),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -248,6 +255,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
       const factor = 1 - i * 0.025;
       extraBatch.set(doc(db, 'channelSnapshots', `${ch.id}_snp_${i}`), {
         userId: uid,
+        isDemo: true,
         channelId: ch.id,
         date: dateStrOffset(i * 14),
         subscribers: Math.round(ch.stats.subscribers * factor),
@@ -275,6 +283,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
     cvBatch.set(doc(db, 'competitorVideos', cv.id), {
       ...cv,
       userId: uid,
+      isDemo: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });

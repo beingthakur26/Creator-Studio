@@ -58,3 +58,11 @@ export async function flushQueuedIdeas(): Promise<number> {
   }
   return synced;
 }
+
+export function clearQueuedIdeas(): void {
+  try {
+    localStorage.removeItem(QUEUE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}

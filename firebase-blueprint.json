@@ -22,6 +22,7 @@
         "status": { "type": "string", "enum": ["active", "planned", "paused"] },
         "lastSyncedAt": { "type": "string", "maxLength": 64 },
         "stats": { "type": "object" },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -57,6 +58,7 @@
         "notes": { "type": "string", "maxLength": 10000 },
         "performance": { "type": "object" },
         "performanceHistory": { "type": "array" },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -74,6 +76,7 @@
         "source": { "type": "string", "enum": ["manual", "ai"] },
         "aiPrompt": { "type": "string", "maxLength": 2000 },
         "label": { "type": "string", "maxLength": 120 },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -92,6 +95,7 @@
         "externalLink": { "type": "string", "maxLength": 1000 },
         "chosen": { "type": "boolean" },
         "source": { "type": "string", "enum": ["manual", "ai"] },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -108,6 +112,7 @@
         "type": { "type": "string", "enum": ["music", "font", "template", "logo", "other"] },
         "link": { "type": "string", "maxLength": 1000 },
         "notes": { "type": "string", "maxLength": 2000 },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -127,6 +132,7 @@
         "subscriberCount": { "type": "number" },
         "medianViews": { "type": "number" },
         "lastCheckedAt": { "type": "string", "maxLength": 64 },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -147,6 +153,7 @@
         "outlierScore": { "type": "number" },
         "aiExplanation": { "type": "string", "maxLength": 4000 },
         "saved": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -163,6 +170,7 @@
         "subscribers": { "type": "number" },
         "totalViews": { "type": "number" },
         "videoCount": { "type": "number" },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -179,6 +187,7 @@
         "videoId": { "type": "string", "maxLength": 128 },
         "dueDate": { "type": "string", "maxLength": 64 },
         "done": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -193,6 +202,7 @@
         "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "type": { "type": "string", "enum": ["stage", "ai", "edit", "publish", "metric"] },
         "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

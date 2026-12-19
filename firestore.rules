@@ -40,6 +40,10 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && (data[key].size() == 0 || isValidId(data[key])));
     }
 
+    function optBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
     function isBoundedStrList(data, key, maxLen) {
       return data[key] is list
         && data[key].size() <= maxLen
@@ -87,6 +91,7 @@ service cloud.firestore {
         && data.status in ['active', 'planned', 'paused']
         && optStr(data, 'lastSyncedAt', 64)
         && isValidStatsMap(data.stats)
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -115,6 +120,7 @@ service cloud.firestore {
         && optStr(data, 'notes', 10000)
         && (!('performance' in data) || data.performance is map)
         && (!('performanceHistory' in data) || (data.performanceHistory is list && data.performanceHistory.size() <= 50))
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -128,6 +134,7 @@ service cloud.firestore {
         && data.source in ['manual', 'ai']
         && optStr(data, 'aiPrompt', 2000)
         && optStr(data, 'label', 120)
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -142,6 +149,7 @@ service cloud.firestore {
         && optStr(data, 'externalLink', 1000)
         && data.chosen is bool
         && (!('source' in data) || data.source in ['manual', 'ai'])
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -154,6 +162,7 @@ service cloud.firestore {
         && data.type in ['music', 'font', 'template', 'logo', 'other']
         && data.link is string && data.link.size() <= 1000
         && optStr(data, 'notes', 2000)
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -169,6 +178,7 @@ service cloud.firestore {
         && data.subscriberCount is number && data.subscriberCount >= 0
         && data.medianViews is number && data.medianViews >= 0
         && optStr(data, 'lastCheckedAt', 64)
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -185,6 +195,7 @@ service cloud.firestore {
         && data.outlierScore is number && data.outlierScore >= 0
         && optStr(data, 'aiExplanation', 4000)
         && data.saved is bool
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -197,6 +208,7 @@ service cloud.firestore {
         && data.subscribers is number && data.subscribers >= 0
         && data.totalViews is number && data.totalViews >= 0
         && data.videoCount is number && data.videoCount >= 0
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -209,6 +221,7 @@ service cloud.firestore {
         && optId(data, 'videoId')
         && optStr(data, 'dueDate', 64)
         && data.done is bool
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -219,6 +232,7 @@ service cloud.firestore {
         && isValidId(data.videoId)
         && data.type in ['stage', 'ai', 'edit', 'publish', 'metric']
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -242,7 +256,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(channelId)
         && incoming().keys().hasAll(['userId', 'name', 'handle', 'niche', 'language', 'color', 'status', 'uploadsPerWeek', 'uploadDays', 'stats', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'name', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'bible', 'uploadsPerWeek', 'uploadDays', 'color', 'status', 'lastSyncedAt', 'stats', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'name', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'bible', 'uploadsPerWeek', 'uploadDays', 'color', 'status', 'lastSyncedAt', 'stats', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidChannel(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -264,7 +278,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(videoId)
         && incoming().keys().hasAll(['userId', 'channelId', 'title', 'titleOptions', 'stage', 'priority', 'tags', 'checklist', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'title', 'titleOptions', 'hook', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'title', 'titleOptions', 'hook', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidVideo(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -292,7 +306,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(versionId)
         && incoming().keys().hasAll(['userId', 'videoId', 'body', 'version', 'source', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'videoId', 'body', 'version', 'source', 'aiPrompt', 'label', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'videoId', 'body', 'version', 'source', 'aiPrompt', 'label', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidScriptVersion(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -316,7 +330,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(thumbnailId)
         && incoming().keys().hasAll(['userId', 'videoId', 'concept', 'textOverlay', 'chosen', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'videoId', 'concept', 'textOverlay', 'imageUrl', 'externalLink', 'chosen', 'source', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'videoId', 'concept', 'textOverlay', 'imageUrl', 'externalLink', 'chosen', 'source', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidThumbnail(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -340,7 +354,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(assetId)
         && incoming().keys().hasAll(['userId', 'name', 'type', 'link', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'name', 'type', 'link', 'notes', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'name', 'type', 'link', 'notes', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidAsset(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -362,7 +376,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(competitorId)
         && incoming().keys().hasAll(['userId', 'channelId', 'name', 'url', 'subscriberCount', 'medianViews', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'youtubeChannelId', 'name', 'url', 'avatarUrl', 'subscriberCount', 'medianViews', 'lastCheckedAt', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'youtubeChannelId', 'name', 'url', 'avatarUrl', 'subscriberCount', 'medianViews', 'lastCheckedAt', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidCompetitor(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -386,7 +400,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(competitorVideoId)
         && incoming().keys().hasAll(['userId', 'competitorId', 'title', 'views', 'publishedAt', 'outlierScore', 'saved', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'competitorId', 'youtubeVideoId', 'title', 'thumbnailUrl', 'views', 'publishedAt', 'outlierScore', 'aiExplanation', 'saved', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'competitorId', 'youtubeVideoId', 'title', 'thumbnailUrl', 'views', 'publishedAt', 'outlierScore', 'aiExplanation', 'saved', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidCompetitorVideo(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -410,7 +424,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(snapshotId)
         && incoming().keys().hasAll(['userId', 'channelId', 'date', 'subscribers', 'totalViews', 'videoCount', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'date', 'subscribers', 'totalViews', 'videoCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'date', 'subscribers', 'totalViews', 'videoCount', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidChannelSnapshot(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -434,7 +448,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(taskId)
         && incoming().keys().hasAll(['userId', 'title', 'done', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'title', 'channelId', 'videoId', 'dueDate', 'done', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'title', 'channelId', 'videoId', 'dueDate', 'done', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidTask(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -456,7 +470,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(logId)
         && incoming().keys().hasAll(['userId', 'videoId', 'type', 'message', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'videoId', 'type', 'message', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'videoId', 'type', 'message', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidActivityLog(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time

@@ -20,6 +20,7 @@ export type ActivityType = 'stage' | 'ai' | 'edit' | 'publish' | 'metric';
 export interface BaseEntity {
   id: string;
   userId: string;
+  isDemo?: boolean;
   createdAt: string;
   updatedAt: string;
 }

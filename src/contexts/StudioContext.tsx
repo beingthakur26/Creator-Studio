@@ -108,6 +108,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     if (!user || !isAllowed) return;
     setLoading(true);
     setError(null);
+    setQueuedCount(getQueuedIdeas().length);
     try {
       const [chs, vids, tsks, snaps, cmps, cmpVids] = await Promise.all([
         channelRepo.list(),
