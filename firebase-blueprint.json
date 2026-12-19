@@ -49,6 +49,14 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "titleOptions": { "type": "array" },
         "hook": { "type": "string", "maxLength": 2000 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "cta": { "type": "string", "maxLength": 500 },
+        "angle": { "type": "string", "maxLength": 500 },
+        "targetLength": { "type": "number" },
+        "format": { "type": "string", "enum": ["long", "short"] },
+        "keywords": { "type": "array" },
+        "referenceUrl": { "type": "string", "maxLength": 500 },
+        "score": { "type": "number" },
         "stage": {
           "type": "string",
           "enum": ["Idea", "Approved", "Researching", "Scripting", "Script Done", "Production", "Editing", "Ready", "Scheduled", "Published", "Analyzed"]

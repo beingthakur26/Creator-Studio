@@ -107,11 +107,21 @@ export interface VideoEditSpecs {
   pacing: string;
 }
 
+export type VideoFormat = 'long' | 'short';
+
 export interface Video extends BaseEntity {
   channelId: string;
   title: string;
   titleOptions: string[];
   hook?: string;
+  summary?: string;
+  cta?: string;
+  angle?: string;
+  targetLength?: number;
+  format?: VideoFormat;
+  keywords?: string[];
+  referenceUrl?: string;
+  score?: number;
   stage: PipelineStage;
   stageChangedAt?: string;
   priority: PriorityLevel;

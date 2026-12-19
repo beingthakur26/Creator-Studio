@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { AiBadge, ChannelAvatar, EmptyState, LoadingRows } from '@/src/components/ui/Primitives';
 import { VideoEditNotesTab } from '@/src/components/video/VideoEditNotesTab';
+import { VideoIdeaDetailsTab } from '@/src/components/video/VideoIdeaDetailsTab';
 import { VideoMetricsTab } from '@/src/components/video/VideoMetricsTab';
 import { VideoPublishTab } from '@/src/components/video/VideoPublishTab';
 import { VideoScriptTab } from '@/src/components/video/VideoScriptTab';
@@ -14,9 +15,10 @@ import { PIPELINE_STAGES } from '@/src/lib/constants';
 import { cn, formatDateShort, formatDateTime, getChecklistProgress } from '@/src/lib/utils';
 import type { ActivityLog, PipelineStage, Video } from '@/src/types/models';
 
-type VideoTab = 'script' | 'thumbnail' | 'titles' | 'edit' | 'publish' | 'metrics' | 'activity';
+type VideoTab = 'details' | 'script' | 'thumbnail' | 'titles' | 'edit' | 'publish' | 'metrics' | 'activity';
 
 const VIDEO_TABS: { key: VideoTab; label: string }[] = [
+  { key: 'details', label: 'Details' },
   { key: 'script', label: 'Script' },
   { key: 'thumbnail', label: 'Thumbnail' },
   { key: 'titles', label: 'Titles & Hooks' },
@@ -153,6 +155,7 @@ export function VideoDetailPage() {
 
       {/* Tab content */}
       <div>
+        {tab === 'details' && <VideoIdeaDetailsTab video={video} onUpdated={handlePatch} />}
         {tab === 'script' && <VideoScriptTab video={video} channel={channel} />}
         {tab === 'thumbnail' && <VideoThumbnailTab video={video} channel={channel} />}
         {tab === 'titles' && <VideoTitlesTab video={video} channel={channel} onUpdated={handlePatch} />}

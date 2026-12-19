@@ -29,10 +29,14 @@ export function ChannelVideosTab({
   channel,
   videos,
   initialStageFilter = 'all',
+  embedded = false,
+  stages = PIPELINE_STAGES,
 }: {
   channel: Channel;
   videos: Video[];
   initialStageFilter?: string;
+  embedded?: boolean;
+  stages?: readonly PipelineStage[];
 }) {
   const { moveVideoStage, openQuickAdd, notify } = useStudio();
   const [view, setView] = useState<'kanban' | 'table'>('kanban');
@@ -100,7 +104,7 @@ export function ChannelVideosTab({
       const el = document.elementFromPoint(x, y);
       const stageEl = el?.closest('[data-stage]') as HTMLElement | null;
       const stage = stageEl?.dataset.stage;
-      return stage && PIPELINE_STAGES.includes(stage as PipelineStage)
+      return stage && stages.includes(stage as PipelineStage)
         ? (stage as PipelineStage)
         : null;
     }
@@ -176,7 +180,7 @@ export function ChannelVideosTab({
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchCancel);
     };
-  }, [clearTouchTimer, moveVideoToStage]);
+  }, [clearTouchTimer, moveVideoToStage, stages]);
 
   function activateTouchDrag(origin: TouchOrigin) {
     touchDraggingRef.current = true;
@@ -221,8 +225,12 @@ export function ChannelVideosTab({
     await moveVideoToStage(droppedId, stage);
   }
 
+  const activeStages = embedded ? stages : stages.filter((s) => stageFilter === 'all' || s === stageFilter);
+  const displayedVideos = embedded ? videos : filtered;
+
   return (
     <div className="space-y-4">
+      {!embedded && (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70">
@@ -310,15 +318,16 @@ export function ChannelVideosTab({
           New video
         </button>
       </div>
+      )}
 
-      {videos.length === 0 ? (
+      {!embedded && videos.length === 0 ? (
         <EmptyState
           title="No videos in this channel yet"
           description="Capture your first video idea to start moving it through the 11-stage production pipeline."
           actionLabel="New video"
           onAction={() => openQuickAdd(channel.id)}
         />
-      ) : view === 'kanban' ? (
+      ) : embedded || view === 'kanban' ? (
         <>
           <div
             ref={scrollContainerRef}
@@ -327,8 +336,8 @@ export function ChannelVideosTab({
               !touchDrag && 'snap-x'
             )}
           >
-            {PIPELINE_STAGES.filter((s) => stageFilter === 'all' || s === stageFilter).map((stage) => {
-              const stageVideos = filtered.filter((v) => v.stage === stage);
+            {activeStages.map((stage) => {
+              const stageVideos = displayedVideos.filter((v) => v.stage === stage);
               const isOver = dropStage === stage;
               return (
                 <div

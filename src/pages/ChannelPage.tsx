@@ -5,10 +5,10 @@ import { ChannelAnalyticsTab } from '@/src/components/channel/ChannelAnalyticsTa
 import { ChannelAssetsTab } from '@/src/components/channel/ChannelAssetsTab';
 import { ChannelCalendarView } from '@/src/components/channel/ChannelCalendarView';
 import { ChannelCompetitorsTab } from '@/src/components/channel/ChannelCompetitorsTab';
+import { ChannelIdeasPage } from '@/src/components/channel/ChannelIdeasPage';
 import { ChannelOverviewPage, ChannelOverviewSkeleton } from '@/src/components/channel/ChannelOverviewPage';
 import { ChannelPublishedVideosPage } from '@/src/components/channel/ChannelPublishedVideosPage';
 import { ChannelSettingsTab } from '@/src/components/channel/ChannelSettingsTab';
-import { ChannelVideosTab } from '@/src/components/channel/ChannelVideosTab';
 import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
@@ -158,7 +158,7 @@ export function ChannelIdeasRoute() {
   const { channel, channelVideos } = useOutletContext<ChannelOutletContext>();
   const [searchParams] = useSearchParams();
   const stageQuery = searchParams.get('stage') || 'all';
-  return <ChannelVideosTab channel={channel} videos={channelVideos} initialStageFilter={stageQuery} />;
+  return <ChannelIdeasPage channel={channel} channelVideos={channelVideos} initialStageFilter={stageQuery} />;
 }
 
 export function ChannelVideosPlaceholderRoute() {

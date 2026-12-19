@@ -20,6 +20,10 @@ export const PIPELINE_STAGES: readonly PipelineStage[] = [
   'Analyzed',
 ];
 
+export const IDEA_STAGES: readonly PipelineStage[] = PIPELINE_STAGES.filter(
+  (s) => s !== 'Published' && s !== 'Analyzed'
+);
+
 export const ACTIVE_PRODUCTION_STAGES: readonly PipelineStage[] = [
   'Approved',
   'Researching',

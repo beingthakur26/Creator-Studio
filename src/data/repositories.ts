@@ -45,6 +45,14 @@ export type CreateVideoInput = {
   channelId: string;
   title: string;
   hook?: string;
+  summary?: string;
+  cta?: string;
+  angle?: string;
+  targetLength?: number;
+  format?: Video['format'];
+  keywords?: string[];
+  referenceUrl?: string;
+  score?: number;
   stage?: PipelineStage;
   priority?: Video['priority'];
   publishAt?: string;
@@ -56,12 +64,36 @@ export const videoRepo = {
   listAll: () => listByUser<Video>('videos', 300),
   listByChannel: (channelId: string) => listByUserField<Video>('videos', 'channelId', channelId, 200),
   get: (id: string) => getOwnedDoc<Video>('videos', id),
-  create: (input: CreateVideoInput) =>
-    createOwnedDoc<Video>('videos', 'vid', {
+  create: (input: CreateVideoInput) => {
+    const keywords = input.keywords
+      ? input.keywords
+          .map((k) => k.trim())
+          .filter(Boolean)
+          .slice(0, 50)
+      : undefined;
+    const targetLength =
+      typeof input.targetLength === 'number' && Number.isFinite(input.targetLength)
+        ? Math.min(1440, Math.max(0, input.targetLength))
+        : undefined;
+    const score =
+      typeof input.score === 'number' && Number.isFinite(input.score)
+        ? Math.min(5, Math.max(1, Math.round(input.score)))
+        : undefined;
+    const format = input.format === 'long' || input.format === 'short' ? input.format : undefined;
+
+    return createOwnedDoc<Video>('videos', 'vid', {
       channelId: input.channelId,
       title: input.title.trim().slice(0, 200),
       titleOptions: [input.title.trim().slice(0, 200)],
-      hook: input.hook?.trim() || '',
+      hook: input.hook?.trim().slice(0, 2000) || '',
+      summary: input.summary !== undefined ? input.summary.trim().slice(0, 2000) : undefined,
+      cta: input.cta !== undefined ? input.cta.trim().slice(0, 500) : undefined,
+      angle: input.angle !== undefined ? input.angle.trim().slice(0, 500) : undefined,
+      targetLength,
+      format,
+      keywords,
+      referenceUrl: input.referenceUrl !== undefined ? input.referenceUrl.trim().slice(0, 500) : undefined,
+      score,
       stage: input.stage || 'Idea',
       stageChangedAt: new Date().toISOString(),
       priority: input.priority || 'med',
@@ -72,7 +104,8 @@ export const videoRepo = {
       checklist: { ...EMPTY_CHECKLIST },
       batchTag: input.batchTag || '',
       notes: input.notes || '',
-    }),
+    });
+  },
   update: (id: string, patch: Partial<Omit<Video, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>) =>
     updateOwnedDoc('videos', id, patch as Record<string, unknown>),
   moveStage: (id: string, stage: PipelineStage) =>
@@ -93,6 +126,7 @@ export const scriptRepo = {
 };
 
 export const thumbnailRepo = {
+  listAll: () => listByUser<ThumbnailOption>('thumbnails', 300),
   listByVideo: (videoId: string) => listByUserField<ThumbnailOption>('thumbnails', 'videoId', videoId, 50),
   create: (input: Omit<ThumbnailOption, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) =>
     createOwnedDoc<ThumbnailOption>('thumbnails', 'thm', input as Record<string, unknown>),
