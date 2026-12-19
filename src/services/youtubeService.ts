@@ -13,6 +13,86 @@ import type { AutoChannelLink } from '@/src/types/models';
 
 const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
 const CHANNEL_ID_PATTERN = /^UC[\w-]{22}$/;
+const QUOTA_STORAGE_PREFIX = 'cs_yt_quota_';
+export const YOUTUBE_DAILY_QUOTA_LIMIT = 10000;
+export const YOUTUBE_QUOTA_EVENT = 'cs-yt-quota-updated';
+
+export interface YouTubeDailyQuotaUsage {
+  date: string;
+  used: number;
+  limit: number;
+}
+
+const ENDPOINT_QUOTA_COST: Record<'channels' | 'playlistItems' | 'videos', number> = {
+  channels: 1,
+  playlistItems: 1,
+  videos: 1,
+};
+
+function getQuotaDateKey(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+}
+
+export function getDailyQuotaUsage(): YouTubeDailyQuotaUsage {
+  const date = getQuotaDateKey();
+  let used = 0;
+  try {
+    const raw = window.localStorage.getItem(`${QUOTA_STORAGE_PREFIX}${date}`);
+    const parsed = raw ? Number(raw) : 0;
+    if (Number.isFinite(parsed) && parsed > 0) {
+      used = Math.floor(parsed);
+    }
+  } catch {
+    used = 0;
+  }
+  return { date, used, limit: YOUTUBE_DAILY_QUOTA_LIMIT };
+}
+
+function recordQuotaUsage(endpoint: 'channels' | 'playlistItems' | 'videos'): void {
+  const cost = ENDPOINT_QUOTA_COST[endpoint] ?? 1;
+  const date = getQuotaDateKey();
+  const key = `${QUOTA_STORAGE_PREFIX}${date}`;
+  try {
+    const raw = window.localStorage.getItem(key);
+    const current = raw ? Number(raw) : 0;
+    const safeCurrent = Number.isFinite(current) && current > 0 ? Math.floor(current) : 0;
+    window.localStorage.setItem(key, String(safeCurrent + cost));
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+  try {
+    window.dispatchEvent(new Event(YOUTUBE_QUOTA_EVENT));
+  } catch {
+    // Ignore event dispatch errors
+  }
+}
+
+export function resetDailyQuotaEstimate(): void {
+  const date = getQuotaDateKey();
+  try {
+    window.localStorage.removeItem(`${QUOTA_STORAGE_PREFIX}${date}`);
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    window.dispatchEvent(new Event(YOUTUBE_QUOTA_EVENT));
+  } catch {
+    // Ignore event dispatch errors
+  }
+}
 
 export type YouTubeErrorCode =
   | 'keyMissing'
@@ -284,6 +364,8 @@ async function youtubeFetch<T>(
       'Could not reach the YouTube Data API. Check your network connection or browser extensions blocking googleapis.com.'
     );
   }
+
+  recordQuotaUsage(endpoint);
 
   if (!res.ok) {
     let payload: YouTubeErrorPayload | null = null;
@@ -608,8 +690,50 @@ export async function connectPrivateAnalytics(_channelId: string): Promise<{ acc
   throw new Error('Private YouTube Analytics OAuth is planned for Phase 3.');
 }
 
+export async function testYouTubeConnection(
+  youtubeChannelId: string,
+  signal?: AbortSignal
+): Promise<{ channelId: string; title: string; handle: string }> {
+  const id = youtubeChannelId.trim();
+  if (!CHANNEL_ID_PATTERN.test(id)) {
+    throw new YouTubeApiError(
+      'notFound',
+      'No valid YouTube channel ID (UC...) found in your channels to run the 1-unit test.'
+    );
+  }
+
+  const data = await youtubeFetch<{ items?: YouTubeChannelItem[] }>(
+    'channels',
+    { part: 'snippet', id },
+    signal
+  );
+  const item = data.items?.[0];
+  if (!item || !item.id) {
+    throw new YouTubeApiError(
+      'notFound',
+      `YouTube API responded, but channel ID "${id}" was not found.`
+    );
+  }
+
+  const customUrl = item.snippet?.customUrl?.trim() || '';
+  const handle = customUrl
+    ? customUrl.startsWith('@')
+      ? customUrl
+      : `@${customUrl}`
+    : '';
+
+  return {
+    channelId: item.id,
+    title: item.snippet?.title || item.id,
+    handle,
+  };
+}
+
 export const youtubeService = {
   getYouTubeKeyStatus,
+  getDailyQuotaUsage,
+  resetDailyQuotaEstimate,
+  testYouTubeConnection,
   parseYouTubeChannelInput,
   resolveChannelByHandleOrUrl,
   fetchUploadsPage,

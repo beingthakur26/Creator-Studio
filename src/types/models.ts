@@ -59,6 +59,18 @@ export interface ChannelStats {
   videoCount: number;
 }
 
+export interface ChannelBibleDetails {
+  tone?: string;
+  scriptStructure?: string;
+  bannedTopics?: string;
+  titleStyle?: string;
+  thumbnailStyle?: string;
+  ctaTemplate?: string;
+  language?: string;
+  targetAudience?: string;
+  extraNotes?: string;
+}
+
 export interface Channel extends BaseEntity {
   name: string;
   title?: string;
@@ -81,8 +93,12 @@ export interface Channel extends BaseEntity {
   autoLinks?: AutoChannelLink[];
   manualLinks?: ManualChannelLink[];
   bible?: string;
+  bibleDetails?: ChannelBibleDetails;
   uploadsPerWeek: number;
   uploadDays: string[];
+  preferredUploadTime?: string;
+  subscriberGoal?: number;
+  monthlyUploadsGoal?: number;
   color: string;
   status: ChannelStatus;
   lastSyncedAt?: string;

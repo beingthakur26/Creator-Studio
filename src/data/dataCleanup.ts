@@ -1,5 +1,6 @@
 import {
   collection,
+  doc,
   getDocs,
   limit,
   query,
@@ -185,3 +186,155 @@ export async function deleteDemoData(
 
   return { totalDeleted, countsByCollection: counts };
 }
+
+async function queryRefsByFieldValue(
+  colName: StudioCollectionName,
+  uid: string,
+  field: string,
+  value: string
+): Promise<DocumentReference<DocumentData>[]> {
+  const refs: DocumentReference<DocumentData>[] = [];
+  let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+  for (let page = 0; page < MAX_PAGES_PER_COLLECTION; page += 1) {
+    const q: Query<DocumentData> = lastDoc
+      ? query(
+          collection(db, colName),
+          where('userId', '==', uid),
+          where(field, '==', value),
+          startAfter(lastDoc),
+          limit(BATCH_SIZE)
+        )
+      : query(
+          collection(db, colName),
+          where('userId', '==', uid),
+          where(field, '==', value),
+          limit(BATCH_SIZE)
+        );
+    let snap: QuerySnapshot<DocumentData>;
+    try {
+      snap = await getDocs(q);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, colName);
+    }
+    if (snap.empty) break;
+    for (const d of snap.docs) refs.push(d.ref);
+    lastDoc = snap.docs[snap.docs.length - 1];
+    if (snap.size < BATCH_SIZE) break;
+  }
+  return refs;
+}
+
+async function queryRefsByInField(
+  colName: StudioCollectionName,
+  uid: string,
+  field: string,
+  values: string[]
+): Promise<DocumentReference<DocumentData>[]> {
+  const refs: DocumentReference<DocumentData>[] = [];
+  const seen = new Set<string>();
+  const IN_CHUNK = 30;
+  for (let i = 0; i < values.length; i += IN_CHUNK) {
+    const chunk = values.slice(i, i + IN_CHUNK);
+    if (chunk.length === 0) continue;
+    let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+    for (let page = 0; page < MAX_PAGES_PER_COLLECTION; page += 1) {
+      const q: Query<DocumentData> = lastDoc
+        ? query(
+            collection(db, colName),
+            where('userId', '==', uid),
+            where(field, 'in', chunk),
+            startAfter(lastDoc),
+            limit(BATCH_SIZE)
+          )
+        : query(
+            collection(db, colName),
+            where('userId', '==', uid),
+            where(field, 'in', chunk),
+            limit(BATCH_SIZE)
+          );
+      let snap: QuerySnapshot<DocumentData>;
+      try {
+        snap = await getDocs(q);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.LIST, colName);
+      }
+      if (snap.empty) break;
+      for (const d of snap.docs) {
+        if (!seen.has(d.id)) {
+          seen.add(d.id);
+          refs.push(d.ref);
+        }
+      }
+      lastDoc = snap.docs[snap.docs.length - 1];
+      if (snap.size < BATCH_SIZE) break;
+    }
+  }
+  return refs;
+}
+
+/**
+ * Deletes a channel and all related records across:
+ * activityLogs, scriptVersions, thumbnails, competitorVideos,
+ * channelSnapshots, tasks, assets, competitors, videos, and channels.
+ */
+export async function deleteChannelWithRelatedData(
+  channelId: string,
+  onProgress?: (progress: CleanupProgress) => void
+): Promise<CleanupResult> {
+  const uid = requireUid();
+  const counts = emptyCounts();
+  let totalDeleted = 0;
+
+  const commitGroup = async (
+    colName: StudioCollectionName,
+    refs: DocumentReference<DocumentData>[]
+  ) => {
+    if (refs.length === 0) return;
+    await commitRefDeletes(colName, refs, (chunkCount) => {
+      counts[colName] += chunkCount;
+      totalDeleted += chunkCount;
+      onProgress?.({ collection: colName, deletedSoFar: totalDeleted });
+    });
+  };
+
+  // Collect direct child refs first so we can resolve grandchild IDs
+  const [videoRefs, competitorRefs, channelAssetRefs, snapshotRefs, taskRefs] = await Promise.all([
+    queryRefsByFieldValue('videos', uid, 'channelId', channelId),
+    queryRefsByFieldValue('competitors', uid, 'channelId', channelId),
+    queryRefsByFieldValue('assets', uid, 'channelId', channelId),
+    queryRefsByFieldValue('channelSnapshots', uid, 'channelId', channelId),
+    queryRefsByFieldValue('tasks', uid, 'channelId', channelId),
+  ]);
+
+  const videoIds = videoRefs.map((r) => r.id);
+  const competitorIds = competitorRefs.map((r) => r.id);
+
+  const [activityRefs, scriptRefs, thumbnailRefs, videoAssetRefs, compVideoRefs] =
+    await Promise.all([
+      queryRefsByInField('activityLogs', uid, 'videoId', videoIds),
+      queryRefsByInField('scriptVersions', uid, 'videoId', videoIds),
+      queryRefsByInField('thumbnails', uid, 'videoId', videoIds),
+      queryRefsByInField('assets', uid, 'videoId', videoIds),
+      queryRefsByInField('competitorVideos', uid, 'competitorId', competitorIds),
+    ]);
+
+  // Deduplicate assets collected by channelId and by videoId
+  const assetRefMap = new Map<string, DocumentReference<DocumentData>>();
+  for (const r of channelAssetRefs) assetRefMap.set(r.id, r);
+  for (const r of videoAssetRefs) assetRefMap.set(r.id, r);
+
+  // Child-first batched deletes
+  await commitGroup('activityLogs', activityRefs);
+  await commitGroup('scriptVersions', scriptRefs);
+  await commitGroup('thumbnails', thumbnailRefs);
+  await commitGroup('competitorVideos', compVideoRefs);
+  await commitGroup('channelSnapshots', snapshotRefs);
+  await commitGroup('tasks', taskRefs);
+  await commitGroup('assets', Array.from(assetRefMap.values()));
+  await commitGroup('competitors', competitorRefs);
+  await commitGroup('videos', videoRefs);
+  await commitGroup('channels', [doc(db, 'channels', channelId)]);
+
+  return { totalDeleted, countsByCollection: counts };
+}
+

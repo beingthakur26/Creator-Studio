@@ -338,6 +338,7 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
           niche: currentChannel?.niche || 'General',
           language: currentChannel?.language || 'English',
           bible: currentChannel?.bible || '',
+          bibleDetails: currentChannel?.bibleDetails,
         },
         competitorTitle: video.title,
         views: video.views,

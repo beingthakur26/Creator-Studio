@@ -9,7 +9,22 @@ export default defineConfig(() => {
   const disableHmr =
     process.env.DISABLE_HMR === 'true' ||
     Boolean(process.env.APP_URL?.includes('.run.app'));
+  let appVersion = '0.0.0';
+  try {
+    const pkgRaw = fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8');
+    const pkg = JSON.parse(pkgRaw) as { version?: string };
+    if (typeof pkg.version === 'string' && pkg.version.trim()) {
+      appVersion = pkg.version.trim();
+    }
+  } catch {
+    appVersion = '0.0.0';
+  }
+  const buildDate = new Date().toISOString().slice(0, 10);
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __BUILD_DATE__: JSON.stringify(buildDate),
+    },
     plugins: [
       react(),
       tailwindcss(),

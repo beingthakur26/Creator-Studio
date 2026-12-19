@@ -103,6 +103,22 @@ service cloud.firestore {
       );
     }
 
+    function isValidBibleDetails(data) {
+      return !('bibleDetails' in data) || (
+        data.bibleDetails is map
+        && data.bibleDetails.keys().hasOnly(['tone', 'scriptStructure', 'bannedTopics', 'titleStyle', 'thumbnailStyle', 'ctaTemplate', 'language', 'targetAudience', 'extraNotes'])
+        && optStr(data.bibleDetails, 'tone', 2000)
+        && optStr(data.bibleDetails, 'scriptStructure', 4000)
+        && optStr(data.bibleDetails, 'bannedTopics', 2000)
+        && optStr(data.bibleDetails, 'titleStyle', 2000)
+        && optStr(data.bibleDetails, 'thumbnailStyle', 2000)
+        && optStr(data.bibleDetails, 'ctaTemplate', 2000)
+        && optStr(data.bibleDetails, 'language', 60)
+        && optStr(data.bibleDetails, 'targetAudience', 2000)
+        && optStr(data.bibleDetails, 'extraNotes', 15000)
+      );
+    }
+
     function isValidStageHistory(data) {
       return !('stageHistory' in data) || (
         data.stageHistory is list
@@ -170,8 +186,12 @@ service cloud.firestore {
         && isValidAutoLinks(data)
         && isValidManualLinks(data)
         && optStr(data, 'bible', 15000)
+        && isValidBibleDetails(data)
         && data.uploadsPerWeek is number && data.uploadsPerWeek >= 0 && data.uploadsPerWeek <= 28
         && isBoundedStrList(data, 'uploadDays', 7)
+        && optStr(data, 'preferredUploadTime', 32)
+        && optNonNegNum(data, 'subscriberGoal')
+        && optNonNegNum(data, 'monthlyUploadsGoal')
         && data.color is string && data.color.size() >= 4 && data.color.size() <= 16 && data.color.matches('^#[0-9a-fA-F]{3,8}$')
         && data.status in ['active', 'planned', 'paused']
         && optStr(data, 'lastSyncedAt', 64)
@@ -368,7 +388,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(channelId)
         && incoming().keys().hasAll(['userId', 'name', 'handle', 'niche', 'language', 'color', 'status', 'uploadsPerWeek', 'uploadDays', 'stats', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'name', 'title', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'country', 'channelPublishedAt', 'subscriberCount', 'hiddenSubscriberCount', 'viewCount', 'videoCount', 'keywords', 'uploadsPlaylistId', 'autoLinks', 'manualLinks', 'bible', 'uploadsPerWeek', 'uploadDays', 'color', 'status', 'lastSyncedAt', 'weeklyAiReview', 'weeklyAiReviewAt', 'stats', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'name', 'title', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'country', 'channelPublishedAt', 'subscriberCount', 'hiddenSubscriberCount', 'viewCount', 'videoCount', 'keywords', 'uploadsPlaylistId', 'autoLinks', 'manualLinks', 'bible', 'bibleDetails', 'uploadsPerWeek', 'uploadDays', 'preferredUploadTime', 'subscriberGoal', 'monthlyUploadsGoal', 'color', 'status', 'lastSyncedAt', 'weeklyAiReview', 'weeklyAiReviewAt', 'stats', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidChannel(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -379,7 +399,7 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'country', 'channelPublishedAt', 'subscriberCount', 'hiddenSubscriberCount', 'viewCount', 'videoCount', 'keywords', 'uploadsPlaylistId', 'autoLinks', 'manualLinks', 'bible', 'uploadsPerWeek', 'uploadDays', 'color', 'status', 'lastSyncedAt', 'weeklyAiReview', 'weeklyAiReviewAt', 'stats', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'country', 'channelPublishedAt', 'subscriberCount', 'hiddenSubscriberCount', 'viewCount', 'videoCount', 'keywords', 'uploadsPlaylistId', 'autoLinks', 'manualLinks', 'bible', 'bibleDetails', 'uploadsPerWeek', 'uploadDays', 'preferredUploadTime', 'subscriberGoal', 'monthlyUploadsGoal', 'color', 'status', 'lastSyncedAt', 'weeklyAiReview', 'weeklyAiReviewAt', 'stats', 'updatedAt']);
       allow delete: if isVerifiedUser() && isValidId(channelId) && isOwnerResource();
     }
 

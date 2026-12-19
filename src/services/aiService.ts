@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Channel } from '@/src/types/models';
+import type { Channel, ChannelBibleDetails } from '@/src/types/models';
 
 export type AiTask =
   | 'scriptDraft'
@@ -9,7 +9,8 @@ export type AiTask =
   | 'thumbnailTextIdeas'
   | 'ideaGeneration'
   | 'outlierExplanation'
-  | 'weeklyReview';
+  | 'weeklyReview'
+  | 'connectionTest';
 
 export interface GeneratedIdea {
   title: string;
@@ -18,8 +19,31 @@ export interface GeneratedIdea {
   reason: string;
 }
 
+export function formatChannelBible(
+  channel: Pick<Channel, 'bible' | 'bibleDetails'>
+): string {
+  const details: ChannelBibleDetails | undefined = channel.bibleDetails;
+  if (details) {
+    const lines = [
+      details.tone?.trim() ? `Tone: ${details.tone.trim()}` : '',
+      details.targetAudience?.trim() ? `Target audience: ${details.targetAudience.trim()}` : '',
+      details.language?.trim() ? `Language preference: ${details.language.trim()}` : '',
+      details.scriptStructure?.trim() ? `Script structure: ${details.scriptStructure.trim()}` : '',
+      details.bannedTopics?.trim() ? `Banned topics / rules: ${details.bannedTopics.trim()}` : '',
+      details.titleStyle?.trim() ? `Title style: ${details.titleStyle.trim()}` : '',
+      details.thumbnailStyle?.trim() ? `Thumbnail style: ${details.thumbnailStyle.trim()}` : '',
+      details.ctaTemplate?.trim() ? `CTA template: ${details.ctaTemplate.trim()}` : '',
+      details.extraNotes?.trim() ? `Extra notes:\n${details.extraNotes.trim()}` : '',
+    ].filter(Boolean);
+    if (lines.length > 0) {
+      return lines.join('\n\n').slice(0, 15000);
+    }
+  }
+  return (channel.bible || '').trim().slice(0, 15000);
+}
+
 export interface AiContext {
-  channel: Pick<Channel, 'name' | 'niche' | 'language' | 'bible'>;
+  channel: Pick<Channel, 'name' | 'niche' | 'language' | 'bible' | 'bibleDetails'>;
   title?: string;
   hook?: string;
   notes?: string;
@@ -78,6 +102,7 @@ export interface AiResultMap {
   ideaGeneration: GeneratedIdea[];
   outlierExplanation: string;
   weeklyReview: string;
+  connectionTest: string;
 }
 
 export async function generate<T extends AiTask>(
@@ -95,8 +120,9 @@ export async function generate<T extends AiTask>(
       channel: {
         name: ctx.channel.name,
         niche: ctx.channel.niche,
-        language: ctx.channel.language,
-        bible: ctx.channel.bible || '',
+        language: ctx.channel.bibleDetails?.language?.trim() || ctx.channel.language,
+        bible: formatChannelBible(ctx.channel),
+        bibleDetails: ctx.channel.bibleDetails || undefined,
       },
       context: {
         title: ctx.title,
@@ -147,8 +173,38 @@ export async function generate<T extends AiTask>(
   return payload.text as AiResultMap[T];
 }
 
+export async function checkAiHealth(signal?: AbortSignal): Promise<{ ok: boolean; aiConfigured: boolean }> {
+  const response = await fetch('/api/health', { signal });
+  if (!response.ok) {
+    throw new Error(`Health check failed (${response.status})`);
+  }
+  const payload = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    aiConfigured?: boolean;
+  };
+  return {
+    ok: Boolean(payload.ok),
+    aiConfigured: Boolean(payload.aiConfigured),
+  };
+}
+
+export async function testAiConnection(model?: string, signal?: AbortSignal): Promise<string> {
+  return generate('connectionTest', {
+    channel: {
+      name: 'Studio Connection Check',
+      niche: 'System check',
+      language: 'English',
+      bible: '',
+    },
+    model,
+    signal,
+  });
+}
+
 export const aiService = {
   generate,
+  checkAiHealth,
+  testAiConnection,
   getPreferredAiModel,
   setPreferredAiModel,
 };

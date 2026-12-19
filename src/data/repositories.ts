@@ -125,6 +125,7 @@ export const videoRepo = {
 };
 
 export const scriptRepo = {
+  listAll: () => listByUser<ScriptVersion>('scriptVersions', 400),
   listByVideo: async (videoId: string): Promise<ScriptVersion[]> => {
     const rows = await listByUserField<ScriptVersion>('scriptVersions', 'videoId', videoId, 100);
     return rows.sort((a, b) => b.version - a.version);
@@ -257,6 +258,7 @@ export const taskRepo = {
 };
 
 export const activityRepo = {
+  listAll: () => listByUser<ActivityLog>('activityLogs', 500),
   listByVideo: async (videoId: string): Promise<ActivityLog[]> => {
     const rows = await listByUserField<ActivityLog>('activityLogs', 'videoId', videoId, 100);
     return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));

@@ -27,6 +27,7 @@ const RequestSchema = z.object({
     'ideaGeneration',
     'outlierExplanation',
     'weeklyReview',
+    'connectionTest',
   ]),
   model: z.string().optional(),
   channel: z.object({
@@ -34,6 +35,19 @@ const RequestSchema = z.object({
     niche: z.string().max(150),
     language: z.string().max(60),
     bible: z.string().max(15000),
+    bibleDetails: z
+      .object({
+        tone: z.string().max(2000).optional(),
+        scriptStructure: z.string().max(4000).optional(),
+        bannedTopics: z.string().max(2000).optional(),
+        titleStyle: z.string().max(2000).optional(),
+        thumbnailStyle: z.string().max(2000).optional(),
+        ctaTemplate: z.string().max(2000).optional(),
+        language: z.string().max(60).optional(),
+        targetAudience: z.string().max(2000).optional(),
+        extraNotes: z.string().max(15000).optional(),
+      })
+      .optional(),
   }),
   context: z.record(z.string(), z.unknown()).default({}),
 });
@@ -41,13 +55,34 @@ const RequestSchema = z.object({
 type AiTask = z.infer<typeof RequestSchema>['task'];
 
 function buildSystemInstruction(channel: z.infer<typeof RequestSchema>['channel']): string {
+  const details = channel.bibleDetails;
+  const structuredSections = details
+    ? [
+        details.tone?.trim() ? `Tone: ${details.tone.trim()}` : '',
+        details.targetAudience?.trim() ? `Target audience: ${details.targetAudience.trim()}` : '',
+        details.scriptStructure?.trim() ? `Script structure: ${details.scriptStructure.trim()}` : '',
+        details.bannedTopics?.trim() ? `Banned topics / avoid: ${details.bannedTopics.trim()}` : '',
+        details.titleStyle?.trim() ? `Title style: ${details.titleStyle.trim()}` : '',
+        details.thumbnailStyle?.trim() ? `Thumbnail style: ${details.thumbnailStyle.trim()}` : '',
+        details.ctaTemplate?.trim() ? `CTA template: ${details.ctaTemplate.trim()}` : '',
+        details.extraNotes?.trim() ? `Extra notes:\n${details.extraNotes.trim()}` : '',
+      ].filter(Boolean)
+    : [];
+
+  const bibleBlock =
+    structuredSections.length > 0
+      ? `Channel Bible:\n${structuredSections.join('\n')}`
+      : channel.bible?.trim()
+      ? `Channel Bible (tone, script rules, banned topics, title style):\n${channel.bible.trim()}`
+      : 'Channel Bible: Maintain clear pacing, high retention hooks, grounded facts, and zero filler.';
+
+  const effectiveLanguage = details?.language?.trim() || channel.language || 'English';
+
   return [
     `You are a senior YouTube scriptwriter and packaging strategist working exclusively for the channel "${channel.name}".`,
     `Niche: ${channel.niche || 'General creator content'}.`,
-    `Language: ${channel.language || 'English'}. Always write your output in this language.`,
-    channel.bible?.trim()
-      ? `Channel Bible (tone, script rules, banned topics, title style):\n${channel.bible.trim()}`
-      : 'Channel Bible: Maintain clear pacing, high retention hooks, grounded facts, and zero filler.',
+    `Language: ${effectiveLanguage}. Always write your output in this language.`,
+    bibleBlock,
     'Never invent fake analytics or pretend to be an AI chatbot. Return only the requested deliverable.',
   ].join('\n\n');
 }
@@ -126,6 +161,9 @@ function buildTaskPrompt(task: AiTask, context: Record<string, unknown>): string
         `Write a concise, actionable weekly studio review covering pacing, bottlenecks, and top 3 priorities for next week.`,
         weeklySummary,
       ].join('\n\n');
+
+    case 'connectionTest':
+      return 'Reply with a single short sentence confirming the AI connection is working.';
   }
 }
 
@@ -200,7 +238,10 @@ app.post('/api/ai/generate', async (req: Request, res: Response) => {
     ? parsed.data.model
     : 'gemini-helium';
 
-  const systemInstruction = buildSystemInstruction(channel);
+  const systemInstruction =
+    task === 'connectionTest'
+      ? 'You are a connectivity check endpoint. Reply with one short plain-text confirmation sentence (under 15 words). No markdown.'
+      : buildSystemInstruction(channel);
   const prompt = buildTaskPrompt(task, context);
   const responseFormat = getResponseFormat(task);
 

@@ -468,6 +468,7 @@ export function ChannelAnalyticsTab({
           niche: channel.niche,
           language: channel.language,
           bible: channel.bible || '',
+          bibleDetails: channel.bibleDetails,
         },
         weeklySummary: aggregatedSummary,
       });

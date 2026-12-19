@@ -1,10 +1,13 @@
 import {
+  activityRepo,
   assetRepo,
   channelRepo,
   competitorRepo,
   competitorVideoRepo,
+  scriptRepo,
   snapshotRepo,
   taskRepo,
+  thumbnailRepo,
   videoRepo,
 } from './repositories';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
@@ -16,35 +19,54 @@ export interface StudioExportBundle {
   version: number;
   channels: unknown[];
   videos: unknown[];
+  scriptVersions?: unknown[];
+  thumbnails?: unknown[];
   assets: unknown[];
   competitors: unknown[];
   competitorVideos: unknown[];
   channelSnapshots: unknown[];
   tasks: unknown[];
+  activityLogs?: unknown[];
 }
 
 export async function exportAllDataAsJson(): Promise<StudioExportBundle> {
-  const [channels, videos, assets, competitors, competitorVideos, channelSnapshots, tasks] =
-    await Promise.all([
-      channelRepo.list(),
-      videoRepo.listAll(),
-      assetRepo.listAll(),
-      competitorRepo.listAll(),
-      competitorVideoRepo.listAll(),
-      snapshotRepo.listAll(),
-      taskRepo.listAll(),
-    ]);
-
-  return {
-    exportedAt: new Date().toISOString(),
-    version: 1,
+  const [
     channels,
     videos,
+    scriptVersions,
+    thumbnails,
     assets,
     competitors,
     competitorVideos,
     channelSnapshots,
     tasks,
+    activityLogs,
+  ] = await Promise.all([
+    channelRepo.list(),
+    videoRepo.listAll(),
+    scriptRepo.listAll(),
+    thumbnailRepo.listAll(),
+    assetRepo.listAll(),
+    competitorRepo.listAll(),
+    competitorVideoRepo.listAll(),
+    snapshotRepo.listAll(),
+    taskRepo.listAll(),
+    activityRepo.listAll(),
+  ]);
+
+  return {
+    exportedAt: new Date().toISOString(),
+    version: 2,
+    channels,
+    videos,
+    scriptVersions,
+    thumbnails,
+    assets,
+    competitors,
+    competitorVideos,
+    channelSnapshots,
+    tasks,
+    activityLogs,
   };
 }
 
@@ -79,11 +101,14 @@ export async function importDataFromJson(bundle: Partial<StudioExportBundle>): P
 
   await writeGroup('channels', bundle.channels);
   await writeGroup('videos', bundle.videos);
+  await writeGroup('scriptVersions', bundle.scriptVersions);
+  await writeGroup('thumbnails', bundle.thumbnails);
   await writeGroup('assets', bundle.assets);
   await writeGroup('competitors', bundle.competitors);
   await writeGroup('competitorVideos', bundle.competitorVideos);
   await writeGroup('channelSnapshots', bundle.channelSnapshots);
   await writeGroup('tasks', bundle.tasks);
+  await writeGroup('activityLogs', bundle.activityLogs);
 
   return count;
 }
