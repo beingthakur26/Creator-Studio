@@ -1,0 +1,6 @@
+{
+  "name": "Channel Studio",
+  "description": "Personal multi-channel YouTube production system with pipeline tracking, scripts, calendar scheduling, and Gemini AI drafting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

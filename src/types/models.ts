@@ -1,0 +1,181 @@
+export type PipelineStage =
+  | 'Idea'
+  | 'Approved'
+  | 'Researching'
+  | 'Scripting'
+  | 'Script Done'
+  | 'Production'
+  | 'Editing'
+  | 'Ready'
+  | 'Scheduled'
+  | 'Published'
+  | 'Analyzed';
+
+export type PriorityLevel = 'low' | 'med' | 'high';
+export type ChannelStatus = 'active' | 'planned' | 'paused';
+export type AssetType = 'music' | 'font' | 'template' | 'logo' | 'other';
+export type ScriptSource = 'manual' | 'ai';
+export type ActivityType = 'stage' | 'ai' | 'edit' | 'publish' | 'metric';
+
+export interface BaseEntity {
+  id: string;
+  userId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChannelStats {
+  subscribers: number;
+  totalViews: number;
+  videoCount: number;
+}
+
+export interface Channel extends BaseEntity {
+  name: string;
+  handle: string;
+  youtubeChannelId?: string;
+  url?: string;
+  niche: string;
+  language: string;
+  avatarUrl?: string;
+  bannerUrl?: string;
+  description?: string;
+  bible?: string;
+  uploadsPerWeek: number;
+  uploadDays: string[];
+  color: string;
+  status: ChannelStatus;
+  lastSyncedAt?: string;
+  stats: ChannelStats;
+}
+
+export interface VideoChecklist {
+  scriptDone: boolean;
+  thumbnailDone: boolean;
+  videoFileLinked: boolean;
+  titleFinal: boolean;
+  descriptionDone: boolean;
+  tagsDone: boolean;
+  uploadScheduled: boolean;
+}
+
+export interface VideoPerformance {
+  views: number;
+  likes: number;
+  comments: number;
+  ctr: number;
+  avgViewDuration: string;
+  capturedAt: string;
+}
+
+export interface VideoEditSpecs {
+  style: string;
+  music: string;
+  bRoll: string;
+  sfx: string;
+  pacing: string;
+}
+
+export interface Video extends BaseEntity {
+  channelId: string;
+  title: string;
+  titleOptions: string[];
+  hook?: string;
+  stage: PipelineStage;
+  stageChangedAt?: string;
+  priority: PriorityLevel;
+  publishAt?: string;
+  publishedAt?: string;
+  youtubeVideoId?: string;
+  youtubeUrl?: string;
+  tags: string[];
+  description?: string;
+  editNotes?: string;
+  editSpecs?: VideoEditSpecs;
+  checklist: VideoChecklist;
+  driveLink?: string;
+  batchTag?: string;
+  notes?: string;
+  performance?: VideoPerformance;
+  performanceHistory?: VideoPerformance[];
+}
+
+export interface ScriptVersion extends BaseEntity {
+  videoId: string;
+  body: string;
+  version: number;
+  source: ScriptSource;
+  aiPrompt?: string;
+  label?: string;
+}
+
+export interface ThumbnailOption extends BaseEntity {
+  videoId: string;
+  concept: string;
+  textOverlay: string;
+  imageUrl?: string;
+  externalLink?: string;
+  chosen: boolean;
+  source?: ScriptSource;
+}
+
+export interface AssetItem extends BaseEntity {
+  channelId?: string;
+  name: string;
+  type: AssetType;
+  link: string;
+  notes?: string;
+}
+
+export interface Competitor extends BaseEntity {
+  channelId: string;
+  youtubeChannelId?: string;
+  name: string;
+  url: string;
+  avatarUrl?: string;
+  subscriberCount: number;
+  medianViews: number;
+  lastCheckedAt?: string;
+}
+
+export interface CompetitorVideo extends BaseEntity {
+  competitorId: string;
+  youtubeVideoId?: string;
+  title: string;
+  thumbnailUrl?: string;
+  views: number;
+  publishedAt: string;
+  outlierScore: number;
+  aiExplanation?: string;
+  saved: boolean;
+}
+
+export interface ChannelSnapshot extends BaseEntity {
+  channelId: string;
+  date: string;
+  subscribers: number;
+  totalViews: number;
+  videoCount: number;
+}
+
+export interface StudioTask extends BaseEntity {
+  title: string;
+  channelId?: string;
+  videoId?: string;
+  dueDate?: string;
+  done: boolean;
+}
+
+export interface ActivityLog extends BaseEntity {
+  videoId: string;
+  type: ActivityType;
+  message: string;
+}
+
+export interface QueuedIdea {
+  localId: string;
+  channelId: string;
+  title: string;
+  hook?: string;
+  createdAt: string;
+}

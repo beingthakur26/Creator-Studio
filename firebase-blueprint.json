@@ -1,0 +1,244 @@
+{
+  "entities": {
+    "Channel": {
+      "title": "Channel",
+      "description": "A YouTube channel managed by the creator.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "handle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "youtubeChannelId": { "type": "string", "maxLength": 80 },
+        "url": { "type": "string", "maxLength": 300 },
+        "niche": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "maxLength": 40 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "bannerUrl": { "type": "string", "maxLength": 500 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "bible": { "type": "string", "maxLength": 15000 },
+        "uploadsPerWeek": { "type": "number" },
+        "uploadDays": { "type": "array" },
+        "color": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^#[0-9a-fA-F]{3,8}$" },
+        "status": { "type": "string", "enum": ["active", "planned", "paused"] },
+        "lastSyncedAt": { "type": "string", "maxLength": 64 },
+        "stats": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "handle", "niche", "language", "color", "status", "uploadsPerWeek", "uploadDays", "stats", "createdAt", "updatedAt"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "Core production entity moving from Idea through Analyzed.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "titleOptions": { "type": "array" },
+        "hook": { "type": "string", "maxLength": 2000 },
+        "stage": {
+          "type": "string",
+          "enum": ["Idea", "Approved", "Researching", "Scripting", "Script Done", "Production", "Editing", "Ready", "Scheduled", "Published", "Analyzed"]
+        },
+        "stageChangedAt": { "type": "string", "maxLength": 64 },
+        "priority": { "type": "string", "enum": ["low", "med", "high"] },
+        "publishAt": { "type": "string", "maxLength": 64 },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "youtubeVideoId": { "type": "string", "maxLength": 64 },
+        "youtubeUrl": { "type": "string", "maxLength": 300 },
+        "tags": { "type": "array" },
+        "description": { "type": "string", "maxLength": 8000 },
+        "editNotes": { "type": "string", "maxLength": 10000 },
+        "editSpecs": { "type": "object" },
+        "checklist": { "type": "object" },
+        "driveLink": { "type": "string", "maxLength": 500 },
+        "batchTag": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 10000 },
+        "performance": { "type": "object" },
+        "performanceHistory": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelId", "title", "stage", "priority", "checklist", "titleOptions", "tags", "createdAt", "updatedAt"]
+    },
+    "ScriptVersion": {
+      "title": "ScriptVersion",
+      "description": "Versioned markdown script drafts for a video.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "body": { "type": "string", "maxLength": 80000 },
+        "version": { "type": "number" },
+        "source": { "type": "string", "enum": ["manual", "ai"] },
+        "aiPrompt": { "type": "string", "maxLength": 2000 },
+        "label": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "videoId", "body", "version", "source", "createdAt", "updatedAt"]
+    },
+    "Thumbnail": {
+      "title": "Thumbnail",
+      "description": "Thumbnail concept and artwork options for a video.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "concept": { "type": "string", "maxLength": 1000 },
+        "textOverlay": { "type": "string", "maxLength": 200 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "externalLink": { "type": "string", "maxLength": 1000 },
+        "chosen": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["manual", "ai"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "videoId", "concept", "textOverlay", "chosen", "createdAt", "updatedAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Reusable production assets such as music, fonts, templates, and logos.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["music", "font", "template", "logo", "other"] },
+        "link": { "type": "string", "maxLength": 1000 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "type", "link", "createdAt", "updatedAt"]
+    },
+    "Competitor": {
+      "title": "Competitor",
+      "description": "Tracked competitor YouTube channel linked to one of the creator's channels.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "youtubeChannelId": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "url": { "type": "string", "maxLength": 500 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "subscriberCount": { "type": "number" },
+        "medianViews": { "type": "number" },
+        "lastCheckedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelId", "name", "url", "subscriberCount", "medianViews", "createdAt", "updatedAt"]
+    },
+    "CompetitorVideo": {
+      "title": "CompetitorVideo",
+      "description": "Tracked upload from a competitor channel with outlier score.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "competitorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "youtubeVideoId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
+        "views": { "type": "number" },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "outlierScore": { "type": "number" },
+        "aiExplanation": { "type": "string", "maxLength": 4000 },
+        "saved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "competitorId", "title", "views", "publishedAt", "outlierScore", "saved", "createdAt", "updatedAt"]
+    },
+    "ChannelSnapshot": {
+      "title": "ChannelSnapshot",
+      "description": "Historical daily/weekly channel stats snapshot for sparklines and growth charts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "subscribers": { "type": "number" },
+        "totalViews": { "type": "number" },
+        "videoCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelId", "date", "subscribers", "totalViews", "videoCount", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Actionable production task optionally tied to a channel or video.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "channelId": { "type": "string", "maxLength": 128 },
+        "videoId": { "type": "string", "maxLength": 128 },
+        "dueDate": { "type": "string", "maxLength": 64 },
+        "done": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "done", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Log of video stage changes, checklist updates, and AI generation events.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["stage", "ai", "edit", "publish", "metric"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "videoId", "type", "message", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/Channel" },
+      "description": "Creator YouTube channels"
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/Video" },
+      "description": "Unified Idea-to-Analyzed videos"
+    },
+    "/scriptVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/ScriptVersion" },
+      "description": "Versioned markdown scripts"
+    },
+    "/thumbnails/{thumbnailId}": {
+      "schema": { "$ref": "#/entities/Thumbnail" },
+      "description": "Thumbnail options per video"
+    },
+    "/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/Asset" },
+      "description": "Channel production assets"
+    },
+    "/competitors/{competitorId}": {
+      "schema": { "$ref": "#/entities/Competitor" },
+      "description": "Tracked competitor channels"
+    },
+    "/competitorVideos/{competitorVideoId}": {
+      "schema": { "$ref": "#/entities/CompetitorVideo" },
+      "description": "Competitor videos with outlier scores"
+    },
+    "/channelSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/ChannelSnapshot" },
+      "description": "Historical channel growth snapshots"
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Production tasks and deadlines"
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Per-video stage change and AI activity log"
+    }
+  }
+}

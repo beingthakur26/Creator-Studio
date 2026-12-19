@@ -1,0 +1,259 @@
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useStudio } from '@/src/contexts/StudioContext';
+import { CHANNEL_COLOR_PRESETS, WEEKDAYS } from '@/src/lib/constants';
+import type { ChannelStatus } from '@/src/types/models';
+import { Modal } from './ui/Primitives';
+
+export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { createChannel, notify } = useStudio();
+  const navigate = useNavigate();
+
+  const [name, setName] = useState('');
+  const [handle, setHandle] = useState('');
+  const [niche, setNiche] = useState('');
+  const [language, setLanguage] = useState('English');
+  const [color, setColor] = useState(CHANNEL_COLOR_PRESETS[0]);
+  const [status, setStatus] = useState<ChannelStatus>('active');
+  const [uploadsPerWeek, setUploadsPerWeek] = useState(1);
+  const [uploadDays, setUploadDays] = useState<string[]>(['Thu']);
+  const [description, setDescription] = useState('');
+  const [bible, setBible] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  function toggleDay(day: string) {
+    setUploadDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const cleanHandle = handle.trim()
+      ? handle.trim().startsWith('@')
+        ? handle.trim()
+        : `@${handle.trim()}`
+      : `@${name.trim().toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+
+    setSaving(true);
+    try {
+      const ch = await createChannel({
+        name: name.trim(),
+        handle: cleanHandle,
+        youtubeChannelId: '',
+        url: `https://youtube.com/${cleanHandle}`,
+        niche: niche.trim() || 'Creator video essays',
+        language: language.trim() || 'English',
+        avatarUrl: '',
+        bannerUrl: '',
+        description: description.trim(),
+        bible: bible.trim(),
+        uploadsPerWeek: Math.max(0, Number(uploadsPerWeek) || 1),
+        uploadDays,
+        color,
+        status,
+        stats: { subscribers: 0, totalViews: 0, videoCount: 0 },
+      });
+      setName('');
+      setHandle('');
+      setNiche('');
+      setDescription('');
+      setBible('');
+      onClose();
+      navigate(`/channel/${ch.id}`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to create channel.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal open={open} title="Add channel" onClose={onClose} maxWidth="max-w-xl">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="ch-name" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+              Channel name
+            </label>
+            <input
+              id="ch-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={100}
+              required
+              placeholder="e.g., Circuit & Silicon"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label htmlFor="ch-handle" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+              Handle
+            </label>
+            <input
+              id="ch-handle"
+              type="text"
+              value={handle}
+              onChange={(e) => setHandle(e.target.value)}
+              maxLength={80}
+              placeholder="@circuitandsilicon"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="ch-niche" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+              Niche
+            </label>
+            <input
+              id="ch-niche"
+              type="text"
+              value={niche}
+              onChange={(e) => setNiche(e.target.value)}
+              maxLength={120}
+              placeholder="Hardware teardowns & silicon"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label htmlFor="ch-lang" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                Language
+              </label>
+              <input
+                id="ch-lang"
+                type="text"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                maxLength={40}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="ch-status" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                Status
+              </label>
+              <select
+                id="ch-status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value as ChannelStatus)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="active">Active</option>
+                <option value="planned">Planned</option>
+                <option value="paused">Paused</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+              Accent color
+            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              {CHANNEL_COLOR_PRESETS.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setColor(hex)}
+                  aria-label={`Color ${hex}`}
+                  className={`w-7 h-7 rounded-lg transition-transform ${color === hex ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#13161C] scale-105' : 'opacity-80 hover:opacity-100'}`}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="ch-upw" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+              Uploads per week
+            </label>
+            <input
+              id="ch-upw"
+              type="number"
+              min={0}
+              max={28}
+              value={uploadsPerWeek}
+              onChange={(e) => setUploadsPerWeek(Number(e.target.value))}
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+            Upload days
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {WEEKDAYS.map((day) => {
+              const active = uploadDays.includes(day);
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => toggleDay(day)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                    active
+                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
+                      : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {day}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="ch-desc" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+            Description
+          </label>
+          <textarea
+            id="ch-desc"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={2}
+            maxLength={2000}
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="ch-bible" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+            Channel bible <span className="font-normal text-slate-400">(tone, script rules, banned topics, title style)</span>
+          </label>
+          <textarea
+            id="ch-bible"
+            value={bible}
+            onChange={(e) => setBible(e.target.value)}
+            rows={3}
+            maxLength={15000}
+            placeholder="Passed into every AI prompt for this channel..."
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-medium rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving || !name.trim()}
+            className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {saving ? 'Creating…' : 'Create channel'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
