@@ -61,6 +61,8 @@ function buildTaskPrompt(task: AiTask, context: Record<string, unknown>): string
   const instruction = typeof context.instruction === 'string' ? context.instruction : '';
   const videoTitle = typeof context.competitorTitle === 'string' ? context.competitorTitle : '';
   const views = typeof context.views === 'number' ? context.views : 0;
+  const medianViews = typeof context.medianViews === 'number' ? context.medianViews : 0;
+  const age = typeof context.age === 'string' ? context.age : '';
   const outlierScore = typeof context.outlierScore === 'number' ? context.outlierScore : 0;
   const weeklySummary = typeof context.weeklySummary === 'string' ? context.weeklySummary : '';
 
@@ -115,8 +117,9 @@ function buildTaskPrompt(task: AiTask, context: Record<string, unknown>): string
       return [
         `Analyze why this competitor video outperformed its channel's median views. Cover: (1) core topic appeal, (2) title/packaging pattern, (3) likely format/pacing, and (4) one angle our channel could adapt without copying.`,
         `Competitor video title: ${videoTitle}`,
-        `Views: ${views.toLocaleString()} (${outlierScore.toFixed(1)}x channel median)`,
-      ].join('\n\n');
+        `Views: ${views.toLocaleString()} (${outlierScore.toFixed(1)}x channel median${medianViews > 0 ? ` of ${Math.round(medianViews).toLocaleString()} views` : ''})`,
+        age ? `Age / published: ${age}` : '',
+      ].filter(Boolean).join('\n\n');
 
     case 'weeklyReview':
       return [

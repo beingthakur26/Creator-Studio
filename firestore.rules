@@ -249,10 +249,14 @@ service cloud.firestore {
         && isValidId(data.userId)
         && isValidId(data.channelId)
         && optStr(data, 'youtubeChannelId', 80)
+        && optStr(data, 'handle', 80)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
         && data.url is string && data.url.size() <= 500
         && optStr(data, 'avatarUrl', 500)
+        && optStr(data, 'uploadsPlaylistId', 128)
         && data.subscriberCount is number && data.subscriberCount >= 0
+        && optBool(data, 'hiddenSubscriberCount')
+        && optNonNegNum(data, 'totalViews')
         && data.medianViews is number && data.medianViews >= 0
         && optStr(data, 'lastCheckedAt', 64)
         && optBool(data, 'isDemo')
@@ -268,8 +272,15 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
         && optStr(data, 'thumbnailUrl', 1000)
         && data.views is number && data.views >= 0
+        && optNonNegNum(data, 'likes')
+        && optNonNegNum(data, 'comments')
+        && optNonNegNum(data, 'engagementRate')
+        && optNonNegNum(data, 'viewsPerDay')
+        && optNonNegNum(data, 'medianViews')
         && data.publishedAt is string && data.publishedAt.size() <= 64
         && data.outlierScore is number && data.outlierScore >= 0
+        && optBool(data, 'isOutlier')
+        && optBool(data, 'isTrending')
         && optStr(data, 'aiExplanation', 4000)
         && data.saved is bool
         && optBool(data, 'isDemo')
@@ -453,7 +464,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(competitorId)
         && incoming().keys().hasAll(['userId', 'channelId', 'name', 'url', 'subscriberCount', 'medianViews', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'youtubeChannelId', 'name', 'url', 'avatarUrl', 'subscriberCount', 'medianViews', 'lastCheckedAt', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'youtubeChannelId', 'handle', 'name', 'url', 'avatarUrl', 'uploadsPlaylistId', 'subscriberCount', 'hiddenSubscriberCount', 'totalViews', 'medianViews', 'lastCheckedAt', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidCompetitor(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -466,7 +477,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (incoming().channelId == existing().channelId || ownsChannelAfter(incoming().channelId))
-        && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'youtubeChannelId', 'name', 'url', 'avatarUrl', 'subscriberCount', 'medianViews', 'lastCheckedAt', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'youtubeChannelId', 'handle', 'name', 'url', 'avatarUrl', 'uploadsPlaylistId', 'subscriberCount', 'hiddenSubscriberCount', 'totalViews', 'medianViews', 'lastCheckedAt', 'updatedAt']);
       allow delete: if isVerifiedUser() && isValidId(competitorId) && isOwnerResource();
     }
 
@@ -477,7 +488,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(competitorVideoId)
         && incoming().keys().hasAll(['userId', 'competitorId', 'title', 'views', 'publishedAt', 'outlierScore', 'saved', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'competitorId', 'youtubeVideoId', 'title', 'thumbnailUrl', 'views', 'publishedAt', 'outlierScore', 'aiExplanation', 'saved', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'competitorId', 'youtubeVideoId', 'title', 'thumbnailUrl', 'views', 'likes', 'comments', 'engagementRate', 'viewsPerDay', 'medianViews', 'publishedAt', 'outlierScore', 'isOutlier', 'isTrending', 'aiExplanation', 'saved', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidCompetitorVideo(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -490,7 +501,7 @@ service cloud.firestore {
         && incoming().competitorId == existing().competitorId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'thumbnailUrl', 'views', 'publishedAt', 'outlierScore', 'aiExplanation', 'saved', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'thumbnailUrl', 'views', 'likes', 'comments', 'engagementRate', 'viewsPerDay', 'medianViews', 'publishedAt', 'outlierScore', 'isOutlier', 'isTrending', 'aiExplanation', 'saved', 'updatedAt']);
       allow delete: if isVerifiedUser() && isValidId(competitorVideoId) && isOwnerResource();
     }
 

@@ -181,10 +181,14 @@ export interface AssetItem extends BaseEntity {
 export interface Competitor extends BaseEntity {
   channelId: string;
   youtubeChannelId?: string;
+  handle?: string;
   name: string;
   url: string;
   avatarUrl?: string;
+  uploadsPlaylistId?: string;
   subscriberCount: number;
+  hiddenSubscriberCount?: boolean;
+  totalViews?: number;
   medianViews: number;
   lastCheckedAt?: string;
 }
@@ -195,8 +199,15 @@ export interface CompetitorVideo extends BaseEntity {
   title: string;
   thumbnailUrl?: string;
   views: number;
+  likes?: number;
+  comments?: number;
+  engagementRate?: number;
+  viewsPerDay?: number;
+  medianViews?: number;
   publishedAt: string;
   outlierScore: number;
+  isOutlier?: boolean;
+  isTrending?: boolean;
   aiExplanation?: string;
   saved: boolean;
 }

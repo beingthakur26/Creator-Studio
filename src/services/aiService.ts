@@ -28,6 +28,8 @@ export interface AiContext {
   instruction?: string;
   competitorTitle?: string;
   views?: number;
+  medianViews?: number;
+  age?: string;
   outlierScore?: number;
   weeklySummary?: string;
   model?: string;
@@ -105,6 +107,8 @@ export async function generate<T extends AiTask>(
         instruction: ctx.instruction,
         competitorTitle: ctx.competitorTitle,
         views: ctx.views,
+        medianViews: ctx.medianViews,
+        age: ctx.age,
         outlierScore: ctx.outlierScore,
         weeklySummary: ctx.weeklySummary,
       },

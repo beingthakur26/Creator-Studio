@@ -162,8 +162,31 @@ export const competitorVideoRepo = {
   },
   listByCompetitor: (competitorId: string) =>
     listByUserField<CompetitorVideo>('competitorVideos', 'competitorId', competitorId, 50),
-  update: (id: string, patch: Partial<Pick<CompetitorVideo, 'saved' | 'aiExplanation'>>) =>
-    updateOwnedDoc('competitorVideos', id, patch as Record<string, unknown>),
+  create: (input: Omit<CompetitorVideo, 'id' | 'userId' | 'createdAt' | 'updatedAt'>, explicitId?: string) =>
+    createOwnedDoc<CompetitorVideo>('competitorVideos', 'cv', input as Record<string, unknown>, explicitId),
+  update: (
+    id: string,
+    patch: Partial<
+      Pick<
+        CompetitorVideo,
+        | 'title'
+        | 'thumbnailUrl'
+        | 'views'
+        | 'likes'
+        | 'comments'
+        | 'engagementRate'
+        | 'viewsPerDay'
+        | 'medianViews'
+        | 'publishedAt'
+        | 'outlierScore'
+        | 'isOutlier'
+        | 'isTrending'
+        | 'aiExplanation'
+        | 'saved'
+      >
+    >
+  ) => updateOwnedDoc('competitorVideos', id, patch as Record<string, unknown>),
+  remove: (id: string) => deleteOwnedDoc('competitorVideos', id),
 };
 
 export const snapshotRepo = {
