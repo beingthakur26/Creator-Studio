@@ -149,6 +149,7 @@ export const thumbnailRepo = {
 export const assetRepo = {
   listAll: () => listByUser<AssetItem>('assets', 200),
   listByChannel: (channelId: string) => listByUserField<AssetItem>('assets', 'channelId', channelId, 100),
+  listByVideo: (videoId: string) => listByUserField<AssetItem>('assets', 'videoId', videoId, 100),
   create: (input: Omit<AssetItem, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) =>
     createOwnedDoc<AssetItem>('assets', 'ast', input as Record<string, unknown>),
   update: (id: string, patch: Partial<Omit<AssetItem, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>) =>

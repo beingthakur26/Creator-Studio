@@ -13,7 +13,16 @@ export type PipelineStage =
 
 export type PriorityLevel = 'low' | 'med' | 'high';
 export type ChannelStatus = 'active' | 'planned' | 'paused';
-export type AssetType = 'music' | 'font' | 'template' | 'logo' | 'other';
+export type AssetType =
+  | 'music'
+  | 'font'
+  | 'template'
+  | 'logo'
+  | 'intro_outro'
+  | 'b_roll'
+  | 'thumbnail_source'
+  | 'reference'
+  | 'other';
 export type ScriptSource = 'manual' | 'ai';
 export type ActivityType = 'stage' | 'ai' | 'edit' | 'publish' | 'metric';
 
@@ -180,10 +189,12 @@ export interface ThumbnailOption extends BaseEntity {
 
 export interface AssetItem extends BaseEntity {
   channelId?: string;
+  videoId?: string | null;
   name: string;
   type: AssetType;
   link: string;
   notes?: string;
+  tags?: string[];
 }
 
 export interface Competitor extends BaseEntity {

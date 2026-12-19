@@ -3,6 +3,7 @@ import { deleteField, doc, serverTimestamp, updateDoc } from 'firebase/firestore
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Check, Loader2, Trash2 } from 'lucide-react';
 import { ChannelAvatar, EmptyState, LoadingRows, Modal } from '@/src/components/ui/Primitives';
+import { VideoAssetsTab } from '@/src/components/video/VideoAssetsTab';
 import { VideoBriefTab, type VideoBriefDraft } from '@/src/components/video/VideoBriefTab';
 import { VideoEditNotesTab } from '@/src/components/video/VideoEditNotesTab';
 import { VideoMetricsTab } from '@/src/components/video/VideoMetricsTab';
@@ -618,12 +619,7 @@ export function VideoDetailPage() {
         {section === 'publish' && <VideoPublishTab video={video} onUpdated={handleChildPatch} />}
         {section === 'metrics' && <VideoMetricsTab video={video} onUpdated={handleChildPatch} />}
         {section === 'assets' && (
-          <div className="max-w-2xl">
-            <EmptyState
-              title="Assets"
-              description="Coming soon — linking channel music, templates, and B-roll assets to this idea will be added in a later step."
-            />
-          </div>
+          <VideoAssetsTab channelId={video.channelId} videoId={video.id} />
         )}
       </div>
 

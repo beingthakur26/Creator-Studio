@@ -128,15 +128,17 @@
     },
     "Asset": {
       "title": "Asset",
-      "description": "Reusable production assets such as music, fonts, templates, and logos.",
+      "description": "Reusable or per-video production assets such as music, fonts, templates, logos, intro/outro, b-roll, thumbnail sources, and references.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "channelId": { "type": "string", "maxLength": 128 },
+        "videoId": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "minLength": 1, "maxLength": 140 },
-        "type": { "type": "string", "enum": ["music", "font", "template", "logo", "other"] },
+        "type": { "type": "string", "enum": ["music", "font", "template", "logo", "intro_outro", "b_roll", "thumbnail_source", "reference", "other"] },
         "link": { "type": "string", "maxLength": 1000 },
         "notes": { "type": "string", "maxLength": 2000 },
+        "tags": { "type": "array" },
         "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

@@ -40,6 +40,10 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && (data[key].size() == 0 || isValidId(data[key])));
     }
 
+    function optNullableId(data, key) {
+      return !(key in data) || data[key] == null || (data[key] is string && (data[key].size() == 0 || isValidId(data[key])));
+    }
+
     function optBool(data, key) {
       return !(key in data) || data[key] is bool;
     }
@@ -253,10 +257,12 @@ service cloud.firestore {
       return data.userId == request.auth.uid
         && isValidId(data.userId)
         && optId(data, 'channelId')
+        && optNullableId(data, 'videoId')
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
-        && data.type in ['music', 'font', 'template', 'logo', 'other']
+        && data.type in ['music', 'font', 'template', 'logo', 'intro_outro', 'b_roll', 'thumbnail_source', 'reference', 'other']
         && data.link is string && data.link.size() <= 1000
         && optStr(data, 'notes', 2000)
+        && (!('tags' in data) || isBoundedStrList(data, 'tags', 50))
         && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -460,7 +466,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(assetId)
         && incoming().keys().hasAll(['userId', 'name', 'type', 'link', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'name', 'type', 'link', 'notes', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'videoId', 'name', 'type', 'link', 'notes', 'tags', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidAsset(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -471,7 +477,7 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'name', 'type', 'link', 'notes', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'videoId', 'name', 'type', 'link', 'notes', 'tags', 'updatedAt']);
       allow delete: if isVerifiedUser() && isValidId(assetId) && isOwnerResource();
     }
 

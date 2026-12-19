@@ -85,6 +85,10 @@ export const ASSET_TYPES: { value: AssetType; label: string }[] = [
   { value: 'font', label: 'Font' },
   { value: 'template', label: 'Template' },
   { value: 'logo', label: 'Logo' },
+  { value: 'intro_outro', label: 'Intro/Outro' },
+  { value: 'b_roll', label: 'B-Roll' },
+  { value: 'thumbnail_source', label: 'Thumbnail Source' },
+  { value: 'reference', label: 'Reference' },
   { value: 'other', label: 'Other' },
 ];
 
