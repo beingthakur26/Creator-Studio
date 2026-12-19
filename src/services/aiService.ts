@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { auth } from '@/src/lib/firebase';
 import type { Channel, ChannelBibleDetails } from '@/src/types/models';
 
 export type AiTask =
@@ -17,6 +18,41 @@ export interface GeneratedIdea {
   hook: string;
   score: number;
   reason: string;
+}
+
+export interface AiMessage {
+  role: 'user' | 'assistant' | 'model' | 'system' | 'tool';
+  content: string;
+  name?: string;
+  callId?: string;
+}
+
+export interface AiToolDefinition {
+  type?: 'function';
+  name: string;
+  description?: string;
+  parameters?: Record<string, unknown>;
+}
+
+export interface AiToolCall {
+  id?: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface AiUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  provider?: 'gemini' | 'groq';
+  model?: string;
+}
+
+export interface AiEndpointResponse {
+  text?: string;
+  json?: unknown;
+  toolCalls?: AiToolCall[];
+  usage?: AiUsage;
 }
 
 export function formatChannelBible(
@@ -105,54 +141,247 @@ export interface AiResultMap {
   connectionTest: string;
 }
 
+function buildSystemInstruction(channel: AiContext['channel']): string {
+  const details = channel.bibleDetails;
+  const structuredSections = details
+    ? [
+        details.tone?.trim() ? `Tone: ${details.tone.trim()}` : '',
+        details.targetAudience?.trim() ? `Target audience: ${details.targetAudience.trim()}` : '',
+        details.scriptStructure?.trim() ? `Script structure: ${details.scriptStructure.trim()}` : '',
+        details.bannedTopics?.trim() ? `Banned topics / avoid: ${details.bannedTopics.trim()}` : '',
+        details.titleStyle?.trim() ? `Title style: ${details.titleStyle.trim()}` : '',
+        details.thumbnailStyle?.trim() ? `Thumbnail style: ${details.thumbnailStyle.trim()}` : '',
+        details.ctaTemplate?.trim() ? `CTA template: ${details.ctaTemplate.trim()}` : '',
+        details.extraNotes?.trim() ? `Extra notes:\n${details.extraNotes.trim()}` : '',
+      ].filter(Boolean)
+    : [];
+
+  const formattedBible = formatChannelBible(channel);
+  const bibleBlock =
+    structuredSections.length > 0
+      ? `Channel Bible:\n${structuredSections.join('\n')}`
+      : formattedBible
+      ? `Channel Bible (tone, script rules, banned topics, title style):\n${formattedBible}`
+      : 'Channel Bible: Maintain clear pacing, high retention hooks, grounded facts, and zero filler.';
+
+  const effectiveLanguage = details?.language?.trim() || channel.language || 'English';
+
+  return [
+    `You are a senior YouTube scriptwriter and packaging strategist working exclusively for the channel "${channel.name}".`,
+    `Niche: ${channel.niche || 'General creator content'}.`,
+    `Language: ${effectiveLanguage}. Always write your output in this language.`,
+    bibleBlock,
+    'Never invent fake analytics or pretend to be an AI chatbot. Return only the requested deliverable.',
+  ]
+    .join('\n\n')
+    .slice(0, 22000);
+}
+
+function buildTaskPrompt(task: AiTask, ctx: AiContext): string {
+  const title = (ctx.title || '').slice(0, 300);
+  const hook = (ctx.hook || '').slice(0, 1500);
+  const notes = (ctx.notes || '').slice(0, 6000);
+  const currentScript = (ctx.currentScript || '').slice(0, 4000);
+  const selection = (ctx.selection || '').slice(0, 4000);
+  const instruction = (ctx.instruction || '').slice(0, 1500);
+  const videoTitle = (ctx.competitorTitle || '').slice(0, 300);
+  const views = typeof ctx.views === 'number' ? ctx.views : 0;
+  const medianViews = typeof ctx.medianViews === 'number' ? ctx.medianViews : 0;
+  const age = (ctx.age || '').slice(0, 100);
+  const outlierScore = typeof ctx.outlierScore === 'number' ? ctx.outlierScore : 0;
+  const weeklySummary = (ctx.weeklySummary || '').slice(0, 8000);
+
+  switch (task) {
+    case 'scriptDraft':
+      return [
+        'Write a complete, retention-focused YouTube video script in clean Markdown.',
+        `Title: ${title}`,
+        hook ? `Opening hook idea: ${hook}` : '',
+        notes ? `Research / production notes:\n${notes}` : '',
+        instruction ? `Extra guidance: ${instruction}` : '',
+        'Include: # Title, ## Cold Open (0:00-0:30), ## Setup & Stakes, structured body sections with [B-ROLL] or [GRAPHIC] cues, and ## Payoff & Outro.',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'improveText':
+      return [
+        'Improve the following selected script excerpt for spoken rhythm, clarity, and retention. Preserve the factual meaning and channel voice. Return ONLY the revised excerpt in Markdown.',
+        title ? `Video title: ${title}` : '',
+        instruction
+          ? `Focus: ${instruction}`
+          : 'Focus: tighter phrasing, stronger curiosity gap, natural spoken cadence.',
+        `Selected text:\n${selection || currentScript.slice(0, 2000)}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'titles':
+      return [
+        'Generate exactly 10 compelling YouTube title options for this video. Keep most titles under 60 characters so they do not truncate on mobile. Avoid clickbait clichés or banned patterns from the channel bible.',
+        `Working title: ${title}`,
+        hook ? `Hook: ${hook}` : '',
+        notes ? `Notes: ${notes.slice(0, 1200)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'hooks':
+      return [
+        'Generate exactly 5 distinct 15-to-30-second opening hooks for this YouTube video (mix bold claim, visual tension, contradiction, story open, and fast proof).',
+        `Title: ${title}`,
+        notes ? `Notes: ${notes.slice(0, 1200)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'thumbnailTextIdeas':
+      return [
+        'Generate exactly 10 punchy YouTube thumbnail text overlay concepts (2 to 4 words each, high contrast, complementary to the title without repeating it).',
+        `Title: ${title}`,
+        hook ? `Hook: ${hook}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'ideaGeneration':
+      return [
+        'Generate exactly 10 fresh video ideas aligned with the channel bible and niche. Score each 1 to 5 for potential reach and explain why briefly.',
+        instruction ? `Direction / topic area: ${instruction}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'outlierExplanation':
+      return [
+        'Analyze why this competitor video outperformed its channel\'s median views. Cover: (1) core topic appeal, (2) title/packaging pattern, (3) likely format/pacing, and (4) one angle our channel could adapt without copying.',
+        `Competitor video title: ${videoTitle}`,
+        `Views: ${views.toLocaleString()} (${outlierScore.toFixed(1)}x channel median${medianViews > 0 ? ` of ${Math.round(medianViews).toLocaleString()} views` : ''})`,
+        age ? `Age / published: ${age}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'weeklyReview':
+      return [
+        'Write a concise, actionable weekly studio review covering pacing, bottlenecks, and top 3 priorities for next week.',
+        weeklySummary,
+      ].join('\n\n');
+
+    case 'connectionTest':
+      return 'Reply with a single short sentence confirming the AI connection is working.';
+  }
+}
+
+function getResponseSchema(task: AiTask): Record<string, unknown> | undefined {
+  if (task === 'titles' || task === 'hooks' || task === 'thumbnailTextIdeas') {
+    return {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: { type: 'string' },
+        },
+      },
+      required: ['items'],
+    };
+  }
+  if (task === 'ideaGeneration') {
+    return {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              hook: { type: 'string' },
+              score: { type: 'number' },
+              reason: { type: 'string' },
+            },
+            required: ['title', 'hook', 'score', 'reason'],
+          },
+        },
+      },
+      required: ['items'],
+    };
+  }
+  return undefined;
+}
+
+async function callAiEndpoint(
+  body: {
+    task: string;
+    messages?: AiMessage[];
+    system?: string;
+    responseSchema?: Record<string, unknown>;
+    tools?: AiToolDefinition[];
+    model?: string;
+  },
+  signal?: AbortSignal
+): Promise<AiEndpointResponse> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Please sign in to use AI features.');
+  }
+  const idToken = await user.getIdToken();
+
+  const response = await fetch('/api/ai', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    signal,
+    body: JSON.stringify(body),
+  });
+
+  const payload = (await response.json().catch(() => ({}))) as AiEndpointResponse & {
+    error?: string;
+    message?: string;
+    retryAfterSeconds?: number;
+  };
+
+  if (!response.ok) {
+    if (response.status === 429 && payload.error === 'rate_limited') {
+      const wait =
+        typeof payload.retryAfterSeconds === 'number'
+          ? ` Try again in ${payload.retryAfterSeconds}s.`
+          : ' Please wait a few seconds and retry.';
+      throw new Error(payload.message || `Rate limit reached.${wait}`);
+    }
+    throw new Error(payload.message || payload.error || `AI request failed (${response.status})`);
+  }
+
+  return payload;
+}
+
 export async function generate<T extends AiTask>(
   task: T,
   ctx: AiContext
 ): Promise<AiResultMap[T]> {
   const model = ctx.model || getPreferredAiModel();
-  const response = await fetch('/api/ai/generate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: ctx.signal,
-    body: JSON.stringify({
+  const system =
+    task === 'connectionTest'
+      ? 'You are a connectivity check endpoint. Reply with one short plain-text confirmation sentence (under 15 words). No markdown.'
+      : buildSystemInstruction(ctx.channel);
+  const prompt = buildTaskPrompt(task, ctx);
+  const responseSchema = getResponseSchema(task);
+
+  const payload = await callAiEndpoint(
+    {
       task,
-      model,
-      channel: {
-        name: ctx.channel.name,
-        niche: ctx.channel.niche,
-        language: ctx.channel.bibleDetails?.language?.trim() || ctx.channel.language,
-        bible: formatChannelBible(ctx.channel),
-        bibleDetails: ctx.channel.bibleDetails || undefined,
-      },
-      context: {
-        title: ctx.title,
-        hook: ctx.hook,
-        notes: ctx.notes,
-        currentScript: ctx.currentScript,
-        selection: ctx.selection,
-        instruction: ctx.instruction,
-        competitorTitle: ctx.competitorTitle,
-        views: ctx.views,
-        medianViews: ctx.medianViews,
-        age: ctx.age,
-        outlierScore: ctx.outlierScore,
-        weeklySummary: ctx.weeklySummary,
-      },
-    }),
-  });
-
-  const payload = (await response.json().catch(() => ({}))) as {
-    error?: string;
-    text?: string;
-    data?: unknown;
-  };
-
-  if (!response.ok) {
-    throw new Error(payload.error || `AI request failed (${response.status})`);
-  }
+      system,
+      messages: [{ role: 'user', content: prompt }],
+      ...(responseSchema ? { responseSchema } : {}),
+      ...(model ? { model } : {}),
+    },
+    ctx.signal
+  );
 
   if (task === 'titles' || task === 'hooks' || task === 'thumbnailTextIdeas') {
-    const parsed = StringListSchema.safeParse(payload.data);
+    const parsed = StringListSchema.safeParse(payload.json);
     if (!parsed.success) {
       throw new Error('AI returned an unexpected list format. Please try again.');
     }
@@ -160,7 +389,7 @@ export async function generate<T extends AiTask>(
   }
 
   if (task === 'ideaGeneration') {
-    const parsed = IdeaListSchema.safeParse(payload.data);
+    const parsed = IdeaListSchema.safeParse(payload.json);
     if (!parsed.success) {
       throw new Error('AI returned an unexpected ideas format. Please try again.');
     }

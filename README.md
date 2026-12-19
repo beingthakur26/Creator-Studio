@@ -20,7 +20,9 @@ Personal multi-channel YouTube production system built with **React + TypeScript
 
 ```
 /
-├── server.ts                  # Express + Vite server, /api/health & /api/ai/generate
+├── api/
+│   └── ai.ts                  # Vercel serverless endpoint (POST /api/ai): Firebase JWT auth, Gemini, Groq 429 fallback
+├── server.ts                  # Express + Vite dev/preview server mounting /api/health & shared /api/ai handler
 ├── firestore.rules            # Default-deny Firestore rules with allowlist, userId checks & schema validation
 ├── firestore.indexes.json     # Composite Firestore indexes
 ├── firebase-blueprint.json    # Data model blueprint
@@ -28,7 +30,7 @@ Personal multi-channel YouTube production system built with **React + TypeScript
 ├── src/
 │   ├── data/                  # Repositories, YouTube sync, competitor sync, export/import, cleanup, demo seeder
 │   ├── services/
-│   │   ├── aiService.ts       # AI client calling /api/ai/generate with zod validation
+│   │   ├── aiService.ts       # Authenticated AI client calling /api/ai with Firebase ID token
 │   │   └── youtubeService.ts  # YouTube Data API v3 client (channels.list, playlistItems.list, videos.list) + quota estimator
 │   ├── contexts/              # AuthContext (Google Sign-In + allowlist) & StudioContext
 │   ├── components/            # AppShell, modals, assets, dashboard, settings, channel/*, video/*, ui/*
@@ -49,7 +51,7 @@ Personal multi-channel YouTube production system built with **React + TypeScript
    ```bash
    npm run dev
    ```
-4. Open `http://localhost:3000`. The Express server serves both the Vite frontend and the `/api/health` + `/api/ai/generate` routes on port 3000.
+4. Open `http://localhost:3000`. The Express server serves both the Vite frontend and the `/api/health` + `/api/ai` routes on port 3000.
 
 To verify types and production build:
 ```bash
@@ -61,12 +63,17 @@ npm run build
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | Server only | Gemini API key used by `server.ts` for `/api/ai/generate` (never exposed to the browser). |
-| `VITE_ALLOWED_EMAILS` | Client build | Comma-separated verified Google emails allowed to sign in (e.g. `you@gmail.com`). |
+| `GEMINI_API_KEY` | Server only | Gemini API key used by `/api/ai` via `@google/genai` (never exposed to the browser). |
+| `GROQ_API_KEY` | Server only (optional) | Optional Groq API key used as an OpenAI-compatible fallback when Gemini returns `429`. |
+| `ALLOWED_EMAILS` | Server only | Comma-separated verified Google emails allowed to call `/api/ai` (must NOT use `VITE_`). |
+| `FIREBASE_PROJECT_ID` | Server only | Firebase project ID used by `/api/ai` to verify Firebase ID tokens (`issuer` and `audience`). |
+| `MODEL_DEFAULT` | Server only | Default model name used by `/api/ai` when a request omits `model` (no model name is hardcoded on the server). |
+| `GROQ_MODEL` | Server only (optional) | Optional model name override for Groq fallback requests. |
+| `VITE_ALLOWED_EMAILS` | Client build | Comma-separated verified Google emails allowed in the client sign-in gate (keep in sync with `ALLOWED_EMAILS`). |
 | `VITE_YOUTUBE_API_KEY` | Client build | YouTube Data API v3 key for channel lookups, uploads sync, and competitor tracking. Restrict by HTTP referrer and API (`YouTube Data API v3`) in Google Cloud Console. |
 | `APP_URL` | Server | Hosted application URL. |
 
-> **Never commit `.env` or secret keys.** Only `VITE_*` variables are exposed to the browser bundle.
+> **Never commit `.env` or secret keys.** Never prefix AI keys with `VITE_`; only `VITE_*` variables are included in the browser bundle.
 
 ## Firebase Setup
 
@@ -96,12 +103,18 @@ npm run build
    - Build Command: `npm run build`
    - Output Directory: `dist`
 3. Add Environment Variables in **Vercel → Project Settings → Environment Variables**:
-   - `VITE_ALLOWED_EMAILS`
-   - `VITE_YOUTUBE_API_KEY`
-   - `GEMINI_API_KEY`
-4. **Backend API note**: `server.ts` serves `/api/health` and `/api/ai/generate` via Express. On Vercel static Vite hosting, Express does not run automatically—either:
-   - Wrap `/api/health` and `/api/ai/generate` as Vercel Serverless Functions under `/api/`, **or**
-   - Deploy `server.ts` to a Node host (Cloud Run, Render, Fly.io) using `npm run build && npm run start` so frontend and server AI routes run together.
+   - **Server-only (required for `/api/ai`)**:
+     - `GEMINI_API_KEY`
+     - `ALLOWED_EMAILS`
+     - `FIREBASE_PROJECT_ID`
+     - `MODEL_DEFAULT`
+   - **Server-only (optional)**:
+     - `GROQ_API_KEY` (fallback when Gemini returns `429`)
+     - `GROQ_MODEL` (optional model override for Groq fallback)
+   - **Client build (`VITE_*`)**:
+     - `VITE_ALLOWED_EMAILS`
+     - `VITE_YOUTUBE_API_KEY`
+4. **Serverless API**: Vercel automatically deploys `api/ai.ts` as the `POST /api/ai` serverless function (authenticated via `Authorization: Bearer <Firebase ID token>`). Keep each AI request small; long workflows should make sequential small requests from the client. (Note: `/api/health` is served by `server.ts` in local/Node hosting; AI calls go directly to `/api/ai`.)
 5. Add your Vercel production URL to:
    - **Firebase Console → Authentication → Settings → Authorized domains**
    - **Google Cloud Console → Credentials → your YouTube API key → HTTP referrer restrictions** (`https://your-app.vercel.app/*`).
