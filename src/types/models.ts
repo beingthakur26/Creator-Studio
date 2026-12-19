@@ -119,6 +119,8 @@ export interface Video extends BaseEntity {
   publishedAt?: string;
   youtubeVideoId?: string;
   youtubeUrl?: string;
+  thumbnailUrl?: string;
+  duration?: string;
   tags: string[];
   description?: string;
   editNotes?: string;

@@ -59,6 +59,8 @@
         "publishedAt": { "type": "string", "maxLength": 64 },
         "youtubeVideoId": { "type": "string", "maxLength": 64 },
         "youtubeUrl": { "type": "string", "maxLength": 300 },
+        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
+        "duration": { "type": "string", "maxLength": 32 },
         "tags": { "type": "array" },
         "description": { "type": "string", "maxLength": 8000 },
         "editNotes": { "type": "string", "maxLength": 10000 },

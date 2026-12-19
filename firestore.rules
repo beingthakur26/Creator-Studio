@@ -156,6 +156,8 @@ service cloud.firestore {
         && optStr(data, 'publishedAt', 64)
         && optStr(data, 'youtubeVideoId', 64)
         && optStr(data, 'youtubeUrl', 300)
+        && optStr(data, 'thumbnailUrl', 1000)
+        && optStr(data, 'duration', 32)
         && isBoundedStrList(data, 'tags', 50)
         && optStr(data, 'description', 8000)
         && optStr(data, 'editNotes', 10000)
@@ -324,7 +326,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(videoId)
         && incoming().keys().hasAll(['userId', 'channelId', 'title', 'titleOptions', 'stage', 'priority', 'tags', 'checklist', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'title', 'titleOptions', 'hook', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'title', 'titleOptions', 'hook', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl', 'duration', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidVideo(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -340,7 +342,7 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'stageChangedAt', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'title', 'titleOptions', 'hook', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'title', 'titleOptions', 'hook', 'stage', 'stageChangedAt', 'priority', 'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl', 'duration', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist', 'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory', 'updatedAt'])
         );
       allow delete: if isVerifiedUser() && isValidId(videoId) && isOwnerResource();
     }

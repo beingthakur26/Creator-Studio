@@ -96,6 +96,133 @@ export async function refreshChannelInfo(
   return { resolved, lastSyncedAt };
 }
 
+async function persistUploadsBatch(
+  uid: string,
+  channelId: string,
+  uploadsPlaylistId: string,
+  maxUploads: number,
+  nowIso: string,
+  signal?: AbortSignal
+): Promise<{ importedCount: number; updatedCount: number }> {
+  let importedCount = 0;
+  let updatedCount = 0;
+
+  const uploads = await youtubeService.fetchRecentUploads(uploadsPlaylistId, maxUploads, signal);
+  if (uploads.length === 0) return { importedCount, updatedCount };
+
+  const existingVideos = await videoRepo.listByChannel(channelId);
+  const byYouTubeId = new Map(
+    existingVideos
+      .filter((v) => Boolean(v.youtubeVideoId))
+      .map((v) => [v.youtubeVideoId as string, v])
+  );
+
+  const batch = writeBatch(db);
+  let pendingOps = 0;
+
+  for (const upload of uploads) {
+    const perf: VideoPerformance = {
+      views: upload.views,
+      likes: upload.likes,
+      comments: upload.comments,
+      ctr: 0,
+      avgViewDuration: '',
+      capturedAt: nowIso,
+    };
+
+    const existing = byYouTubeId.get(upload.youtubeVideoId);
+    if (existing) {
+      const mergedPerf: VideoPerformance = {
+        ...perf,
+        ctr: existing.performance?.ctr ?? 0,
+        avgViewDuration: existing.performance?.avgViewDuration ?? '',
+      };
+      batch.update(doc(db, 'videos', existing.id), {
+        youtubeUrl: (existing.youtubeUrl || upload.youtubeUrl).slice(0, 300),
+        thumbnailUrl: (upload.thumbnailUrl || existing.thumbnailUrl || '').slice(0, 1000),
+        duration: (upload.duration || existing.duration || '').slice(0, 32),
+        performance: mergedPerf,
+        performanceHistory: mergePerformanceHistory(existing.performanceHistory, mergedPerf),
+        updatedAt: serverTimestamp(),
+      });
+      updatedCount += 1;
+      pendingOps += 1;
+    } else {
+      const videoId = generateId('vid');
+      batch.set(doc(db, 'videos', videoId), {
+        userId: uid,
+        channelId,
+        title: upload.title.slice(0, 200),
+        titleOptions: [upload.title.slice(0, 200)],
+        hook: '',
+        stage: 'Published',
+        stageChangedAt: upload.publishedAt || nowIso,
+        priority: 'med',
+        publishAt: upload.publishedAt || nowIso,
+        publishedAt: upload.publishedAt || nowIso,
+        youtubeVideoId: upload.youtubeVideoId.slice(0, 64),
+        youtubeUrl: upload.youtubeUrl.slice(0, 300),
+        thumbnailUrl: (upload.thumbnailUrl || '').slice(0, 1000),
+        duration: (upload.duration || '').slice(0, 32),
+        tags: upload.tags.slice(0, 50),
+        description: upload.description.slice(0, 8000),
+        editNotes: '',
+        editSpecs: { ...EMPTY_EDIT_SPECS },
+        checklist: {
+          scriptDone: true,
+          thumbnailDone: true,
+          videoFileLinked: true,
+          titleFinal: true,
+          descriptionDone: upload.description.length > 0,
+          tagsDone: upload.tags.length > 0,
+          uploadScheduled: true,
+        },
+        driveLink: '',
+        batchTag: '',
+        notes: '',
+        performance: perf,
+        performanceHistory: [perf],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      importedCount += 1;
+      pendingOps += 1;
+    }
+  }
+
+  if (pendingOps > 0) {
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'videos');
+    }
+  }
+
+  return { importedCount, updatedCount };
+}
+
+/**
+ * Fetches latest uploads from the channel's uploads playlist (playlistItems.list -> videos.list)
+ * and caches them in Firestore without calling channels.list or search.list.
+ */
+export async function cacheLatestUploads(
+  channel: Channel,
+  options?: { maxUploads?: number; signal?: AbortSignal }
+): Promise<{ importedCount: number; updatedCount: number }> {
+  const uid = requireUid();
+  if (!channel.uploadsPlaylistId?.trim()) {
+    return { importedCount: 0, updatedCount: 0 };
+  }
+  return persistUploadsBatch(
+    uid,
+    channel.id,
+    channel.uploadsPlaylistId.trim(),
+    options?.maxUploads ?? 50,
+    new Date().toISOString(),
+    options?.signal
+  );
+}
+
 /**
  * Syncs channel metadata, daily growth snapshot (at most one per channel/day),
  * and optionally imports/refreshes up to the latest 50 uploads via the uploads
@@ -136,97 +263,16 @@ export async function syncChannelFromYouTube(
   let updatedCount = 0;
 
   if (options?.importUploads !== false && resolved.uploadsPlaylistId) {
-    const uploads = await youtubeService.fetchRecentUploads(
+    const counts = await persistUploadsBatch(
+      uid,
+      channel.id,
       resolved.uploadsPlaylistId,
       options?.maxUploads ?? 50,
+      nowIso,
       options?.signal
     );
-
-    if (uploads.length > 0) {
-      const existingVideos = await videoRepo.listByChannel(channel.id);
-      const byYouTubeId = new Map(
-        existingVideos
-          .filter((v) => Boolean(v.youtubeVideoId))
-          .map((v) => [v.youtubeVideoId as string, v])
-      );
-
-      const batch = writeBatch(db);
-      let pendingOps = 0;
-
-      for (const upload of uploads) {
-        const perf: VideoPerformance = {
-          views: upload.views,
-          likes: upload.likes,
-          comments: upload.comments,
-          ctr: 0,
-          avgViewDuration: '',
-          capturedAt: nowIso,
-        };
-
-        const existing = byYouTubeId.get(upload.youtubeVideoId);
-        if (existing) {
-          const mergedPerf: VideoPerformance = {
-            ...perf,
-            ctr: existing.performance?.ctr ?? 0,
-            avgViewDuration: existing.performance?.avgViewDuration ?? '',
-          };
-          batch.update(doc(db, 'videos', existing.id), {
-            youtubeUrl: (existing.youtubeUrl || upload.youtubeUrl).slice(0, 300),
-            performance: mergedPerf,
-            performanceHistory: mergePerformanceHistory(existing.performanceHistory, mergedPerf),
-            updatedAt: serverTimestamp(),
-          });
-          updatedCount += 1;
-          pendingOps += 1;
-        } else {
-          const videoId = generateId('vid');
-          batch.set(doc(db, 'videos', videoId), {
-            userId: uid,
-            channelId: channel.id,
-            title: upload.title.slice(0, 200),
-            titleOptions: [upload.title.slice(0, 200)],
-            hook: '',
-            stage: 'Published',
-            stageChangedAt: upload.publishedAt || nowIso,
-            priority: 'med',
-            publishAt: upload.publishedAt || nowIso,
-            publishedAt: upload.publishedAt || nowIso,
-            youtubeVideoId: upload.youtubeVideoId.slice(0, 64),
-            youtubeUrl: upload.youtubeUrl.slice(0, 300),
-            tags: upload.tags.slice(0, 50),
-            description: upload.description.slice(0, 8000),
-            editNotes: '',
-            editSpecs: { ...EMPTY_EDIT_SPECS },
-            checklist: {
-              scriptDone: true,
-              thumbnailDone: true,
-              videoFileLinked: true,
-              titleFinal: true,
-              descriptionDone: upload.description.length > 0,
-              tagsDone: upload.tags.length > 0,
-              uploadScheduled: true,
-            },
-            driveLink: '',
-            batchTag: '',
-            notes: '',
-            performance: perf,
-            performanceHistory: [perf],
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          importedCount += 1;
-          pendingOps += 1;
-        }
-      }
-
-      if (pendingOps > 0) {
-        try {
-          await batch.commit();
-        } catch (error) {
-          handleFirestoreError(error, OperationType.WRITE, 'videos');
-        }
-      }
-    }
+    importedCount = counts.importedCount;
+    updatedCount = counts.updatedCount;
   }
 
   return {

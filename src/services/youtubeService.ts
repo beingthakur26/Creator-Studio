@@ -63,6 +63,7 @@ export interface YouTubeVideoStat {
   thumbnailUrl: string;
   publishedAt: string;
   youtubeUrl: string;
+  duration?: string;
   views: number;
   likes: number;
   comments: number;
@@ -140,6 +141,9 @@ interface YouTubeVideoItem {
     tags?: string[];
     publishedAt?: string;
     thumbnails?: YouTubeThumbnailSet;
+  };
+  contentDetails?: {
+    duration?: string;
   };
   statistics?: {
     viewCount?: string;
@@ -479,7 +483,7 @@ export async function fetchVideoStatsBatch(
     const data = await youtubeFetch<{ items?: YouTubeVideoItem[] }>(
       'videos',
       {
-        part: 'snippet,statistics',
+        part: 'snippet,statistics,contentDetails',
         id: chunk.join(','),
         maxResults: '50',
       },
@@ -500,6 +504,7 @@ export async function fetchVideoStatsBatch(
         thumbnailUrl: pickThumbnail(item.snippet?.thumbnails).slice(0, 1000),
         publishedAt: (item.snippet?.publishedAt || '').slice(0, 64),
         youtubeUrl: `https://www.youtube.com/watch?v=${id}`,
+        duration: (item.contentDetails?.duration || '').trim().slice(0, 32),
         views: toSafeCount(item.statistics?.viewCount),
         likes: toSafeCount(item.statistics?.likeCount),
         comments: toSafeCount(item.statistics?.commentCount),

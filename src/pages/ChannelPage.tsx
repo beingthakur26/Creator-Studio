@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Outlet, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, RefreshCw, Save } from 'lucide-react';
+import { Link, Outlet, matchPath, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { ChannelAnalyticsTab } from '@/src/components/channel/ChannelAnalyticsTab';
 import { ChannelAssetsTab } from '@/src/components/channel/ChannelAssetsTab';
 import { ChannelCalendarView } from '@/src/components/channel/ChannelCalendarView';
 import { ChannelCompetitorsTab } from '@/src/components/channel/ChannelCompetitorsTab';
+import { ChannelOverviewPage, ChannelOverviewSkeleton } from '@/src/components/channel/ChannelOverviewPage';
 import { ChannelSettingsTab } from '@/src/components/channel/ChannelSettingsTab';
 import { ChannelVideosTab } from '@/src/components/channel/ChannelVideosTab';
 import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
-import { PIPELINE_STAGES } from '@/src/lib/constants';
-import { cn, formatCompactNumber, formatDateShort, formatDateTime, formatSubscriberCount } from '@/src/lib/utils';
+import { cn, formatCompactNumber, formatDateTime, formatSubscriberCount } from '@/src/lib/utils';
 import type { Channel, ChannelSnapshot, Video } from '@/src/types/models';
 
 export interface ChannelOutletContext {
@@ -22,7 +22,13 @@ export interface ChannelOutletContext {
 
 export function ChannelPage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const { channels, videos, snapshots, loading, refreshAll, notify } = useStudio();
+
+  const isOverview = Boolean(
+    matchPath('/channel/:id/overview', location.pathname) ||
+      matchPath('/channel/:id', location.pathname)
+  );
 
   const channel = useMemo(() => channels.find((c) => c.id === id), [channels, id]);
   const channelVideos = useMemo(() => videos.filter((v) => v.channelId === id), [videos, id]);
@@ -37,7 +43,9 @@ export function ChannelPage() {
     setBannerFailed(false);
   }, [id]);
 
-  if (loading && !channel) return <LoadingRows count={4} />;
+  if (loading && !channel) {
+    return isOverview ? <ChannelOverviewSkeleton /> : <LoadingRows count={4} />;
+  }
   if (!channel) {
     return (
       <div className="space-y-4">
@@ -67,6 +75,10 @@ export function ChannelPage() {
     } finally {
       setSyncing(false);
     }
+  }
+
+  if (isOverview) {
+    return <Outlet context={{ channel, channelVideos, channelSnapshots } satisfies ChannelOutletContext} />;
   }
 
   return (
@@ -138,116 +150,7 @@ export function ChannelPage() {
 
 export function ChannelOverviewRoute() {
   const { channel, channelVideos } = useOutletContext<ChannelOutletContext>();
-  const { updateChannel, notify } = useStudio();
-  const [bibleDraft, setBibleDraft] = useState<string | null>(null);
-  const [savingBible, setSavingBible] = useState(false);
-
-  useEffect(() => {
-    setBibleDraft(null);
-  }, [channel.id]);
-
-  const upcoming7 = channelVideos
-    .filter((v) => {
-      if (!v.publishAt) return false;
-      const t = new Date(v.publishAt).getTime();
-      return t >= Date.now() - 86_400_000 && t <= Date.now() + 7 * 86_400_000;
-    })
-    .sort((a, b) => (a.publishAt || '').localeCompare(b.publishAt || ''));
-
-  async function saveBible() {
-    if (bibleDraft === null) return;
-    setSavingBible(true);
-    try {
-      await updateChannel(channel.id, { bible: bibleDraft });
-      setBibleDraft(null);
-      notify('Channel bible saved.', 'success');
-    } finally {
-      setSavingBible(false);
-    }
-  }
-
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div className="lg:col-span-7 space-y-6">
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-semibold">Channel bible</h2>
-            {bibleDraft !== null && (
-              <button
-                type="button"
-                disabled={savingBible}
-                onClick={() => void saveBible()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {savingBible ? 'Saving…' : 'Save bible'}
-              </button>
-            )}
-          </div>
-          <textarea
-            value={bibleDraft !== null ? bibleDraft : channel.bible || ''}
-            onChange={(e) => setBibleDraft(e.target.value)}
-            rows={7}
-            placeholder="Tone, script structure rules, banned topics, and title style. Included automatically in every AI prompt for this channel."
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0D11] p-3 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </section>
-
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-semibold">Pipeline snapshot</h2>
-            <Link
-              to={`/channel/${channel.id}/ideas`}
-              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
-            >
-              Open board
-            </Link>
-          </div>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-            {PIPELINE_STAGES.map((s) => (
-              <div key={s} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] px-3 py-2">
-                <p className="font-mono tabular-nums text-base font-semibold">
-                  {channelVideos.filter((v) => v.stage === s).length}
-                </p>
-                <p className="text-[11px] text-slate-500 truncate">{s}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <div className="lg:col-span-5 space-y-6">
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-2">
-          <h2 className="font-display text-sm font-semibold">Upload schedule</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            {channel.uploadsPerWeek} upload{channel.uploadsPerWeek === 1 ? '' : 's'} / week ·{' '}
-            {channel.uploadDays.length ? channel.uploadDays.join(', ') : 'Flexible days'}
-          </p>
-          {channel.description && (
-            <p className="pt-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed border-t border-slate-100 dark:border-slate-800">
-              {channel.description}
-            </p>
-          )}
-        </section>
-
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
-          <h2 className="font-display text-sm font-semibold">Next 7 days</h2>
-          {upcoming7.length === 0 ? (
-            <p className="text-sm text-slate-500">No uploads scheduled in the next week.</p>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {upcoming7.map((v) => (
-                <Link key={v.id} to={`/video/${v.id}`} className="py-2.5 flex items-center justify-between gap-3 hover:text-blue-600">
-                  <span className="text-sm truncate font-medium">{v.title}</span>
-                  <span className="font-mono tabular-nums text-xs text-slate-500 shrink-0">{formatDateShort(v.publishAt)}</span>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-    </div>
-  );
+  return <ChannelOverviewPage channel={channel} channelVideos={channelVideos} />;
 }
 
 export function ChannelIdeasRoute() {
