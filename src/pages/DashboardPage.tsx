@@ -106,7 +106,7 @@ export function DashboardPage() {
         </div>
         <div className="flex items-center gap-4 text-sm">
           <Link
-            to={channels[0] ? `/channel/${channels[0].id}?tab=videos&stage=Idea` : '/settings'}
+            to={channels[0] ? `/channel/${channels[0].id}/ideas?stage=Idea` : '/settings'}
             className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 font-medium whitespace-nowrap"
           >
             <Inbox className="w-4 h-4" />

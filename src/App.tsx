@@ -3,13 +3,20 @@ import { AppShell } from '@/src/components/AppShell';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { AuthProvider, useAuth } from '@/src/contexts/AuthContext';
 import { StudioProvider } from '@/src/contexts/StudioContext';
-import { CalendarPage } from '@/src/pages/CalendarPage';
-import { ChannelPage } from '@/src/pages/ChannelPage';
-import { CompetitorsPage } from '@/src/pages/CompetitorsPage';
+import {
+  ChannelAnalyticsRoute,
+  ChannelAssetsRoute,
+  ChannelCalendarRoute,
+  ChannelCompetitorsRoute,
+  ChannelIdeasRoute,
+  ChannelOverviewRoute,
+  ChannelPage,
+  ChannelSettingsRoute,
+  ChannelVideosPlaceholderRoute,
+} from '@/src/pages/ChannelPage';
 import { DashboardPage } from '@/src/pages/DashboardPage';
 import { LoginPage } from '@/src/pages/LoginPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
-import { StatsPage } from '@/src/pages/StatsPage';
 import { VideoDetailPage } from '@/src/pages/VideoDetailPage';
 
 function AuthGate() {
@@ -31,11 +38,22 @@ function AuthGate() {
       <AppShell>
         <Routes>
           <Route path="/" element={<DashboardPage />} />
-          <Route path="/channel/:id" element={<ChannelPage />} />
+          <Route path="/channel/:id" element={<ChannelPage />}>
+            <Route index element={<Navigate to="overview" replace />} />
+            <Route path="overview" element={<ChannelOverviewRoute />} />
+            <Route path="ideas" element={<ChannelIdeasRoute />} />
+            <Route path="videos" element={<ChannelVideosPlaceholderRoute />} />
+            <Route path="calendar" element={<ChannelCalendarRoute />} />
+            <Route path="competitors" element={<ChannelCompetitorsRoute />} />
+            <Route path="analytics" element={<ChannelAnalyticsRoute />} />
+            <Route path="assets" element={<ChannelAssetsRoute />} />
+            <Route path="settings" element={<ChannelSettingsRoute />} />
+            <Route path="*" element={<Navigate to="overview" replace />} />
+          </Route>
           <Route path="/video/:id" element={<VideoDetailPage />} />
-          <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/competitors" element={<CompetitorsPage />} />
-          <Route path="/stats" element={<StatsPage />} />
+          <Route path="/calendar" element={<Navigate to="/" replace />} />
+          <Route path="/competitors" element={<Navigate to="/" replace />} />
+          <Route path="/stats" element={<Navigate to="/" replace />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

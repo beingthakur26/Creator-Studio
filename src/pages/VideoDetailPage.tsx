@@ -79,11 +79,11 @@ export function VideoDetailPage() {
   return (
     <div className="space-y-5">
       {/* Sticky header */}
-      <div className="sticky top-14 z-20 -mx-4 md:-mx-6 px-4 md:px-6 pt-3 pb-0 bg-[#F7F8FA]/95 dark:bg-[#0B0D11]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 space-y-3">
+      <div className="sticky top-[68px] z-20 -mx-4 md:-mx-6 px-4 md:px-6 pt-3 pb-0 bg-[#F7F8FA]/95 dark:bg-[#0B0D11]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             <Link
-              to={`/channel/${channel.id}?tab=videos`}
+              to={`/channel/${channel.id}/ideas`}
               className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
             >
               <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="xs" />
