@@ -515,6 +515,52 @@ export async function fetchVideoStatsBatch(
   return results;
 }
 
+export interface UploadsPageResult {
+  videos: YouTubeVideoStat[];
+  nextPageToken?: string;
+}
+
+export async function fetchUploadsPage(
+  uploadsPlaylistId: string,
+  options?: {
+    pageToken?: string;
+    maxResults?: number;
+    signal?: AbortSignal;
+  }
+): Promise<UploadsPageResult> {
+  const playlistId = uploadsPlaylistId.trim();
+  if (!playlistId) return { videos: [] };
+
+  const pageLimit = Math.max(1, Math.min(50, Math.floor(options?.maxResults ?? 50)));
+  const params: Record<string, string> = {
+    part: 'contentDetails',
+    playlistId,
+    maxResults: String(pageLimit),
+  };
+  if (options?.pageToken?.trim()) {
+    params.pageToken = options.pageToken.trim();
+  }
+
+  const data = await youtubeFetch<{
+    items?: YouTubePlaylistItem[];
+    nextPageToken?: string;
+  }>('playlistItems', params, options?.signal);
+
+  const videoIds: string[] = [];
+  for (const item of data.items || []) {
+    const vid = item.contentDetails?.videoId?.trim();
+    if (vid && !videoIds.includes(vid)) {
+      videoIds.push(vid);
+    }
+  }
+
+  const videos = videoIds.length > 0 ? await fetchVideoStatsBatch(videoIds, options?.signal) : [];
+  return {
+    videos,
+    nextPageToken: data.nextPageToken || undefined,
+  };
+}
+
 export async function fetchRecentUploads(
   uploadsPlaylistId: string,
   maxResults = 50,
@@ -566,6 +612,7 @@ export const youtubeService = {
   getYouTubeKeyStatus,
   parseYouTubeChannelInput,
   resolveChannelByHandleOrUrl,
+  fetchUploadsPage,
   fetchRecentUploads,
   fetchVideoStatsBatch,
   connectPrivateAnalytics,

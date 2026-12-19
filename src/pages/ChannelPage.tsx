@@ -6,6 +6,7 @@ import { ChannelAssetsTab } from '@/src/components/channel/ChannelAssetsTab';
 import { ChannelCalendarView } from '@/src/components/channel/ChannelCalendarView';
 import { ChannelCompetitorsTab } from '@/src/components/channel/ChannelCompetitorsTab';
 import { ChannelOverviewPage, ChannelOverviewSkeleton } from '@/src/components/channel/ChannelOverviewPage';
+import { ChannelPublishedVideosPage } from '@/src/components/channel/ChannelPublishedVideosPage';
 import { ChannelSettingsTab } from '@/src/components/channel/ChannelSettingsTab';
 import { ChannelVideosTab } from '@/src/components/channel/ChannelVideosTab';
 import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
@@ -161,7 +162,8 @@ export function ChannelIdeasRoute() {
 }
 
 export function ChannelVideosPlaceholderRoute() {
-  return <EmptyState title="Videos" description="Coming soon" />;
+  const { channel, channelVideos } = useOutletContext<ChannelOutletContext>();
+  return <ChannelPublishedVideosPage channel={channel} channelVideos={channelVideos} />;
 }
 
 export function ChannelCalendarRoute() {

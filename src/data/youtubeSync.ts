@@ -2,10 +2,47 @@ import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { EMPTY_EDIT_SPECS } from '@/src/lib/constants';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import { generateId } from '@/src/lib/utils';
-import { youtubeService, type ResolvedYouTubeChannel } from '@/src/services/youtubeService';
+import { youtubeService, type ResolvedYouTubeChannel, type YouTubeVideoStat } from '@/src/services/youtubeService';
 import type { Channel, VideoPerformance } from '@/src/types/models';
 import { requireUid } from './firestoreHelpers';
 import { channelRepo, snapshotRepo, videoRepo } from './repositories';
+
+interface UploadsCursor {
+  nextPageToken?: string;
+  exhausted: boolean;
+}
+
+function getCursorStorageKey(channelId: string, uploadsPlaylistId: string): string {
+  return `cs_yt_cursor_${channelId}_${uploadsPlaylistId}`;
+}
+
+export function getUploadsCursorStatus(channel: Channel): UploadsCursor {
+  const playlistId = channel.uploadsPlaylistId?.trim() || '';
+  if (!playlistId) return { exhausted: false };
+  try {
+    const raw = window.localStorage.getItem(getCursorStorageKey(channel.id, playlistId));
+    if (!raw) return { exhausted: false };
+    const parsed = JSON.parse(raw) as Partial<UploadsCursor>;
+    return {
+      nextPageToken: typeof parsed.nextPageToken === 'string' && parsed.nextPageToken ? parsed.nextPageToken : undefined,
+      exhausted: parsed.exhausted === true,
+    };
+  } catch {
+    return { exhausted: false };
+  }
+}
+
+function saveUploadsCursor(channelId: string, uploadsPlaylistId: string, cursor: UploadsCursor): void {
+  if (!uploadsPlaylistId) return;
+  try {
+    window.localStorage.setItem(
+      getCursorStorageKey(channelId, uploadsPlaylistId),
+      JSON.stringify(cursor)
+    );
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+}
 
 export interface YouTubeSyncSummary {
   resolved: ResolvedYouTubeChannel;
@@ -96,18 +133,14 @@ export async function refreshChannelInfo(
   return { resolved, lastSyncedAt };
 }
 
-async function persistUploadsBatch(
+async function persistUploadsArray(
   uid: string,
   channelId: string,
-  uploadsPlaylistId: string,
-  maxUploads: number,
-  nowIso: string,
-  signal?: AbortSignal
+  uploads: YouTubeVideoStat[],
+  nowIso: string
 ): Promise<{ importedCount: number; updatedCount: number }> {
   let importedCount = 0;
   let updatedCount = 0;
-
-  const uploads = await youtubeService.fetchRecentUploads(uploadsPlaylistId, maxUploads, signal);
   if (uploads.length === 0) return { importedCount, updatedCount };
 
   const existingVideos = await videoRepo.listByChannel(channelId);
@@ -199,6 +232,102 @@ async function persistUploadsBatch(
   }
 
   return { importedCount, updatedCount };
+}
+
+async function persistUploadsBatch(
+  uid: string,
+  channelId: string,
+  uploadsPlaylistId: string,
+  maxUploads: number,
+  nowIso: string,
+  signal?: AbortSignal
+): Promise<{ importedCount: number; updatedCount: number }> {
+  if (maxUploads <= 50) {
+    const page = await youtubeService.fetchUploadsPage(uploadsPlaylistId, {
+      maxResults: maxUploads,
+      signal,
+    });
+    saveUploadsCursor(channelId, uploadsPlaylistId, {
+      nextPageToken: page.nextPageToken,
+      exhausted: !page.nextPageToken,
+    });
+    return persistUploadsArray(uid, channelId, page.videos, nowIso);
+  }
+  const uploads = await youtubeService.fetchRecentUploads(uploadsPlaylistId, maxUploads, signal);
+  return persistUploadsArray(uid, channelId, uploads, nowIso);
+}
+
+export interface LoadMoreUploadsResult {
+  importedCount: number;
+  updatedCount: number;
+  hasMore: boolean;
+  nextPageToken?: string;
+}
+
+/**
+ * Continues loading older uploads from the channel's uploads playlist using pageToken
+ * (playlistItems.list -> videos.list in batches of 50) and caches them in Firestore.
+ * Never uses search.list.
+ */
+export async function loadMoreChannelUploads(
+  channel: Channel,
+  options?: { signal?: AbortSignal }
+): Promise<LoadMoreUploadsResult> {
+  const uid = requireUid();
+  let playlistId = channel.uploadsPlaylistId?.trim() || '';
+  const nowIso = new Date().toISOString();
+
+  if (!playlistId) {
+    const lookupTarget = getLookupTarget(channel);
+    const resolved = await youtubeService.resolveChannelByHandleOrUrl(lookupTarget, options?.signal);
+    await channelRepo.update(
+      channel.id,
+      buildChannelMetadataPatch(resolved, nowIso, channel.description)
+    );
+    playlistId = resolved.uploadsPlaylistId.trim();
+    if (!playlistId) {
+      return { importedCount: 0, updatedCount: 0, hasMore: false };
+    }
+  }
+
+  const saved = getUploadsCursorStatus({ ...channel, uploadsPlaylistId: playlistId });
+  if (saved.exhausted) {
+    return { importedCount: 0, updatedCount: 0, hasMore: false };
+  }
+
+  let pageToken = saved.nextPageToken;
+  let totalImported = 0;
+  let totalUpdated = 0;
+  let pagesFetched = 0;
+  const maxPagesPerClick = 5;
+
+  while (pagesFetched < maxPagesPerClick) {
+    const page = await youtubeService.fetchUploadsPage(playlistId, {
+      pageToken,
+      maxResults: 50,
+      signal: options?.signal,
+    });
+    pagesFetched += 1;
+
+    const counts = await persistUploadsArray(uid, channel.id, page.videos, nowIso);
+    totalImported += counts.importedCount;
+    totalUpdated += counts.updatedCount;
+    pageToken = page.nextPageToken;
+
+    saveUploadsCursor(channel.id, playlistId, {
+      nextPageToken: pageToken,
+      exhausted: !pageToken,
+    });
+
+    if (totalImported > 0 || !pageToken) break;
+  }
+
+  return {
+    importedCount: totalImported,
+    updatedCount: totalUpdated,
+    hasMore: Boolean(pageToken),
+    nextPageToken: pageToken,
+  };
 }
 
 /**
