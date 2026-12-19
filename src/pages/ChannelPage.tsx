@@ -1,16 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft, RefreshCw, Save } from 'lucide-react';
 import { ChannelAnalyticsTab } from '@/src/components/channel/ChannelAnalyticsTab';
 import { ChannelAssetsTab } from '@/src/components/channel/ChannelAssetsTab';
 import { ChannelCalendarView } from '@/src/components/channel/ChannelCalendarView';
 import { ChannelCompetitorsTab } from '@/src/components/channel/ChannelCompetitorsTab';
 import { ChannelSettingsTab } from '@/src/components/channel/ChannelSettingsTab';
 import { ChannelVideosTab } from '@/src/components/channel/ChannelVideosTab';
-import { ChannelAvatar, EmptyState, LoadingRows } from '@/src/components/ui/Primitives';
+import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
+import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
 import { PIPELINE_STAGES } from '@/src/lib/constants';
-import { cn, formatCompactNumber, formatDateShort } from '@/src/lib/utils';
+import { cn, formatCompactNumber, formatDateShort, formatDateTime } from '@/src/lib/utils';
 
 type TabKey = 'overview' | 'videos' | 'calendar' | 'competitors' | 'analytics' | 'assets' | 'settings';
 
@@ -27,7 +28,7 @@ const TABS: { key: TabKey; label: string }[] = [
 export function ChannelPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { channels, videos, snapshots, loading, updateChannel, notify } = useStudio();
+  const { channels, videos, snapshots, loading, updateChannel, refreshAll, notify } = useStudio();
 
   const initialTab = (searchParams.get('tab') as TabKey) || 'overview';
   const stageQuery = searchParams.get('stage') || 'all';
@@ -39,6 +40,14 @@ export function ChannelPage() {
 
   const [bibleDraft, setBibleDraft] = useState<string | null>(null);
   const [savingBible, setSavingBible] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [bannerFailed, setBannerFailed] = useState(false);
+
+  useEffect(() => {
+    setSyncError(null);
+    setBannerFailed(false);
+  }, [id]);
 
   if (loading && !channel) return <LoadingRows count={4} />;
   if (!channel) {
@@ -72,8 +81,40 @@ export function ChannelPage() {
     }
   }
 
+  async function handleSyncNow() {
+    if (!channel || syncing) return;
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const summary = await syncChannelFromYouTube(channel, { importUploads: true, maxUploads: 50 });
+      await refreshAll();
+      notify(
+        `Synced ${channel.name}: ${summary.importedCount} new, ${summary.updatedCount} updated upload${summary.updatedCount === 1 ? '' : 's'} (snapshot ${summary.snapshotAction}).`,
+        'success'
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'YouTube sync failed.';
+      setSyncError(msg);
+      notify(msg, 'error');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
+      {channel.bannerUrl && !bannerFailed && (
+        <div className="h-28 sm:h-36 w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-200 dark:bg-slate-800">
+          <img
+            src={channel.bannerUrl}
+            alt={`${channel.name} banner`}
+            referrerPolicy="no-referrer"
+            onError={() => setBannerFailed(true)}
+            className="w-full h-full object-cover"
+          />
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-wrap items-center gap-4">
         <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="lg" />
@@ -87,22 +128,38 @@ export function ChannelPage() {
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {channel.handle} · {channel.niche} · {channel.language}
           </p>
+          <p className="mt-0.5 text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
+            Last synced: {channel.lastSyncedAt ? formatDateTime(channel.lastSyncedAt) : 'Never'}
+          </p>
         </div>
-        <div className="flex items-center gap-5 font-mono tabular-nums text-right">
-          <div>
-            <p className="text-[11px] text-slate-500 font-sans">Subscribers</p>
-            <p className="text-lg font-semibold">{formatCompactNumber(channel.stats.subscribers)}</p>
+        <div className="flex flex-wrap items-center gap-4 sm:gap-5">
+          <div className="flex items-center gap-5 font-mono tabular-nums text-right">
+            <div>
+              <p className="text-[11px] text-slate-500 font-sans">Subscribers</p>
+              <p className="text-lg font-semibold">{formatCompactNumber(channel.stats.subscribers)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-slate-500 font-sans">Views</p>
+              <p className="text-lg font-semibold">{formatCompactNumber(channel.stats.totalViews)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-slate-500 font-sans">Videos</p>
+              <p className="text-lg font-semibold">{channelVideos.length}</p>
+            </div>
           </div>
-          <div>
-            <p className="text-[11px] text-slate-500 font-sans">Views</p>
-            <p className="text-lg font-semibold">{formatCompactNumber(channel.stats.totalViews)}</p>
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-500 font-sans">Videos</p>
-            <p className="text-lg font-semibold">{channelVideos.length}</p>
-          </div>
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={() => void handleSyncNow()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className={cn('w-3.5 h-3.5', syncing && 'animate-spin')} />
+            {syncing ? 'Syncing…' : 'Sync now'}
+          </button>
         </div>
       </div>
+
+      {syncError && <ErrorBanner message={syncError} onRetry={() => void handleSyncNow()} />}
 
       {/* Tabs */}
       <div className="border-b border-slate-200 dark:border-slate-800 flex gap-1 overflow-x-auto">

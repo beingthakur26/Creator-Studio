@@ -138,6 +138,42 @@ export const snapshotRepo = {
   },
   create: (input: Omit<ChannelSnapshot, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) =>
     createOwnedDoc<ChannelSnapshot>('channelSnapshots', 'snp', input as Record<string, unknown>),
+  upsertDaily: async (
+    channelId: string,
+    date: string,
+    stats: { subscribers: number; totalViews: number; videoCount: number }
+  ): Promise<'created' | 'updated'> => {
+    const existingForChannel = await listByUserField<ChannelSnapshot>(
+      'channelSnapshots',
+      'channelId',
+      channelId,
+      120
+    );
+    const sameDay = existingForChannel.find((s) => s.date === date);
+    if (sameDay) {
+      await updateOwnedDoc('channelSnapshots', sameDay.id, {
+        date,
+        subscribers: Math.max(0, Math.floor(stats.subscribers)),
+        totalViews: Math.max(0, Math.floor(stats.totalViews)),
+        videoCount: Math.max(0, Math.floor(stats.videoCount)),
+      });
+      return 'updated';
+    }
+    const safeId = `snp_${channelId}_${date}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+    await createOwnedDoc<ChannelSnapshot>(
+      'channelSnapshots',
+      'snp',
+      {
+        channelId,
+        date,
+        subscribers: Math.max(0, Math.floor(stats.subscribers)),
+        totalViews: Math.max(0, Math.floor(stats.totalViews)),
+        videoCount: Math.max(0, Math.floor(stats.videoCount)),
+      },
+      safeId
+    );
+    return 'created';
+  },
 };
 
 export const taskRepo = {

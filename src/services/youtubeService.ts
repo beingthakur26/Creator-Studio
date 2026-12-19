@@ -1,13 +1,36 @@
 /**
  * YouTube Data API v3 service boundary.
  *
- * Phase 1 ships typed interfaces and clear TODO markers without hitting
- * YouTube quotas. Phase 2 should implement these using:
- * - channels.list (forHandle / id) to resolve channels and get uploads playlist ID
- * - playlistItems.list (uploads playlist) to list recent videos
- * - videos.list (batch up to 50 IDs per call) for statistics
- * NEVER use search.list (100 quota units per call).
+ * Uses only low-quota endpoints:
+ * - channels.list (1 unit) to resolve channels and get uploads playlist ID
+ * - playlistItems.list (1 unit per 50 items) to list recent uploads
+ * - videos.list (1 unit per 50 IDs) for snippet & statistics
+ * NEVER uses search.list (100 quota units per call).
  */
+
+const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
+const CHANNEL_ID_PATTERN = /^UC[\w-]{22}$/;
+
+export type YouTubeErrorCode =
+  | 'keyMissing'
+  | 'keyInvalid'
+  | 'quotaExceeded'
+  | 'referrerBlocked'
+  | 'accessNotConfigured'
+  | 'notFound'
+  | 'requestFailed';
+
+export class YouTubeApiError extends Error {
+  readonly code: YouTubeErrorCode;
+  readonly status?: number;
+
+  constructor(code: YouTubeErrorCode, message: string, status?: number) {
+    super(message);
+    this.name = 'YouTubeApiError';
+    this.code = code;
+    this.status = status;
+  }
+}
 
 export interface ResolvedYouTubeChannel {
   youtubeChannelId: string;
@@ -26,8 +49,11 @@ export interface ResolvedYouTubeChannel {
 export interface YouTubeVideoStat {
   youtubeVideoId: string;
   title: string;
+  description: string;
+  tags: string[];
   thumbnailUrl: string;
   publishedAt: string;
+  youtubeUrl: string;
   views: number;
   likes: number;
   comments: number;
@@ -38,35 +64,466 @@ export interface YouTubeQuotaStatus {
   message: string;
 }
 
+interface YouTubeErrorDetail {
+  reason?: string;
+  message?: string;
+}
+
+interface YouTubeErrorPayload {
+  error?: {
+    code?: number;
+    message?: string;
+    errors?: YouTubeErrorDetail[];
+    details?: { reason?: string }[];
+  };
+}
+
+interface YouTubeThumbnailSet {
+  default?: { url?: string };
+  medium?: { url?: string };
+  high?: { url?: string };
+  standard?: { url?: string };
+  maxres?: { url?: string };
+}
+
+interface YouTubeChannelItem {
+  id?: string;
+  snippet?: {
+    title?: string;
+    description?: string;
+    customUrl?: string;
+    thumbnails?: YouTubeThumbnailSet;
+  };
+  contentDetails?: {
+    relatedPlaylists?: {
+      uploads?: string;
+    };
+  };
+  statistics?: {
+    subscriberCount?: string;
+    viewCount?: string;
+    videoCount?: string;
+  };
+  brandingSettings?: {
+    image?: {
+      bannerExternalUrl?: string;
+    };
+  };
+}
+
+interface YouTubePlaylistItem {
+  contentDetails?: {
+    videoId?: string;
+  };
+}
+
+interface YouTubeVideoItem {
+  id?: string;
+  snippet?: {
+    title?: string;
+    description?: string;
+    tags?: string[];
+    publishedAt?: string;
+    thumbnails?: YouTubeThumbnailSet;
+  };
+  statistics?: {
+    viewCount?: string;
+    likeCount?: string;
+    commentCount?: string;
+  };
+}
+
 export function getYouTubeKeyStatus(): YouTubeQuotaStatus {
   const key = import.meta.env.VITE_YOUTUBE_API_KEY as string | undefined;
   if (key && key.trim().length > 0) {
     return {
       apiKeyConfigured: true,
-      message: 'API key detected (Phase 2 live sync endpoints ready to wire).',
+      message: 'API key configured. Live channel lookup and sync use channels.list, playlistItems.list, and videos.list (never search.list).',
     };
   }
   return {
     apiKeyConfigured: false,
-    message: 'Not configured — add VITE_YOUTUBE_API_KEY to enable live channel & competitor sync in Phase 2.',
+    message: 'Not configured — add VITE_YOUTUBE_API_KEY to your environment variables (and restrict it by HTTP referrer) to enable live YouTube lookup and sync.',
   };
 }
 
-export async function resolveChannelByHandleOrUrl(_input: string): Promise<ResolvedYouTubeChannel> {
-  // TODO(Phase 2): Call YouTube Data API v3 channels.list?part=snippet,contentDetails,statistics&forHandle=...
-  // Cache result in Firestore and never call search.list.
-  throw new Error('Live YouTube channel lookup is stubbed for Phase 2. Add competitor/channel details manually for now.');
+function getApiKey(): string {
+  const raw = import.meta.env.VITE_YOUTUBE_API_KEY as string | undefined;
+  const key = raw?.trim() || '';
+  if (!key) {
+    throw new YouTubeApiError(
+      'keyMissing',
+      'Missing VITE_YOUTUBE_API_KEY. Add your YouTube Data API v3 key in environment variables (.env or host settings), restrict it by HTTP referrer in Google Cloud Console, and rebuild/restart the app.'
+    );
+  }
+  return key;
 }
 
-export async function fetchRecentUploads(_uploadsPlaylistId: string, _maxResults = 20): Promise<YouTubeVideoStat[]> {
-  // TODO(Phase 2): Call playlistItems.list on uploadsPlaylistId, then batch videos.list (max 50 IDs).
-  // Compute median views of the last 20 videos and outlierScore = views / medianViews.
-  throw new Error('Live YouTube upload fetching is stubbed for Phase 2.');
+function getCurrentOriginHint(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}/*`;
+  }
+  return 'your app origin (e.g. https://your-domain.com/*)';
 }
 
-export async function fetchVideoStatsBatch(_videoIds: string[]): Promise<YouTubeVideoStat[]> {
-  // TODO(Phase 2): Call videos.list?part=snippet,statistics&id=... in batches of 50.
-  throw new Error('Batch video statistics sync is stubbed for Phase 2.');
+function classifyYouTubeError(status: number, payload: YouTubeErrorPayload | null): YouTubeApiError {
+  const msg = payload?.error?.message || '';
+  const lowerMsg = msg.toLowerCase();
+  const reasons = [
+    ...(payload?.error?.errors?.map((e) => (e.reason || '').toLowerCase()) || []),
+    ...(payload?.error?.details?.map((d) => (d.reason || '').toLowerCase()) || []),
+  ];
+
+  const hasReason = (...targets: string[]) =>
+    targets.some((t) => reasons.includes(t.toLowerCase()));
+
+  if (
+    hasReason('quotaexceeded', 'dailylimitexceeded', 'ratelimitexceeded') ||
+    lowerMsg.includes('quota')
+  ) {
+    return new YouTubeApiError(
+      'quotaExceeded',
+      'YouTube API quota exceeded (403). Open Google Cloud Console → APIs & Services → YouTube Data API v3 → Quotas to check daily usage (quota resets at midnight Pacific time), then try again later.',
+      status
+    );
+  }
+
+  if (
+    hasReason('keyinvalid', 'api_key_invalid') ||
+    lowerMsg.includes('api key not valid') ||
+    lowerMsg.includes('invalid api key')
+  ) {
+    return new YouTubeApiError(
+      'keyInvalid',
+      'YouTube API key is invalid. Check that VITE_YOUTUBE_API_KEY matches an active API key in Google Cloud Console → Credentials, with YouTube Data API v3 enabled, and rebuild/restart the app.',
+      status
+    );
+  }
+
+  if (
+    status === 403 &&
+    (hasReason('iprefererblocked', 'api_key_http_referrer_blocked', 'forbidden') ||
+      lowerMsg.includes('referer') ||
+      lowerMsg.includes('referrer') ||
+      lowerMsg.includes('blocked'))
+  ) {
+    return new YouTubeApiError(
+      'referrerBlocked',
+      `YouTube API request blocked by referrer or key restriction (403). In Google Cloud Console → Credentials → your API key → Application restrictions, add "${getCurrentOriginHint()}" to Allowed HTTP referrers and confirm API restrictions allow YouTube Data API v3.`,
+      status
+    );
+  }
+
+  if (
+    hasReason('accessnotconfigured', 'api_key_service_blocked') ||
+    lowerMsg.includes('has not been used in project') ||
+    lowerMsg.includes('disabled')
+  ) {
+    return new YouTubeApiError(
+      'accessNotConfigured',
+      'YouTube Data API v3 is not enabled for this API key. Enable "YouTube Data API v3" in Google Cloud Console → APIs & Services → Library, wait a minute, and retry.',
+      status
+    );
+  }
+
+  if (status === 403) {
+    return new YouTubeApiError(
+      'referrerBlocked',
+      `YouTube API access denied (403)${msg ? `: ${msg}` : ''}. Check your API key's HTTP referrer restrictions (allow "${getCurrentOriginHint()}" ), API restrictions (YouTube Data API v3), and daily quota in Google Cloud Console.`,
+      status
+    );
+  }
+
+  return new YouTubeApiError(
+    'requestFailed',
+    msg || `YouTube API request failed with HTTP ${status}.`,
+    status
+  );
+}
+
+async function youtubeFetch<T>(
+  endpoint: 'channels' | 'playlistItems' | 'videos',
+  params: Record<string, string>,
+  signal?: AbortSignal
+): Promise<T> {
+  const key = getApiKey();
+  const url = new URL(`${YOUTUBE_API_BASE}/${endpoint}`);
+  for (const [k, v] of Object.entries(params)) {
+    url.searchParams.set(k, v);
+  }
+  url.searchParams.set('key', key);
+
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), { signal });
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new YouTubeApiError(
+      'requestFailed',
+      'Could not reach the YouTube Data API. Check your network connection or browser extensions blocking googleapis.com.'
+    );
+  }
+
+  if (!res.ok) {
+    let payload: YouTubeErrorPayload | null = null;
+    try {
+      payload = (await res.json()) as YouTubeErrorPayload;
+    } catch {
+      payload = null;
+    }
+    throw classifyYouTubeError(res.status, payload);
+  }
+
+  return (await res.json()) as T;
+}
+
+type ParsedChannelInput =
+  | { type: 'id'; value: string }
+  | { type: 'handle'; value: string; allowUsernameFallback?: boolean }
+  | { type: 'username'; value: string };
+
+function safeDecodeSegment(seg: string): string {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+}
+
+export function parseYouTubeChannelInput(rawInput: string): ParsedChannelInput {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    throw new YouTubeApiError('notFound', 'Enter a YouTube @handle, channel URL, or UC... channel ID.');
+  }
+
+  if (CHANNEL_ID_PATTERN.test(trimmed)) {
+    return { type: 'id', value: trimmed };
+  }
+
+  if (trimmed.startsWith('@')) {
+    const clean = trimmed.replace(/^@+/, '').split(/[/?#\s]/)[0];
+    if (!clean) {
+      throw new YouTubeApiError('notFound', 'Enter a valid YouTube @handle.');
+    }
+    return { type: 'handle', value: `@${clean}` };
+  }
+
+  const looksLikeUrl =
+    /^https?:\/\//i.test(trimmed) ||
+    /^(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(trimmed);
+
+  if (looksLikeUrl) {
+    const normalizedUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+      const parsed = new URL(normalizedUrl);
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (parts.length >= 2 && parts[0] === 'channel' && CHANNEL_ID_PATTERN.test(parts[1])) {
+        return { type: 'id', value: parts[1] };
+      }
+      if (parts.length >= 1 && parts[0].startsWith('@')) {
+        return { type: 'handle', value: safeDecodeSegment(parts[0]) };
+      }
+      if (parts.length >= 2 && parts[0] === 'user') {
+        return { type: 'username', value: safeDecodeSegment(parts[1]) };
+      }
+      if (parts.length >= 2 && parts[0] === 'c') {
+        return {
+          type: 'handle',
+          value: `@${safeDecodeSegment(parts[1])}`,
+          allowUsernameFallback: true,
+        };
+      }
+      if (parts.length === 1 && CHANNEL_ID_PATTERN.test(parts[0])) {
+        return { type: 'id', value: parts[0] };
+      }
+      if (parts.length === 1) {
+        return {
+          type: 'handle',
+          value: `@${safeDecodeSegment(parts[0])}`,
+          allowUsernameFallback: true,
+        };
+      }
+    } catch {
+      // fall through to invalid error
+    }
+    throw new YouTubeApiError(
+      'notFound',
+      'Could not parse that YouTube URL. Use a /@handle, /channel/UC..., or /user/... URL.'
+    );
+  }
+
+  const clean = trimmed.replace(/^@+/, '');
+  return { type: 'handle', value: `@${clean}`, allowUsernameFallback: true };
+}
+
+function toSafeCount(val?: string): number {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+}
+
+function pickThumbnail(thumbs?: YouTubeThumbnailSet): string {
+  return (
+    thumbs?.maxres?.url ||
+    thumbs?.standard?.url ||
+    thumbs?.high?.url ||
+    thumbs?.medium?.url ||
+    thumbs?.default?.url ||
+    ''
+  );
+}
+
+function mapChannelItem(item: YouTubeChannelItem, fallbackHandle: string): ResolvedYouTubeChannel {
+  const id = item.id || '';
+  const title = (item.snippet?.title || fallbackHandle || 'YouTube Channel').slice(0, 100);
+  const rawCustomUrl = item.snippet?.customUrl?.trim() || '';
+  const handle = (
+    rawCustomUrl
+      ? rawCustomUrl.startsWith('@')
+        ? rawCustomUrl
+        : `@${rawCustomUrl}`
+      : fallbackHandle.startsWith('@')
+      ? fallbackHandle
+      : `@${title.toLowerCase().replace(/[^a-z0-9]/g, '') || id}`
+  ).slice(0, 80);
+
+  return {
+    youtubeChannelId: id,
+    title,
+    handle,
+    url: rawCustomUrl
+      ? `https://www.youtube.com/${handle}`
+      : `https://www.youtube.com/channel/${id}`,
+    avatarUrl: pickThumbnail(item.snippet?.thumbnails).slice(0, 500),
+    bannerUrl: (item.brandingSettings?.image?.bannerExternalUrl || '').slice(0, 500),
+    description: (item.snippet?.description || '').slice(0, 2000),
+    uploadsPlaylistId: item.contentDetails?.relatedPlaylists?.uploads || '',
+    subscriberCount: toSafeCount(item.statistics?.subscriberCount),
+    totalViews: toSafeCount(item.statistics?.viewCount),
+    videoCount: toSafeCount(item.statistics?.videoCount),
+  };
+}
+
+export async function resolveChannelByHandleOrUrl(
+  input: string,
+  signal?: AbortSignal
+): Promise<ResolvedYouTubeChannel> {
+  const parsed = parseYouTubeChannelInput(input);
+  const part = 'snippet,contentDetails,statistics,brandingSettings';
+
+  const params: Record<string, string> = { part };
+  if (parsed.type === 'id') params.id = parsed.value;
+  else if (parsed.type === 'handle') params.forHandle = parsed.value;
+  else params.forUsername = parsed.value;
+
+  const data = await youtubeFetch<{ items?: YouTubeChannelItem[] }>('channels', params, signal);
+  let item = data.items?.[0];
+
+  if (!item && parsed.type === 'handle' && parsed.allowUsernameFallback) {
+    const bareName = parsed.value.replace(/^@/, '');
+    const fallback = await youtubeFetch<{ items?: YouTubeChannelItem[] }>(
+      'channels',
+      { part, forUsername: bareName },
+      signal
+    );
+    item = fallback.items?.[0];
+  }
+
+  if (!item || !item.id) {
+    throw new YouTubeApiError(
+      'notFound',
+      `No YouTube channel found for "${input.trim()}". Check the @handle, channel URL, or UC... channel ID.`
+    );
+  }
+
+  return mapChannelItem(item, parsed.type === 'handle' ? parsed.value : '');
+}
+
+export async function fetchVideoStatsBatch(
+  videoIds: string[],
+  signal?: AbortSignal
+): Promise<YouTubeVideoStat[]> {
+  const uniqueIds = Array.from(new Set(videoIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) return [];
+
+  const results: YouTubeVideoStat[] = [];
+
+  for (let i = 0; i < uniqueIds.length; i += 50) {
+    const chunk = uniqueIds.slice(i, i + 50);
+    const data = await youtubeFetch<{ items?: YouTubeVideoItem[] }>(
+      'videos',
+      {
+        part: 'snippet,statistics',
+        id: chunk.join(','),
+        maxResults: '50',
+      },
+      signal
+    );
+
+    for (const item of data.items || []) {
+      const id = item.id?.trim();
+      if (!id) continue;
+      results.push({
+        youtubeVideoId: id.slice(0, 64),
+        title: (item.snippet?.title || 'Untitled Video').slice(0, 200),
+        description: (item.snippet?.description || '').slice(0, 8000),
+        tags: (item.snippet?.tags || [])
+          .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+          .map((t) => t.trim().slice(0, 100))
+          .slice(0, 50),
+        thumbnailUrl: pickThumbnail(item.snippet?.thumbnails).slice(0, 1000),
+        publishedAt: (item.snippet?.publishedAt || '').slice(0, 64),
+        youtubeUrl: `https://www.youtube.com/watch?v=${id}`,
+        views: toSafeCount(item.statistics?.viewCount),
+        likes: toSafeCount(item.statistics?.likeCount),
+        comments: toSafeCount(item.statistics?.commentCount),
+      });
+    }
+  }
+
+  return results;
+}
+
+export async function fetchRecentUploads(
+  uploadsPlaylistId: string,
+  maxResults = 50,
+  signal?: AbortSignal
+): Promise<YouTubeVideoStat[]> {
+  const playlistId = uploadsPlaylistId.trim();
+  if (!playlistId) return [];
+
+  const targetCount = Math.max(1, Math.min(200, Math.floor(maxResults)));
+  const videoIds: string[] = [];
+  let pageToken = '';
+
+  while (videoIds.length < targetCount) {
+    const pageLimit = Math.min(50, targetCount - videoIds.length);
+    const params: Record<string, string> = {
+      part: 'contentDetails',
+      playlistId,
+      maxResults: String(pageLimit),
+    };
+    if (pageToken) params.pageToken = pageToken;
+
+    const data = await youtubeFetch<{
+      items?: YouTubePlaylistItem[];
+      nextPageToken?: string;
+    }>('playlistItems', params, signal);
+
+    for (const item of data.items || []) {
+      const vid = item.contentDetails?.videoId?.trim();
+      if (vid && !videoIds.includes(vid)) {
+        videoIds.push(vid);
+        if (videoIds.length >= targetCount) break;
+      }
+    }
+
+    if (!data.nextPageToken || !data.items?.length) break;
+    pageToken = data.nextPageToken;
+  }
+
+  return fetchVideoStatsBatch(videoIds, signal);
 }
 
 export async function connectPrivateAnalytics(_channelId: string): Promise<{ accessToken: string; expiresAt: number }> {
@@ -77,6 +534,7 @@ export async function connectPrivateAnalytics(_channelId: string): Promise<{ acc
 
 export const youtubeService = {
   getYouTubeKeyStatus,
+  parseYouTubeChannelInput,
   resolveChannelByHandleOrUrl,
   fetchRecentUploads,
   fetchVideoStatsBatch,

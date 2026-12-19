@@ -1,16 +1,31 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { useStudio } from '@/src/contexts/StudioContext';
+import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
 import { CHANNEL_COLOR_PRESETS, WEEKDAYS } from '@/src/lib/constants';
+import { formatCompactNumber } from '@/src/lib/utils';
+import { youtubeService, type ResolvedYouTubeChannel } from '@/src/services/youtubeService';
 import type { ChannelStatus } from '@/src/types/models';
-import { Modal } from './ui/Primitives';
+import { ChannelAvatar, ErrorBanner, Modal } from './ui/Primitives';
 
 export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { createChannel, notify } = useStudio();
+  const { createChannel, refreshAll, notify } = useStudio();
   const navigate = useNavigate();
+
+  const [lookupInput, setLookupInput] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [resolved, setResolved] = useState<ResolvedYouTubeChannel | null>(null);
+  const [importUploads, setImportUploads] = useState(true);
 
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
+  const [youtubeChannelId, setYoutubeChannelId] = useState('');
+  const [channelUrl, setChannelUrl] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [bannerUrl, setBannerUrl] = useState('');
+  const [stats, setStats] = useState({ subscribers: 0, totalViews: 0, videoCount: 0 });
   const [niche, setNiche] = useState('');
   const [language, setLanguage] = useState('English');
   const [color, setColor] = useState(CHANNEL_COLOR_PRESETS[0]);
@@ -25,6 +40,50 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
     setUploadDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
   }
 
+  function resetForm() {
+    setLookupInput('');
+    setLookupError(null);
+    setResolved(null);
+    setImportUploads(true);
+    setName('');
+    setHandle('');
+    setYoutubeChannelId('');
+    setChannelUrl('');
+    setAvatarUrl('');
+    setBannerUrl('');
+    setStats({ subscribers: 0, totalViews: 0, videoCount: 0 });
+    setNiche('');
+    setDescription('');
+    setBible('');
+  }
+
+  async function handleLookup() {
+    if (!lookupInput.trim()) return;
+    setLookingUp(true);
+    setLookupError(null);
+    try {
+      const info = await youtubeService.resolveChannelByHandleOrUrl(lookupInput);
+      setResolved(info);
+      setName(info.title);
+      setHandle(info.handle);
+      setYoutubeChannelId(info.youtubeChannelId);
+      setChannelUrl(info.url);
+      setAvatarUrl(info.avatarUrl);
+      setBannerUrl(info.bannerUrl || '');
+      setDescription(info.description);
+      setStats({
+        subscribers: info.subscriberCount,
+        totalViews: info.totalViews,
+        videoCount: info.videoCount,
+      });
+    } catch (err: unknown) {
+      setResolved(null);
+      setLookupError(err instanceof Error ? err.message : 'Failed to look up YouTube channel.');
+    } finally {
+      setLookingUp(false);
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
@@ -37,27 +96,46 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
     setSaving(true);
     try {
       const ch = await createChannel({
-        name: name.trim(),
-        handle: cleanHandle,
-        youtubeChannelId: '',
-        url: `https://youtube.com/${cleanHandle}`,
-        niche: niche.trim() || 'Creator video essays',
-        language: language.trim() || 'English',
-        avatarUrl: '',
-        bannerUrl: '',
-        description: description.trim(),
-        bible: bible.trim(),
+        name: name.trim().slice(0, 100),
+        handle: cleanHandle.slice(0, 80),
+        youtubeChannelId: youtubeChannelId.trim().slice(0, 80),
+        url: (channelUrl.trim() || `https://youtube.com/${cleanHandle}`).slice(0, 300),
+        niche: (niche.trim() || 'Creator video essays').slice(0, 120),
+        language: (language.trim() || 'English').slice(0, 40),
+        avatarUrl: avatarUrl.trim().slice(0, 500),
+        bannerUrl: bannerUrl.trim().slice(0, 500),
+        description: description.trim().slice(0, 2000),
+        bible: bible.trim().slice(0, 15000),
         uploadsPerWeek: Math.max(0, Number(uploadsPerWeek) || 1),
         uploadDays,
         color,
         status,
-        stats: { subscribers: 0, totalViews: 0, videoCount: 0 },
+        stats,
       });
-      setName('');
-      setHandle('');
-      setNiche('');
-      setDescription('');
-      setBible('');
+
+      if (resolved && importUploads) {
+        try {
+          const summary = await syncChannelFromYouTube(ch, {
+            importUploads: true,
+            maxUploads: 50,
+            preResolved: resolved,
+          });
+          await refreshAll();
+          notify(
+            `Imported ${summary.importedCount} upload${summary.importedCount === 1 ? '' : 's'} for ${ch.name}.`,
+            'success'
+          );
+        } catch (syncErr: unknown) {
+          notify(
+            syncErr instanceof Error
+              ? `Channel created, but upload import failed: ${syncErr.message}`
+              : 'Channel created, but upload import failed.',
+            'error'
+          );
+        }
+      }
+
+      resetForm();
       onClose();
       navigate(`/channel/${ch.id}`);
     } catch (err: unknown) {
@@ -70,6 +148,66 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
   return (
     <Modal open={open} title="Add channel" onClose={onClose} maxWidth="max-w-xl">
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0D11] p-3.5 space-y-2.5">
+          <label htmlFor="yt-lookup" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Import from YouTube <span className="font-normal text-slate-400">(@handle, URL, or UC… ID)</span>
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="yt-lookup"
+              type="text"
+              value={lookupInput}
+              onChange={(e) => setLookupInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleLookup();
+                }
+              }}
+              placeholder="@mkbhd, youtube.com/@..., or UCBJycsmduvYEL83R_U4JriQ"
+              className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <button
+              type="button"
+              disabled={lookingUp || !lookupInput.trim()}
+              onClick={() => void handleLookup()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <Search className="w-3.5 h-3.5" />
+              {lookingUp ? 'Fetching…' : 'Fetch'}
+            </button>
+          </div>
+
+          {lookupError && <ErrorBanner message={lookupError} />}
+
+          {resolved && (
+            <div className="space-y-2.5 pt-1">
+              <div className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-2.5">
+                <ChannelAvatar src={resolved.avatarUrl} name={resolved.title} color={color} size="md" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{resolved.title}</p>
+                  <p className="text-xs text-slate-500 truncate">{resolved.handle}</p>
+                </div>
+                <div className="text-right font-mono tabular-nums text-[11px] text-slate-600 dark:text-slate-300 shrink-0">
+                  <p>{formatCompactNumber(resolved.subscriberCount)} subs</p>
+                  <p className="text-slate-400">
+                    {formatCompactNumber(resolved.totalViews)} views · {resolved.videoCount.toLocaleString()} vids
+                  </p>
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={importUploads}
+                  onChange={(e) => setImportUploads(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                Import latest 50 uploads as Published videos (with views, likes &amp; comments)
+              </label>
+            </div>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="ch-name" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
