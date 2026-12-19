@@ -11,7 +11,7 @@ import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/compo
 import { useStudio } from '@/src/contexts/StudioContext';
 import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
 import { PIPELINE_STAGES } from '@/src/lib/constants';
-import { cn, formatCompactNumber, formatDateShort, formatDateTime } from '@/src/lib/utils';
+import { cn, formatCompactNumber, formatDateShort, formatDateTime, formatSubscriberCount } from '@/src/lib/utils';
 import type { Channel, ChannelSnapshot, Video } from '@/src/types/models';
 
 export interface ChannelOutletContext {
@@ -104,7 +104,9 @@ export function ChannelPage() {
           <div className="flex items-center gap-5 font-mono tabular-nums text-right">
             <div>
               <p className="text-[11px] text-slate-500 font-sans">Subscribers</p>
-              <p className="text-lg font-semibold">{formatCompactNumber(channel.stats.subscribers)}</p>
+              <p className="text-lg font-semibold">
+                {formatSubscriberCount(channel.subscriberCount ?? channel.stats.subscribers, channel.hiddenSubscriberCount)}
+              </p>
             </div>
             <div>
               <p className="text-[11px] text-slate-500 font-sans">Views</p>

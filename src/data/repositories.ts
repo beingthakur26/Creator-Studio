@@ -32,6 +32,8 @@ export const channelRepo = {
     createOwnedDoc<Channel>('channels', 'ch', {
       ...input,
       uploadDays: input.uploadDays ?? [],
+      autoLinks: input.autoLinks ?? [],
+      manualLinks: input.manualLinks ?? [],
       stats: input.stats ?? { subscribers: 0, totalViews: 0, videoCount: 0 },
     }),
   update: (id: string, patch: UpdateChannelInput) =>

@@ -7,6 +7,11 @@ export function formatCompactNumber(num: number): string {
   return num.toLocaleString();
 }
 
+export function formatSubscriberCount(count: number | undefined, hidden?: boolean): string {
+  if (hidden) return 'Hidden';
+  return formatCompactNumber(count ?? 0);
+}
+
 export function formatDateShort(iso?: string): string {
   if (!iso) return '—';
   const d = new Date(iso);

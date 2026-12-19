@@ -29,6 +29,73 @@ function mergePerformanceHistory(
   return [...filtered, next].slice(-50);
 }
 
+export interface RefreshChannelInfoResult {
+  resolved: ResolvedYouTubeChannel;
+  lastSyncedAt: string;
+}
+
+function getLookupTarget(channel: Channel): string {
+  const target = channel.youtubeChannelId?.trim().startsWith('UC')
+    ? channel.youtubeChannelId.trim()
+    : channel.handle?.trim() || channel.url?.trim() || '';
+  if (!target) {
+    throw new Error('This channel has no YouTube handle, URL, or channel ID to sync.');
+  }
+  return target;
+}
+
+export function buildChannelMetadataPatch(
+  resolved: ResolvedYouTubeChannel,
+  lastSyncedAt: string,
+  fallbackDescription?: string
+) {
+  return {
+    name: resolved.title.slice(0, 100),
+    title: resolved.title.slice(0, 100),
+    handle: resolved.handle.slice(0, 80),
+    youtubeChannelId: resolved.youtubeChannelId.slice(0, 80),
+    url: resolved.url.slice(0, 300),
+    avatarUrl: resolved.avatarUrl.slice(0, 500),
+    bannerUrl: (resolved.bannerUrl || '').slice(0, 1000),
+    description: (resolved.description || fallbackDescription || '').slice(0, 5000),
+    country: (resolved.country || '').slice(0, 16),
+    channelPublishedAt: (resolved.channelPublishedAt || '').slice(0, 64),
+    subscriberCount: resolved.subscriberCount,
+    hiddenSubscriberCount: resolved.hiddenSubscriberCount,
+    viewCount: resolved.viewCount,
+    videoCount: resolved.videoCount,
+    keywords: (resolved.keywords || '').slice(0, 1000),
+    uploadsPlaylistId: resolved.uploadsPlaylistId.slice(0, 128),
+    autoLinks: resolved.autoLinks.slice(0, 50),
+    stats: {
+      subscribers: resolved.subscriberCount,
+      totalViews: resolved.viewCount,
+      videoCount: resolved.videoCount,
+    },
+    lastSyncedAt,
+  };
+}
+
+/**
+ * Refreshes channel metadata from YouTube using a single channels.list call (1 quota unit)
+ * and updates lastSyncedAt. Preserves user-managed manualLinks.
+ */
+export async function refreshChannelInfo(
+  channel: Channel,
+  options?: { signal?: AbortSignal }
+): Promise<RefreshChannelInfoResult> {
+  const lookupTarget = getLookupTarget(channel);
+  const resolved = await youtubeService.resolveChannelByHandleOrUrl(lookupTarget, options?.signal);
+  const lastSyncedAt = new Date().toISOString();
+
+  await channelRepo.update(
+    channel.id,
+    buildChannelMetadataPatch(resolved, lastSyncedAt, channel.description)
+  );
+
+  return { resolved, lastSyncedAt };
+}
+
 /**
  * Syncs channel metadata, daily growth snapshot (at most one per channel/day),
  * and optionally imports/refreshes up to the latest 50 uploads via the uploads
@@ -44,14 +111,7 @@ export async function syncChannelFromYouTube(
   }
 ): Promise<YouTubeSyncSummary> {
   const uid = requireUid();
-  const lookupTarget =
-    channel.youtubeChannelId?.trim().startsWith('UC')
-      ? channel.youtubeChannelId.trim()
-      : channel.handle?.trim() || channel.url?.trim() || '';
-
-  if (!lookupTarget) {
-    throw new Error('This channel has no YouTube handle, URL, or channel ID to sync.');
-  }
+  const lookupTarget = getLookupTarget(channel);
 
   const resolved =
     options?.preResolved ??
@@ -61,25 +121,14 @@ export async function syncChannelFromYouTube(
   const nowIso = now.toISOString();
   const todayKey = getLocalDateKey(now);
 
-  await channelRepo.update(channel.id, {
-    name: resolved.title.slice(0, 100),
-    handle: resolved.handle.slice(0, 80),
-    youtubeChannelId: resolved.youtubeChannelId.slice(0, 80),
-    url: resolved.url.slice(0, 300),
-    avatarUrl: resolved.avatarUrl.slice(0, 500),
-    bannerUrl: (resolved.bannerUrl || '').slice(0, 500),
-    description: (resolved.description || channel.description || '').slice(0, 2000),
-    stats: {
-      subscribers: resolved.subscriberCount,
-      totalViews: resolved.totalViews,
-      videoCount: resolved.videoCount,
-    },
-    lastSyncedAt: nowIso,
-  });
+  await channelRepo.update(
+    channel.id,
+    buildChannelMetadataPatch(resolved, nowIso, channel.description)
+  );
 
   const snapshotAction = await snapshotRepo.upsertDaily(channel.id, todayKey, {
     subscribers: resolved.subscriberCount,
-    totalViews: resolved.totalViews,
+    totalViews: resolved.viewCount,
     videoCount: resolved.videoCount,
   });
 

@@ -2,9 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useStudio } from '@/src/contexts/StudioContext';
-import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
+import { buildChannelMetadataPatch, syncChannelFromYouTube } from '@/src/data/youtubeSync';
 import { CHANNEL_COLOR_PRESETS, WEEKDAYS } from '@/src/lib/constants';
-import { formatCompactNumber } from '@/src/lib/utils';
+import { formatCompactNumber, formatSubscriberCount } from '@/src/lib/utils';
 import { youtubeService, type ResolvedYouTubeChannel } from '@/src/services/youtubeService';
 import type { ChannelStatus } from '@/src/types/models';
 import { ChannelAvatar, ErrorBanner, Modal } from './ui/Primitives';
@@ -95,21 +95,37 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
 
     setSaving(true);
     try {
+      const metadataPatch = resolved
+        ? buildChannelMetadataPatch(resolved, new Date().toISOString(), description.trim())
+        : null;
+
       const ch = await createChannel({
         name: name.trim().slice(0, 100),
+        title: (metadataPatch?.title || name.trim()).slice(0, 100),
         handle: cleanHandle.slice(0, 80),
         youtubeChannelId: youtubeChannelId.trim().slice(0, 80),
         url: (channelUrl.trim() || `https://youtube.com/${cleanHandle}`).slice(0, 300),
         niche: (niche.trim() || 'Creator video essays').slice(0, 120),
         language: (language.trim() || 'English').slice(0, 40),
         avatarUrl: avatarUrl.trim().slice(0, 500),
-        bannerUrl: bannerUrl.trim().slice(0, 500),
-        description: description.trim().slice(0, 2000),
+        bannerUrl: bannerUrl.trim().slice(0, 1000),
+        description: description.trim().slice(0, 5000),
+        country: metadataPatch?.country ?? '',
+        channelPublishedAt: metadataPatch?.channelPublishedAt ?? '',
+        subscriberCount: metadataPatch?.subscriberCount ?? stats.subscribers,
+        hiddenSubscriberCount: metadataPatch?.hiddenSubscriberCount ?? false,
+        viewCount: metadataPatch?.viewCount ?? stats.totalViews,
+        videoCount: metadataPatch?.videoCount ?? stats.videoCount,
+        keywords: metadataPatch?.keywords ?? '',
+        uploadsPlaylistId: metadataPatch?.uploadsPlaylistId ?? '',
+        autoLinks: metadataPatch?.autoLinks ?? [],
+        manualLinks: [],
         bible: bible.trim().slice(0, 15000),
         uploadsPerWeek: Math.max(0, Number(uploadsPerWeek) || 1),
         uploadDays,
         color,
         status,
+        lastSyncedAt: metadataPatch?.lastSyncedAt,
         stats,
       });
 
@@ -189,7 +205,11 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
                   <p className="text-xs text-slate-500 truncate">{resolved.handle}</p>
                 </div>
                 <div className="text-right font-mono tabular-nums text-[11px] text-slate-600 dark:text-slate-300 shrink-0">
-                  <p>{formatCompactNumber(resolved.subscriberCount)} subs</p>
+                  <p>
+                    {resolved.hiddenSubscriberCount
+                      ? 'Hidden'
+                      : `${formatSubscriberCount(resolved.subscriberCount, resolved.hiddenSubscriberCount)} subs`}
+                  </p>
                   <p className="text-slate-400">
                     {formatCompactNumber(resolved.totalViews)} views · {resolved.videoCount.toLocaleString()} vids
                   </p>
@@ -355,7 +375,7 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
-            maxLength={2000}
+            maxLength={5000}
             className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
           />
         </div>

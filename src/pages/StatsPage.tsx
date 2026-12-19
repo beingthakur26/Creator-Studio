@@ -13,14 +13,19 @@ export function StatsPage() {
   const [aiError, setAiError] = useState<string | null>(null);
 
   const totals = useMemo(() => {
-    const subs = channels.reduce((s, c) => s + c.stats.subscribers, 0);
-    const views = channels.reduce((s, c) => s + c.stats.totalViews, 0);
+    const visibleChannels = channels.filter((c) => !c.hiddenSubscriberCount);
+    const allSubsHidden = channels.length > 0 && visibleChannels.length === 0;
+    const subs = visibleChannels.reduce((s, c) => s + (c.subscriberCount ?? c.stats.subscribers), 0);
+    const views = channels.reduce((s, c) => s + (c.viewCount ?? c.stats.totalViews), 0);
     const published = videos.filter((v) => v.stage === 'Published' || v.stage === 'Analyzed').length;
-    return { subs, views, published };
+    return { subs, allSubsHidden, views, published };
   }, [channels, videos]);
 
   const chartData = useMemo(
-    () => channels.map((c) => ({ name: c.name, subscribers: c.stats.subscribers, views: c.stats.totalViews })),
+    () =>
+      channels
+        .filter((c) => !c.hiddenSubscriberCount)
+        .map((c) => ({ name: c.name, subscribers: c.subscriberCount ?? c.stats.subscribers, views: c.viewCount ?? c.stats.totalViews })),
     [channels]
   );
 
@@ -30,7 +35,7 @@ export function StatsPage() {
     setLoadingAi(true);
     try {
       const summary = [
-        `Channels: ${channels.map((c) => `${c.name} (${c.stats.subscribers} subs)`).join(', ')}`,
+        `Channels: ${channels.map((c) => (c.hiddenSubscriberCount ? `${c.name} (Hidden subs)` : `${c.name} (${c.subscriberCount ?? c.stats.subscribers} subs)`)).join(', ')}`,
         `Total videos in workspace: ${videos.length}`,
         `Ideas: ${videos.filter((v) => v.stage === 'Idea').length}`,
         `In Editing/Production: ${videos.filter((v) => v.stage === 'Editing' || v.stage === 'Production').length}`,
@@ -80,7 +85,9 @@ export function StatsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5">
               <p className="text-xs text-slate-500">Total subscribers</p>
-              <p className="mt-1 font-mono tabular-nums text-2xl font-semibold">{formatCompactNumber(totals.subs)}</p>
+              <p className="mt-1 font-mono tabular-nums text-2xl font-semibold">
+                {totals.allSubsHidden ? 'Hidden' : formatCompactNumber(totals.subs)}
+              </p>
             </div>
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5">
               <p className="text-xs text-slate-500">Total views</p>

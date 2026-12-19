@@ -44,6 +44,41 @@ service cloud.firestore {
       return !(key in data) || data[key] is bool;
     }
 
+    function optNonNegNum(data, key) {
+      return !(key in data) || (data[key] is number && data[key] >= 0);
+    }
+
+    function isValidAutoLinks(data) {
+      return !('autoLinks' in data) || (
+        data.autoLinks is list
+        && data.autoLinks.size() <= 50
+        && (data.autoLinks.size() == 0 || (
+          data.autoLinks[0] is map
+          && data.autoLinks[0].keys().hasOnly(['type', 'url'])
+          && data.autoLinks[0].keys().hasAll(['type', 'url'])
+          && data.autoLinks[0].type in ['instagram', 'discord', 'x', 'facebook', 'tiktok', 'website', 'email']
+          && data.autoLinks[0].url is string
+          && data.autoLinks[0].url.size() <= 500
+        ))
+      );
+    }
+
+    function isValidManualLinks(data) {
+      return !('manualLinks' in data) || (
+        data.manualLinks is list
+        && data.manualLinks.size() <= 50
+        && (data.manualLinks.size() == 0 || (
+          data.manualLinks[0] is map
+          && data.manualLinks[0].keys().hasOnly(['label', 'url'])
+          && data.manualLinks[0].keys().hasAll(['label', 'url'])
+          && data.manualLinks[0].label is string
+          && data.manualLinks[0].label.size() <= 100
+          && data.manualLinks[0].url is string
+          && data.manualLinks[0].url.size() <= 500
+        ))
+      );
+    }
+
     function isBoundedStrList(data, key, maxLen) {
       return data[key] is list
         && data[key].size() <= maxLen
@@ -76,14 +111,25 @@ service cloud.firestore {
       return data.userId == request.auth.uid
         && isValidId(data.userId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && optStr(data, 'title', 100)
         && data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 80
         && optStr(data, 'youtubeChannelId', 80)
         && optStr(data, 'url', 300)
         && data.niche is string && data.niche.size() <= 120
         && data.language is string && data.language.size() <= 40
         && optStr(data, 'avatarUrl', 500)
-        && optStr(data, 'bannerUrl', 500)
-        && optStr(data, 'description', 2000)
+        && optStr(data, 'bannerUrl', 1000)
+        && optStr(data, 'description', 5000)
+        && optStr(data, 'country', 16)
+        && optStr(data, 'channelPublishedAt', 64)
+        && optNonNegNum(data, 'subscriberCount')
+        && optBool(data, 'hiddenSubscriberCount')
+        && optNonNegNum(data, 'viewCount')
+        && optNonNegNum(data, 'videoCount')
+        && optStr(data, 'keywords', 1000)
+        && optStr(data, 'uploadsPlaylistId', 128)
+        && isValidAutoLinks(data)
+        && isValidManualLinks(data)
         && optStr(data, 'bible', 15000)
         && data.uploadsPerWeek is number && data.uploadsPerWeek >= 0 && data.uploadsPerWeek <= 28
         && isBoundedStrList(data, 'uploadDays', 7)
@@ -256,7 +302,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(channelId)
         && incoming().keys().hasAll(['userId', 'name', 'handle', 'niche', 'language', 'color', 'status', 'uploadsPerWeek', 'uploadDays', 'stats', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'name', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'bible', 'uploadsPerWeek', 'uploadDays', 'color', 'status', 'lastSyncedAt', 'stats', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'name', 'title', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'country', 'channelPublishedAt', 'subscriberCount', 'hiddenSubscriberCount', 'viewCount', 'videoCount', 'keywords', 'uploadsPlaylistId', 'autoLinks', 'manualLinks', 'bible', 'uploadsPerWeek', 'uploadDays', 'color', 'status', 'lastSyncedAt', 'stats', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidChannel(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -267,7 +313,7 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'bible', 'uploadsPerWeek', 'uploadDays', 'color', 'status', 'lastSyncedAt', 'stats', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'handle', 'youtubeChannelId', 'url', 'niche', 'language', 'avatarUrl', 'bannerUrl', 'description', 'country', 'channelPublishedAt', 'subscriberCount', 'hiddenSubscriberCount', 'viewCount', 'videoCount', 'keywords', 'uploadsPlaylistId', 'autoLinks', 'manualLinks', 'bible', 'uploadsPerWeek', 'uploadDays', 'color', 'status', 'lastSyncedAt', 'stats', 'updatedAt']);
       allow delete: if isVerifiedUser() && isValidId(channelId) && isOwnerResource();
     }
 

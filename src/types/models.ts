@@ -25,6 +25,25 @@ export interface BaseEntity {
   updatedAt: string;
 }
 
+export type ChannelLinkPlatform =
+  | 'instagram'
+  | 'discord'
+  | 'x'
+  | 'facebook'
+  | 'tiktok'
+  | 'website'
+  | 'email';
+
+export interface AutoChannelLink {
+  type: ChannelLinkPlatform;
+  url: string;
+}
+
+export interface ManualChannelLink {
+  label: string;
+  url: string;
+}
+
 export interface ChannelStats {
   subscribers: number;
   totalViews: number;
@@ -33,6 +52,7 @@ export interface ChannelStats {
 
 export interface Channel extends BaseEntity {
   name: string;
+  title?: string;
   handle: string;
   youtubeChannelId?: string;
   url?: string;
@@ -41,6 +61,16 @@ export interface Channel extends BaseEntity {
   avatarUrl?: string;
   bannerUrl?: string;
   description?: string;
+  country?: string;
+  channelPublishedAt?: string;
+  subscriberCount?: number;
+  hiddenSubscriberCount?: boolean;
+  viewCount?: number;
+  videoCount?: number;
+  keywords?: string;
+  uploadsPlaylistId?: string;
+  autoLinks?: AutoChannelLink[];
+  manualLinks?: ManualChannelLink[];
   bible?: string;
   uploadsPerWeek: number;
   uploadDays: string[];

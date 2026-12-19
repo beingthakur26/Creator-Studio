@@ -65,7 +65,12 @@ export function ChannelAnalyticsTab({
           </div>
         </div>
 
-        {snapshots.length < 2 ? (
+        {metric === 'subscribers' && channel.hiddenSubscriberCount ? (
+          <EmptyState
+            title="Hidden"
+            description="Subscriber count is hidden on YouTube for this channel."
+          />
+        ) : snapshots.length < 2 ? (
           <EmptyState
             title="Not enough snapshot data"
             description="At least two snapshots are required to render the growth trend line."

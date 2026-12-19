@@ -5,7 +5,7 @@ import { ArrowRight, CheckSquare, Inbox, Square } from 'lucide-react';
 import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { PIPELINE_STAGES } from '@/src/lib/constants';
-import { daysSince, formatCompactNumber, formatDateShort, formatRelativeAge } from '@/src/lib/utils';
+import { daysSince, formatCompactNumber, formatDateShort, formatRelativeAge, formatSubscriberCount } from '@/src/lib/utils';
 
 export function DashboardPage() {
   const {
@@ -166,7 +166,7 @@ export function DashboardPage() {
                         <div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">Subscribers</p>
                           <p className="font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-slate-100">
-                            {formatCompactNumber(ch.stats.subscribers)}
+                            {formatSubscriberCount(ch.subscriberCount ?? ch.stats.subscribers, ch.hiddenSubscriberCount)}
                           </p>
                         </div>
                         <div>
@@ -177,7 +177,7 @@ export function DashboardPage() {
                         </div>
                       </div>
                       <div className="w-24 h-10 shrink-0">
-                        {chSnaps.length >= 2 ? (
+                        {!ch.hiddenSubscriberCount && chSnaps.length >= 2 ? (
                           <ResponsiveContainer width="100%" height="100%">
                             <LineChart data={chSnaps}>
                               <Line
@@ -192,7 +192,7 @@ export function DashboardPage() {
                           </ResponsiveContainer>
                         ) : (
                           <div className="h-full flex items-end justify-end text-[11px] text-slate-400">
-                            No snapshots
+                            {ch.hiddenSubscriberCount ? 'Hidden' : 'No snapshots'}
                           </div>
                         )}
                       </div>

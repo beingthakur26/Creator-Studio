@@ -8,6 +8,9 @@
  * NEVER uses search.list (100 quota units per call).
  */
 
+import { parseDescriptionLinks } from '@/src/lib/channelLinks';
+import type { AutoChannelLink } from '@/src/types/models';
+
 const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
 const CHANNEL_ID_PATTERN = /^UC[\w-]{22}$/;
 
@@ -40,10 +43,16 @@ export interface ResolvedYouTubeChannel {
   avatarUrl: string;
   bannerUrl?: string;
   description: string;
+  country?: string;
+  channelPublishedAt?: string;
   uploadsPlaylistId: string;
   subscriberCount: number;
+  hiddenSubscriberCount: boolean;
+  viewCount: number;
   totalViews: number;
   videoCount: number;
+  keywords?: string;
+  autoLinks: AutoChannelLink[];
 }
 
 export interface YouTubeVideoStat {
@@ -92,6 +101,8 @@ interface YouTubeChannelItem {
     title?: string;
     description?: string;
     customUrl?: string;
+    country?: string;
+    publishedAt?: string;
     thumbnails?: YouTubeThumbnailSet;
   };
   contentDetails?: {
@@ -101,10 +112,14 @@ interface YouTubeChannelItem {
   };
   statistics?: {
     subscriberCount?: string;
+    hiddenSubscriberCount?: boolean;
     viewCount?: string;
     videoCount?: string;
   };
   brandingSettings?: {
+    channel?: {
+      keywords?: string;
+    };
     image?: {
       bannerExternalUrl?: string;
     };
@@ -378,6 +393,7 @@ function mapChannelItem(item: YouTubeChannelItem, fallbackHandle: string): Resol
   const id = item.id || '';
   const title = (item.snippet?.title || fallbackHandle || 'YouTube Channel').slice(0, 100);
   const rawCustomUrl = item.snippet?.customUrl?.trim() || '';
+  const rawDescription = item.snippet?.description || '';
   const handle = (
     rawCustomUrl
       ? rawCustomUrl.startsWith('@')
@@ -388,6 +404,9 @@ function mapChannelItem(item: YouTubeChannelItem, fallbackHandle: string): Resol
       : `@${title.toLowerCase().replace(/[^a-z0-9]/g, '') || id}`
   ).slice(0, 80);
 
+  const hiddenSubscriberCount = item.statistics?.hiddenSubscriberCount === true;
+  const viewCount = toSafeCount(item.statistics?.viewCount);
+
   return {
     youtubeChannelId: id,
     title,
@@ -396,12 +415,18 @@ function mapChannelItem(item: YouTubeChannelItem, fallbackHandle: string): Resol
       ? `https://www.youtube.com/${handle}`
       : `https://www.youtube.com/channel/${id}`,
     avatarUrl: pickThumbnail(item.snippet?.thumbnails).slice(0, 500),
-    bannerUrl: (item.brandingSettings?.image?.bannerExternalUrl || '').slice(0, 500),
-    description: (item.snippet?.description || '').slice(0, 2000),
-    uploadsPlaylistId: item.contentDetails?.relatedPlaylists?.uploads || '',
-    subscriberCount: toSafeCount(item.statistics?.subscriberCount),
-    totalViews: toSafeCount(item.statistics?.viewCount),
+    bannerUrl: (item.brandingSettings?.image?.bannerExternalUrl || '').slice(0, 1000),
+    description: rawDescription.slice(0, 5000),
+    country: (item.snippet?.country || '').trim().slice(0, 16),
+    channelPublishedAt: (item.snippet?.publishedAt || '').trim().slice(0, 64),
+    uploadsPlaylistId: (item.contentDetails?.relatedPlaylists?.uploads || '').trim().slice(0, 128),
+    subscriberCount: hiddenSubscriberCount ? 0 : toSafeCount(item.statistics?.subscriberCount),
+    hiddenSubscriberCount,
+    viewCount,
+    totalViews: viewCount,
     videoCount: toSafeCount(item.statistics?.videoCount),
+    keywords: (item.brandingSettings?.channel?.keywords || '').trim().slice(0, 1000),
+    autoLinks: parseDescriptionLinks(rawDescription),
   };
 }
 
