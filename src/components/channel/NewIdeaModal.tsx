@@ -26,13 +26,17 @@ export function NewIdeaModal({
   channelId: string;
   onClose: () => void;
 }) {
-  const { createVideo, notify } = useStudio();
+  const { channels, createVideo, notify } = useStudio();
+  const channel = channels.find((c) => c.id === channelId);
+  const channelPillars = channel?.pillars || [];
 
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [hook, setHook] = useState('');
   const [angle, setAngle] = useState('');
   const [cta, setCta] = useState('');
+  const [pillar, setPillar] = useState('');
+  const [customPillarMode, setCustomPillarMode] = useState(false);
   const [stage, setStage] = useState<PipelineStage>('Idea');
   const [priority, setPriority] = useState<PriorityLevel>('med');
   const [format, setFormat] = useState<'' | VideoFormat>('');
@@ -50,6 +54,8 @@ export function NewIdeaModal({
     setHook('');
     setAngle('');
     setCta('');
+    setPillar('');
+    setCustomPillarMode(false);
     setStage('Idea');
     setPriority('med');
     setFormat('');
@@ -100,6 +106,7 @@ export function NewIdeaModal({
         publishAt: publishAt ? new Date(`${publishAt}T12:00:00`).toISOString() : '',
         keywords: keywords.length > 0 ? keywords : undefined,
         referenceUrl: cleanRef || undefined,
+        pillar: pillar.trim().slice(0, 60) || undefined,
       });
       onClose();
     } catch (err: unknown) {
@@ -192,6 +199,60 @@ export function NewIdeaModal({
               className={inputClass}
             />
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="ni-pillar" className={labelClass}>
+            Pillar <span className="font-normal text-slate-400">(optional)</span>
+          </label>
+          {channelPillars.length > 0 ? (
+            <div className="space-y-2">
+              <select
+                id="ni-pillar"
+                value={customPillarMode ? '__custom__' : pillar}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__custom__') {
+                    setCustomPillarMode(true);
+                    setPillar('');
+                  } else {
+                    setCustomPillarMode(false);
+                    setPillar(val);
+                  }
+                }}
+                className={inputClass}
+              >
+                <option value="">None</option>
+                {channelPillars.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+                <option value="__custom__">Custom…</option>
+              </select>
+              {customPillarMode && (
+                <input
+                  type="text"
+                  aria-label="Custom pillar"
+                  maxLength={60}
+                  value={pillar}
+                  onChange={(e) => setPillar(e.target.value)}
+                  placeholder="Enter a pillar name…"
+                  className={inputClass}
+                />
+              )}
+            </div>
+          ) : (
+            <input
+              id="ni-pillar"
+              type="text"
+              maxLength={60}
+              value={pillar}
+              onChange={(e) => setPillar(e.target.value)}
+              placeholder="e.g., Tutorials, Deep dives"
+              className={inputClass}
+            />
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

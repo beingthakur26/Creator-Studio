@@ -23,7 +23,9 @@ export type AssetType =
   | 'thumbnail_source'
   | 'reference'
   | 'other';
-export type ScriptSource = 'manual' | 'ai';
+export type ScriptSource = 'manual' | 'ai' | 'import';
+export type AssetRightsStatus = 'needs_review' | 'approved' | 'rejected';
+export type ImportBatchStatus = 'applied' | 'undone';
 export type ActivityType = 'stage' | 'ai' | 'edit' | 'publish' | 'metric';
 
 export interface BaseEntity {
@@ -94,6 +96,7 @@ export interface Channel extends BaseEntity {
   manualLinks?: ManualChannelLink[];
   bible?: string;
   bibleDetails?: ChannelBibleDetails;
+  pillars?: string[];
   uploadsPerWeek: number;
   uploadDays: string[];
   preferredUploadTime?: string;
@@ -182,6 +185,10 @@ export interface Video extends BaseEntity {
   notes?: string;
   performance?: VideoPerformance;
   performanceHistory?: VideoPerformance[];
+  pillar?: string;
+  source?: string;
+  importBatchId?: string;
+  notionHash?: string;
 }
 
 export interface ScriptVersion extends BaseEntity {
@@ -191,6 +198,8 @@ export interface ScriptVersion extends BaseEntity {
   source: ScriptSource;
   aiPrompt?: string;
   label?: string;
+  importBatchId?: string;
+  notionHash?: string;
 }
 
 export interface ThumbnailOption extends BaseEntity {
@@ -201,6 +210,7 @@ export interface ThumbnailOption extends BaseEntity {
   externalLink?: string;
   chosen: boolean;
   source?: ScriptSource;
+  importBatchId?: string;
 }
 
 export interface AssetItem extends BaseEntity {
@@ -211,6 +221,11 @@ export interface AssetItem extends BaseEntity {
   link: string;
   notes?: string;
   tags?: string[];
+  rightsStatus?: AssetRightsStatus;
+  sourceUrl?: string;
+  license?: string;
+  source?: string;
+  importBatchId?: string;
 }
 
 export interface Competitor extends BaseEntity {
@@ -226,6 +241,10 @@ export interface Competitor extends BaseEntity {
   totalViews?: number;
   medianViews: number;
   lastCheckedAt?: string;
+  notes?: string;
+  watchlist?: boolean;
+  source?: string;
+  importBatchId?: string;
 }
 
 export interface CompetitorVideo extends BaseEntity {
@@ -267,6 +286,33 @@ export interface ActivityLog extends BaseEntity {
   videoId: string;
   type: ActivityType;
   message: string;
+}
+
+export interface ImportBatchMergeRecord {
+  collection: string;
+  id: string;
+  before: Record<string, unknown>;
+}
+
+export interface ImportBatch extends BaseEntity {
+  channelId: string;
+  fileName: string;
+  templateVersion: string;
+  status: ImportBatchStatus;
+  counts: Record<string, number>;
+  mergedBefore: ImportBatchMergeRecord[];
+  appliedAt?: string;
+  undoneAt?: string;
+}
+
+export interface ChannelNote extends BaseEntity {
+  channelId: string;
+  videoId?: string | null;
+  title: string;
+  body: string;
+  tags: string[];
+  source?: string;
+  importBatchId?: string;
 }
 
 export interface QueuedIdea {

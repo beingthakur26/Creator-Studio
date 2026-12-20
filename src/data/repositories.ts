@@ -4,9 +4,11 @@ import type {
   ActivityType,
   AssetItem,
   Channel,
+  ChannelNote,
   ChannelSnapshot,
   Competitor,
   CompetitorVideo,
+  ImportBatch,
   PipelineStage,
   ScriptVersion,
   StageHistoryEntry,
@@ -59,6 +61,10 @@ export type CreateVideoInput = {
   publishAt?: string;
   batchTag?: string;
   notes?: string;
+  pillar?: string;
+  source?: string;
+  importBatchId?: string;
+  notionHash?: string;
 };
 
 export const videoRepo = {
@@ -109,6 +115,10 @@ export const videoRepo = {
       checklist: { ...EMPTY_CHECKLIST },
       batchTag: input.batchTag || '',
       notes: input.notes || '',
+      pillar: input.pillar !== undefined ? input.pillar.trim().slice(0, 60) || undefined : undefined,
+      source: input.source !== undefined ? input.source.trim().slice(0, 20) || undefined : undefined,
+      importBatchId: input.importBatchId || undefined,
+      notionHash: input.notionHash !== undefined ? input.notionHash.trim().slice(0, 64) || undefined : undefined,
     });
   },
   update: (id: string, patch: Partial<Omit<Video, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>) =>
@@ -132,8 +142,10 @@ export const scriptRepo = {
   },
   create: (input: Omit<ScriptVersion, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) =>
     createOwnedDoc<ScriptVersion>('scriptVersions', 'scr', input as Record<string, unknown>),
-  update: (id: string, patch: { body?: string; label?: string }) =>
-    updateOwnedDoc('scriptVersions', id, patch),
+  update: (
+    id: string,
+    patch: Partial<Pick<ScriptVersion, 'body' | 'label' | 'source' | 'importBatchId' | 'notionHash'>>
+  ) => updateOwnedDoc('scriptVersions', id, patch as Record<string, unknown>),
   remove: (id: string) => deleteOwnedDoc('scriptVersions', id),
 };
 
@@ -142,8 +154,15 @@ export const thumbnailRepo = {
   listByVideo: (videoId: string) => listByUserField<ThumbnailOption>('thumbnails', 'videoId', videoId, 50),
   create: (input: Omit<ThumbnailOption, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) =>
     createOwnedDoc<ThumbnailOption>('thumbnails', 'thm', input as Record<string, unknown>),
-  update: (id: string, patch: Partial<Pick<ThumbnailOption, 'concept' | 'textOverlay' | 'imageUrl' | 'externalLink' | 'chosen'>>) =>
-    updateOwnedDoc('thumbnails', id, patch as Record<string, unknown>),
+  update: (
+    id: string,
+    patch: Partial<
+      Pick<
+        ThumbnailOption,
+        'concept' | 'textOverlay' | 'imageUrl' | 'externalLink' | 'chosen' | 'source' | 'importBatchId'
+      >
+    >
+  ) => updateOwnedDoc('thumbnails', id, patch as Record<string, unknown>),
   remove: (id: string) => deleteOwnedDoc('thumbnails', id),
 };
 
@@ -269,4 +288,34 @@ export const activityRepo = {
       type,
       message: message.slice(0, 500),
     }),
+};
+
+export const importBatchRepo = {
+  listAll: () => listByUser<ImportBatch>('importBatches', 200),
+  listByChannel: (channelId: string) =>
+    listByUserField<ImportBatch>('importBatches', 'channelId', channelId, 100),
+  get: (id: string) => getOwnedDoc<ImportBatch>('importBatches', id),
+  create: (input: Omit<ImportBatch, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) =>
+    createOwnedDoc<ImportBatch>('importBatches', 'imp', input as Record<string, unknown>),
+  update: (
+    id: string,
+    patch: Partial<Omit<ImportBatch, 'id' | 'userId' | 'channelId' | 'createdAt' | 'updatedAt'>>
+  ) => updateOwnedDoc('importBatches', id, patch as Record<string, unknown>),
+  remove: (id: string) => deleteOwnedDoc('importBatches', id),
+};
+
+export const channelNoteRepo = {
+  listAll: () => listByUser<ChannelNote>('channelNotes', 500),
+  listByChannel: (channelId: string) =>
+    listByUserField<ChannelNote>('channelNotes', 'channelId', channelId, 200),
+  listByVideo: (videoId: string) =>
+    listByUserField<ChannelNote>('channelNotes', 'videoId', videoId, 100),
+  get: (id: string) => getOwnedDoc<ChannelNote>('channelNotes', id),
+  create: (input: Omit<ChannelNote, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) =>
+    createOwnedDoc<ChannelNote>('channelNotes', 'nte', input as Record<string, unknown>),
+  update: (
+    id: string,
+    patch: Partial<Omit<ChannelNote, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>
+  ) => updateOwnedDoc('channelNotes', id, patch as Record<string, unknown>),
+  remove: (id: string) => deleteOwnedDoc('channelNotes', id),
 };

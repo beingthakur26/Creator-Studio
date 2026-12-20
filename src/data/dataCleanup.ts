@@ -29,6 +29,8 @@ export const ALL_COLLECTIONS_DELETE_ORDER = [
   'channelSnapshots',
   'tasks',
   'assets',
+  'channelNotes',
+  'importBatches',
   'competitors',
   'videos',
   'channels',
@@ -66,6 +68,8 @@ function emptyCounts(): Record<StudioCollectionName, number> {
     channelSnapshots: 0,
     tasks: 0,
     assets: 0,
+    channelNotes: 0,
+    importBatches: 0,
     competitors: 0,
     videos: 0,
     channels: 0,
@@ -275,7 +279,8 @@ async function queryRefsByInField(
 /**
  * Deletes a channel and all related records across:
  * activityLogs, scriptVersions, thumbnails, competitorVideos,
- * channelSnapshots, tasks, assets, competitors, videos, and channels.
+ * channelSnapshots, tasks, assets, channelNotes, importBatches,
+ * competitors, videos, and channels.
  */
 export async function deleteChannelWithRelatedData(
   channelId: string,
@@ -298,12 +303,22 @@ export async function deleteChannelWithRelatedData(
   };
 
   // Collect direct child refs first so we can resolve grandchild IDs
-  const [videoRefs, competitorRefs, channelAssetRefs, snapshotRefs, taskRefs] = await Promise.all([
+  const [
+    videoRefs,
+    competitorRefs,
+    channelAssetRefs,
+    snapshotRefs,
+    taskRefs,
+    noteRefs,
+    importBatchRefs,
+  ] = await Promise.all([
     queryRefsByFieldValue('videos', uid, 'channelId', channelId),
     queryRefsByFieldValue('competitors', uid, 'channelId', channelId),
     queryRefsByFieldValue('assets', uid, 'channelId', channelId),
     queryRefsByFieldValue('channelSnapshots', uid, 'channelId', channelId),
     queryRefsByFieldValue('tasks', uid, 'channelId', channelId),
+    queryRefsByFieldValue('channelNotes', uid, 'channelId', channelId),
+    queryRefsByFieldValue('importBatches', uid, 'channelId', channelId),
   ]);
 
   const videoIds = videoRefs.map((r) => r.id);
@@ -331,6 +346,8 @@ export async function deleteChannelWithRelatedData(
   await commitGroup('channelSnapshots', snapshotRefs);
   await commitGroup('tasks', taskRefs);
   await commitGroup('assets', Array.from(assetRefMap.values()));
+  await commitGroup('channelNotes', noteRefs);
+  await commitGroup('importBatches', importBatchRefs);
   await commitGroup('competitors', competitorRefs);
   await commitGroup('videos', videoRefs);
   await commitGroup('channels', [doc(db, 'channels', channelId)]);

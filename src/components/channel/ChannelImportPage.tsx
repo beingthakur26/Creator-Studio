@@ -9,12 +9,22 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  Loader2,
   Search,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
+import { videoRepo } from '@/src/data/repositories';
+import {
+  DEFAULT_PLAN_WINDOW_END,
+  DEFAULT_PLAN_WINDOW_START,
+  DEFAULT_STAGE_MAPPING,
+  analyzeNotionExport,
+  type ImportAction,
+  type StageMappingConfig,
+} from '@/src/import';
 import {
   DATABASE_PREVIEW_ROWS,
   PAGE_PREVIEW_CHARS,
@@ -28,7 +38,8 @@ import {
   type NotionWarningKind,
 } from '@/src/lib/notionImportParser';
 import { cn } from '@/src/lib/utils';
-import type { Channel } from '@/src/types/models';
+import type { Channel, Video } from '@/src/types/models';
+import { NotionImportReview } from './NotionImportReview';
 
 const WARNING_LABELS: Record<NotionWarningKind, string> = {
   large_file: 'Over 20 MB',
@@ -398,6 +409,43 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
   const [showAllDbs, setShowAllDbs] = useState(false);
   const [showAllPages, setShowAllPages] = useState(false);
 
+  // Analysis / review state (read-only: existing videos read from Firestore, zero writes)
+  const [step, setStep] = useState<'preview' | 'review'>('preview');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [existingVideos, setExistingVideos] = useState<Video[] | null>(null);
+  const [planWindowStart, setPlanWindowStart] = useState(DEFAULT_PLAN_WINDOW_START);
+  const [planWindowEnd, setPlanWindowEnd] = useState(DEFAULT_PLAN_WINDOW_END);
+  const [stageMapping, setStageMapping] = useState<StageMappingConfig>(DEFAULT_STAGE_MAPPING);
+  const [extraNotePageIds, setExtraNotePageIds] = useState<Set<string>>(new Set());
+  const [chosenScriptByGroup, setChosenScriptByGroup] = useState<Record<string, string>>({});
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectionInitialized, setSelectionInitialized] = useState(false);
+  const [actionOverrides, setActionOverrides] = useState<Record<string, ImportAction>>({});
+
+  const importPlan = useMemo(() => {
+    if (step !== 'review' || !result || !existingVideos) return null;
+    return analyzeNotionExport(result, {
+      channel,
+      existingVideos,
+      planWindowStart,
+      planWindowEnd,
+      stageMapping,
+      extraNotePageIds: Array.from(extraNotePageIds),
+      chosenScriptByGroup,
+    });
+  }, [
+    step,
+    result,
+    existingVideos,
+    channel,
+    planWindowStart,
+    planWindowEnd,
+    stageMapping,
+    extraNotePageIds,
+    chosenScriptByGroup,
+  ]);
+
   const filteredTree = useMemo(
     () => (result ? filterTree(result.tree, treeSearch) : []),
     [result, treeSearch]
@@ -442,6 +490,12 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
       setSelectedItem(null);
       setShowAllDbs(false);
       setShowAllPages(false);
+      setStep('preview');
+      setAnalyzeError(null);
+      setSelectionInitialized(false);
+      setActionOverrides({});
+      setExtraNotePageIds(new Set());
+      setChosenScriptByGroup({});
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         setParseError(null);
@@ -493,6 +547,71 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
     setExpandedFolders(new Set());
     setTreeSearch('');
     setSelectedItem(null);
+    setStep('preview');
+    setAnalyzeError(null);
+    setSelectionInitialized(false);
+    setActionOverrides({});
+    setExtraNotePageIds(new Set());
+    setChosenScriptByGroup({});
+  }
+
+  async function handleContinueToAnalysis() {
+    if (!result || analyzing) return;
+    setAnalyzing(true);
+    setAnalyzeError(null);
+    try {
+      // Read-only fetch of existing channel videos for duplicate detection
+      const videos = existingVideos ?? (await videoRepo.listByChannel(channel.id));
+      setExistingVideos(videos);
+      // Compute initial selection defaults once
+      const initialPlan = analyzeNotionExport(result, {
+        channel,
+        existingVideos: videos,
+        planWindowStart,
+        planWindowEnd,
+        stageMapping,
+        extraNotePageIds: Array.from(extraNotePageIds),
+        chosenScriptByGroup,
+      });
+      if (!selectionInitialized) {
+        const defaults = new Set<string>();
+        for (const item of initialPlan.items) {
+          if (item.selectedByDefault && !item.blockingError) defaults.add(item.id);
+        }
+        setSelectedIds(defaults);
+        setSelectionInitialized(true);
+      }
+      setStep('review');
+    } catch (err: unknown) {
+      setAnalyzeError(
+        err instanceof Error ? err.message : 'Failed to analyze export against existing videos.'
+      );
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  function handleToggleExtraNotePage(pageId: string) {
+    setExtraNotePageIds((prev) => {
+      const next = new Set(prev);
+      const noteItemId = `note_other_${pageId}`;
+      if (next.has(pageId)) {
+        next.delete(pageId);
+        setSelectedIds((s) => {
+          const ns = new Set(s);
+          ns.delete(noteItemId);
+          return ns;
+        });
+      } else {
+        next.add(pageId);
+        setSelectedIds((s) => {
+          const ns = new Set(s);
+          ns.add(noteItemId);
+          return ns;
+        });
+      }
+      return next;
+    });
   }
 
   function handleToggleFolder(folderId: string) {
@@ -567,16 +686,76 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
               Clear
             </button>
           )}
-          <button
-            type="button"
-            disabled
-            title="Analysis will be enabled in the next step"
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 opacity-50 cursor-not-allowed whitespace-nowrap shrink-0"
-          >
-            Continue to analysis
-          </button>
+          {step === 'preview' && (
+            <button
+              type="button"
+              disabled={!result || parsing || analyzing}
+              onClick={() => void handleContinueToAnalysis()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 transition-colors"
+            >
+              {analyzing && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+              {analyzing ? 'Analyzing…' : 'Continue to analysis'}
+            </button>
+          )}
         </div>
       </div>
+
+      {analyzeError && <ErrorBanner message={analyzeError} />}
+
+      {analyzing && (
+        <section
+          aria-live="polite"
+          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300"
+        >
+          <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
+          <span>Reading existing channel videos and analyzing KuroFrame Notion Template v1…</span>
+        </section>
+      )}
+
+      {step === 'review' && importPlan && (
+        <NotionImportReview
+          plan={importPlan}
+          planWindowStart={planWindowStart}
+          planWindowEnd={planWindowEnd}
+          onPlanWindowChange={(start, end) => {
+            setPlanWindowStart(start);
+            setPlanWindowEnd(end);
+          }}
+          stageMapping={stageMapping}
+          onStageMappingChange={setStageMapping}
+          extraNotePageIds={extraNotePageIds}
+          onToggleExtraNotePage={handleToggleExtraNotePage}
+          chosenScriptByGroup={chosenScriptByGroup}
+          onChooseScriptVersion={(groupKey, itemId) =>
+            setChosenScriptByGroup((prev) => ({ ...prev, [groupKey]: itemId }))
+          }
+          selectedIds={selectedIds}
+          onToggleItemSelected={(itemId) =>
+            setSelectedIds((prev) => {
+              const next = new Set(prev);
+              if (next.has(itemId)) next.delete(itemId);
+              else next.add(itemId);
+              return next;
+            })
+          }
+          onSelectAll={() => {
+            const next = new Set<string>();
+            for (const item of importPlan.items) {
+              if (!item.blockingError) next.add(item.id);
+            }
+            setSelectedIds(next);
+          }}
+          onSelectNone={() => setSelectedIds(new Set())}
+          actionOverrides={actionOverrides}
+          onChangeItemAction={(itemId, action) =>
+            setActionOverrides((prev) => ({ ...prev, [itemId]: action }))
+          }
+          onBackToPreview={() => setStep('preview')}
+        />
+      )}
+
+      {step === 'preview' && (
+        <>
 
       {/* Upload drop zone */}
       <section aria-label="Upload Notion export">
@@ -871,21 +1050,24 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
             </div>
           )}
 
-          {/* Footer placeholder action */}
+          {/* Footer action */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Parsed data is held in memory only. Leaving this page clears the preview.
             </p>
             <button
               type="button"
-              disabled
-              title="Analysis will be enabled in the next step"
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 opacity-50 cursor-not-allowed whitespace-nowrap shrink-0"
+              disabled={parsing || analyzing}
+              onClick={() => void handleContinueToAnalysis()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 transition-colors"
             >
-              Continue to analysis
+              {analyzing && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+              {analyzing ? 'Analyzing…' : 'Continue to analysis'}
             </button>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

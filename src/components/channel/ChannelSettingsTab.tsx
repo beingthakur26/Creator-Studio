@@ -2,12 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   ExternalLink,
   Plus,
   RefreshCw,
   Save,
   Trash2,
+  X,
 } from 'lucide-react';
 import { ChannelAvatar, ErrorBanner, Modal } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
@@ -111,6 +114,12 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
     () => (channel.manualLinks || []).map((l) => ({ label: l.label, url: l.url }))
   );
 
+  // Content pillars
+  const [pillars, setPillars] = useState<string[]>(() =>
+    Array.isArray(channel.pillars) ? channel.pillars.slice(0, 12) : []
+  );
+  const [newPillar, setNewPillar] = useState('');
+
   // Status & accent color
   const [status, setStatus] = useState<ChannelStatus>(channel.status);
   const [color, setColor] = useState(channel.color);
@@ -146,6 +155,8 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
         : ''
     );
     setManualLinks((channel.manualLinks || []).map((l) => ({ label: l.label, url: l.url })));
+    setPillars(Array.isArray(channel.pillars) ? channel.pillars.slice(0, 12) : []);
+    setNewPillar('');
     setStatus(channel.status);
     setColor(channel.color);
     setInfoError(null);
@@ -184,6 +195,40 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
 
   function removeManualLinkRow(index: number) {
     setManualLinks((prev) => prev.filter((_, i) => i !== index));
+    setSaveSuccess(null);
+  }
+
+  function addPillar() {
+    const clean = newPillar.trim().slice(0, 60);
+    if (!clean) return;
+    if (pillars.length >= 12) {
+      setSaveError('You can add up to 12 content pillars.');
+      return;
+    }
+    if (pillars.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      setNewPillar('');
+      return;
+    }
+    setPillars((prev) => [...prev, clean]);
+    setNewPillar('');
+    setSaveSuccess(null);
+    setSaveError(null);
+  }
+
+  function removePillar(index: number) {
+    setPillars((prev) => prev.filter((_, i) => i !== index));
+    setSaveSuccess(null);
+  }
+
+  function movePillar(index: number, delta: -1 | 1) {
+    setPillars((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
     setSaveSuccess(null);
   }
 
@@ -269,6 +314,7 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
         subscriberGoal: Math.floor(parsedSubGoal),
         monthlyUploadsGoal: Math.floor(parsedMonthlyGoal),
         manualLinks: cleanedManualLinks,
+        pillars: pillars.map((p) => p.trim().slice(0, 60)).filter(Boolean).slice(0, 12),
         status,
         color,
       });
@@ -590,6 +636,92 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
           </div>
         </section>
 
+        {/* 2b. Content Pillars */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+          <div>
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+              Pillars
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Recurring content themes shown in idea create/edit forms (up to 12).
+            </p>
+          </div>
+
+          <div className="flex gap-2">
+            <input
+              type="text"
+              aria-label="New content pillar"
+              value={newPillar}
+              maxLength={60}
+              onChange={(e) => setNewPillar(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addPillar();
+                }
+              }}
+              placeholder="e.g., Deep dives, Tutorials, Reviews"
+              className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
+            />
+            <button
+              type="button"
+              onClick={addPillar}
+              disabled={!newPillar.trim() || pillars.length >= 12}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add
+            </button>
+          </div>
+
+          {pillars.length === 0 ? (
+            <p className="text-xs text-slate-400 dark:text-slate-500">
+              No pillars yet. Add themes like &ldquo;Benchmarks&rdquo; or &ldquo;Behind the scenes&rdquo;.
+            </p>
+          ) : (
+            <ul className="space-y-1.5" aria-label="Channel pillars">
+              {pillars.map((pillar, idx) => (
+                <li
+                  key={`${pillar}-${idx}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0D11] px-3 py-1.5"
+                >
+                  <span className="text-sm text-slate-900 dark:text-slate-100 truncate">
+                    {pillar}
+                  </span>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => movePillar(idx, -1)}
+                      disabled={idx === 0}
+                      aria-label={`Move ${pillar} up`}
+                      className="p-1 rounded text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-30"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => movePillar(idx, 1)}
+                      disabled={idx === pillars.length - 1}
+                      aria-label={`Move ${pillar} down`}
+                      className="p-1 rounded text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-30"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removePillar(idx)}
+                      aria-label={`Remove ${pillar}`}
+                      className="p-1 rounded text-slate-400 hover:text-red-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
         {/* 3. Upload Schedule */}
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
           <div>
@@ -894,7 +1026,7 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
             <h2 className="font-display text-sm font-semibold">Danger zone — Delete channel</h2>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Permanently deletes this channel and all related videos, scripts, thumbnails, assets, competitors, competitor videos, snapshots, tasks, and activity logs.
+            Permanently deletes this channel and all related videos, scripts, thumbnails, assets, channel notes, import batches, competitors, competitor videos, snapshots, tasks, and activity logs.
           </p>
         </div>
         <button
@@ -919,7 +1051,7 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
       >
         <div className="space-y-4">
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            This will permanently delete <strong className="font-semibold text-slate-900 dark:text-slate-100">{channel.name}</strong> and all of its videos, script versions, thumbnails, assets, competitors, competitor videos, snapshots, tasks, and activity logs in batches. This cannot be undone.
+            This will permanently delete <strong className="font-semibold text-slate-900 dark:text-slate-100">{channel.name}</strong> and all of its videos, script versions, thumbnails, assets, channel notes, import batches, competitors, competitor videos, snapshots, tasks, and activity logs in batches. This cannot be undone.
           </p>
 
           <div className="space-y-1.5">

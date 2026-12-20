@@ -28,6 +28,7 @@
         "manualLinks": { "type": "array" },
         "bible": { "type": "string", "maxLength": 15000 },
         "bibleDetails": { "type": "object" },
+        "pillars": { "type": "array" },
         "uploadsPerWeek": { "type": "number" },
         "uploadDays": { "type": "array" },
         "preferredUploadTime": { "type": "string", "maxLength": 32 },
@@ -87,6 +88,10 @@
         "notes": { "type": "string", "maxLength": 10000 },
         "performance": { "type": "object" },
         "performanceHistory": { "type": "array" },
+        "pillar": { "type": "string", "maxLength": 60 },
+        "source": { "type": "string", "maxLength": 20 },
+        "importBatchId": { "type": "string", "maxLength": 128 },
+        "notionHash": { "type": "string", "maxLength": 64 },
         "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -102,9 +107,11 @@
         "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "body": { "type": "string", "maxLength": 80000 },
         "version": { "type": "number" },
-        "source": { "type": "string", "enum": ["manual", "ai"] },
+        "source": { "type": "string", "enum": ["manual", "ai", "import"] },
         "aiPrompt": { "type": "string", "maxLength": 2000 },
         "label": { "type": "string", "maxLength": 120 },
+        "importBatchId": { "type": "string", "maxLength": 128 },
+        "notionHash": { "type": "string", "maxLength": 64 },
         "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -123,7 +130,8 @@
         "imageUrl": { "type": "string", "maxLength": 1000 },
         "externalLink": { "type": "string", "maxLength": 1000 },
         "chosen": { "type": "boolean" },
-        "source": { "type": "string", "enum": ["manual", "ai"] },
+        "source": { "type": "string", "enum": ["manual", "ai", "import"] },
+        "importBatchId": { "type": "string", "maxLength": 128 },
         "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -143,6 +151,11 @@
         "link": { "type": "string", "maxLength": 1000 },
         "notes": { "type": "string", "maxLength": 2000 },
         "tags": { "type": "array" },
+        "rightsStatus": { "type": "string", "enum": ["needs_review", "approved", "rejected"] },
+        "sourceUrl": { "type": "string", "maxLength": 1000 },
+        "license": { "type": "string", "maxLength": 500 },
+        "source": { "type": "string", "maxLength": 20 },
+        "importBatchId": { "type": "string", "maxLength": 128 },
         "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -167,6 +180,10 @@
         "totalViews": { "type": "number" },
         "medianViews": { "type": "number" },
         "lastCheckedAt": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "watchlist": { "type": "boolean" },
+        "source": { "type": "string", "maxLength": 20 },
+        "importBatchId": { "type": "string", "maxLength": 128 },
         "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -249,6 +266,45 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "videoId", "type", "message", "createdAt", "updatedAt"]
+    },
+    "ImportBatch": {
+      "title": "ImportBatch",
+      "description": "Metadata and undo snapshots for a Notion import batch.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "templateVersion": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["applied", "undone"] },
+        "counts": { "type": "object" },
+        "mergedBefore": { "type": "array" },
+        "appliedAt": { "type": "string", "maxLength": 64 },
+        "undoneAt": { "type": "string", "maxLength": 64 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelId", "fileName", "templateVersion", "status", "counts", "mergedBefore", "createdAt", "updatedAt"]
+    },
+    "ChannelNote": {
+      "title": "ChannelNote",
+      "description": "Channel or video note, including pages imported from Notion.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 30000 },
+        "tags": { "type": "array" },
+        "source": { "type": "string", "maxLength": 20 },
+        "importBatchId": { "type": "string", "maxLength": 128 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelId", "title", "body", "tags", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -291,6 +347,14 @@
     "/activityLogs/{logId}": {
       "schema": { "$ref": "#/entities/ActivityLog" },
       "description": "Per-video stage change and AI activity log"
+    },
+    "/importBatches/{batchId}": {
+      "schema": { "$ref": "#/entities/ImportBatch" },
+      "description": "Notion import batch history and undo snapshots"
+    },
+    "/channelNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/ChannelNote" },
+      "description": "Channel and video notes"
     }
   }
 }

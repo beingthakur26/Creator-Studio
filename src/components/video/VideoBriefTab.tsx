@@ -19,6 +19,7 @@ export interface VideoBriefDraft {
   keywordsText: string;
   referenceUrl: string;
   score: number | null;
+  pillar: string;
 }
 
 export function VideoBriefTab({
@@ -40,6 +41,11 @@ export function VideoBriefTab({
   const abortRef = useRef<AbortController | null>(null);
 
   const options = draft.titleOptions.length > 0 ? draft.titleOptions : [draft.title || video.title];
+  const channelPillars = channel.pillars || [];
+  const hasPresetMatch = channelPillars.includes(draft.pillar);
+  const [customPillarMode, setCustomPillarMode] = useState(
+    () => Boolean(draft.pillar) && channelPillars.length > 0 && !channelPillars.includes(draft.pillar)
+  );
   const refUrlValid = Boolean(draft.referenceUrl.trim()) && isValidSafeUrl(draft.referenceUrl.trim());
   const refUrlInvalid = Boolean(draft.referenceUrl.trim()) && !refUrlValid;
 
@@ -332,6 +338,60 @@ export function VideoBriefTab({
               className={inputClass}
             />
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="brief-pillar" className={labelClass}>
+            Pillar
+          </label>
+          {channelPillars.length > 0 ? (
+            <div className="space-y-2">
+              <select
+                id="brief-pillar"
+                value={customPillarMode || (draft.pillar && !hasPresetMatch) ? '__custom__' : draft.pillar}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__custom__') {
+                    setCustomPillarMode(true);
+                    if (hasPresetMatch) onChange({ pillar: '' });
+                  } else {
+                    setCustomPillarMode(false);
+                    onChange({ pillar: val });
+                  }
+                }}
+                className={inputClass}
+              >
+                <option value="">None</option>
+                {channelPillars.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+                <option value="__custom__">Custom…</option>
+              </select>
+              {(customPillarMode || (draft.pillar && !hasPresetMatch)) && (
+                <input
+                  type="text"
+                  aria-label="Custom pillar"
+                  maxLength={60}
+                  value={draft.pillar}
+                  onChange={(e) => onChange({ pillar: e.target.value })}
+                  placeholder="Enter a pillar name…"
+                  className={inputClass}
+                />
+              )}
+            </div>
+          ) : (
+            <input
+              id="brief-pillar"
+              type="text"
+              maxLength={60}
+              value={draft.pillar}
+              onChange={(e) => onChange({ pillar: e.target.value })}
+              placeholder="e.g., Tutorials, Deep dives"
+              className={inputClass}
+            />
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

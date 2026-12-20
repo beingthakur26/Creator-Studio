@@ -1,9 +1,11 @@
 import {
   activityRepo,
   assetRepo,
+  channelNoteRepo,
   channelRepo,
   competitorRepo,
   competitorVideoRepo,
+  importBatchRepo,
   scriptRepo,
   snapshotRepo,
   taskRepo,
@@ -27,6 +29,8 @@ export interface StudioExportBundle {
   channelSnapshots: unknown[];
   tasks: unknown[];
   activityLogs?: unknown[];
+  channelNotes?: unknown[];
+  importBatches?: unknown[];
 }
 
 export async function exportAllDataAsJson(): Promise<StudioExportBundle> {
@@ -41,6 +45,8 @@ export async function exportAllDataAsJson(): Promise<StudioExportBundle> {
     channelSnapshots,
     tasks,
     activityLogs,
+    channelNotes,
+    importBatches,
   ] = await Promise.all([
     channelRepo.list(),
     videoRepo.listAll(),
@@ -52,11 +58,13 @@ export async function exportAllDataAsJson(): Promise<StudioExportBundle> {
     snapshotRepo.listAll(),
     taskRepo.listAll(),
     activityRepo.listAll(),
+    channelNoteRepo.listAll(),
+    importBatchRepo.listAll(),
   ]);
 
   return {
     exportedAt: new Date().toISOString(),
-    version: 2,
+    version: 3,
     channels,
     videos,
     scriptVersions,
@@ -67,6 +75,8 @@ export async function exportAllDataAsJson(): Promise<StudioExportBundle> {
     channelSnapshots,
     tasks,
     activityLogs,
+    channelNotes,
+    importBatches,
   };
 }
 
@@ -109,6 +119,8 @@ export async function importDataFromJson(bundle: Partial<StudioExportBundle>): P
   await writeGroup('channelSnapshots', bundle.channelSnapshots);
   await writeGroup('tasks', bundle.tasks);
   await writeGroup('activityLogs', bundle.activityLogs);
+  await writeGroup('channelNotes', bundle.channelNotes);
+  await writeGroup('importBatches', bundle.importBatches);
 
   return count;
 }

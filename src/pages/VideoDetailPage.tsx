@@ -74,6 +74,7 @@ function buildDraftFromVideo(video: Video): EditableDraft {
     keywordsText: (video.keywords || []).join(', '),
     referenceUrl: video.referenceUrl || '',
     score: typeof video.score === 'number' ? video.score : null,
+    pillar: video.pillar || '',
     priority: video.priority,
     publishAtDate: toDateInputValue(video.publishAt),
     notes: video.notes || '',
@@ -92,7 +93,7 @@ function parseKeywords(raw: string): string[] {
   ).slice(0, 50);
 }
 
-const CLEARABLE_KEYS = new Set(['targetLength', 'format', 'score']);
+const CLEARABLE_KEYS = new Set(['targetLength', 'format', 'score', 'pillar']);
 
 export function VideoDetailPage() {
   const params = useParams<{ id?: string; videoId?: string }>();
@@ -370,6 +371,14 @@ export function VideoDetailPage() {
         fsPatch.score = Math.round(patch.score);
       } else {
         clears.push('score');
+      }
+    }
+    if ('pillar' in patch) {
+      const clean = (patch.pillar || '').trim().slice(0, 60);
+      if (clean) {
+        fsPatch.pillar = clean;
+      } else {
+        clears.push('pillar');
       }
     }
     if ('priority' in patch && patch.priority) {

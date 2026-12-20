@@ -207,6 +207,11 @@ function IdeaCard({
             <span className={cn('px-1.5 py-0.5 rounded text-[11px] font-medium', priority.className)}>
               {priority.label}
             </span>
+            {video.pillar && (
+              <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 truncate max-w-[140px]" title={video.pillar}>
+                {video.pillar}
+              </span>
+            )}
             {video.publishAt && (
               <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 <Calendar className="w-3 h-3" />
