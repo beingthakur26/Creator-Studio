@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { AiBadge, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
+import { ThumbnailFeedMockup } from '@/src/components/video/ThumbnailFeedMockup';
 import { activityRepo, thumbnailRepo } from '@/src/data/repositories';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { aiService } from '@/src/services/aiService';
@@ -213,6 +214,10 @@ export function VideoThumbnailTab({ video, channel }: { video: Video; channel: C
             </div>
           ))}
         </div>
+      )}
+
+      {!loading && (
+        <ThumbnailFeedMockup video={video} channel={channel} options={options} />
       )}
     </div>
   );

@@ -28,6 +28,8 @@ try {
 export const db = firestoreInstance;
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('https://www.googleapis.com/auth/yt-analytics.readonly');
+googleProvider.addScope('https://www.googleapis.com/auth/youtube.readonly');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {

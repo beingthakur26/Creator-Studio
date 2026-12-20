@@ -1,5 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut as fbSignOut, type User } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut as fbSignOut,
+  type User,
+} from 'firebase/auth';
 import { ALLOWED_EMAILS, IS_ALLOWLIST_CONFIGURED } from '@/src/lib/constants';
 import { auth, googleProvider } from '@/src/lib/firebase';
 
@@ -8,8 +14,11 @@ interface AuthContextValue {
   authReady: boolean;
   isAllowed: boolean;
   authError: string | null;
+  youtubeAccessToken: string | null;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
+  connectYouTubeAnalytics: () => Promise<string | null>;
+  clearYouTubeAccessToken: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -18,10 +27,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [youtubeAccessToken, setYoutubeAccessToken] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
+      if (!nextUser) {
+        setYoutubeAccessToken(null);
+      }
       setAuthReady(true);
     });
     return unsub;
@@ -37,7 +50,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async () => {
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      const cred = GoogleAuthProvider.credentialFromResult(result);
+      if (cred?.accessToken) {
+        setYoutubeAccessToken(cred.accessToken);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Sign-in failed.';
       if (msg.includes('popup-closed-by-user')) {
@@ -50,14 +67,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const connectYouTubeAnalytics = useCallback(async (): Promise<string | null> => {
+    setAuthError(null);
+    const result = await signInWithPopup(auth, googleProvider);
+    const cred = GoogleAuthProvider.credentialFromResult(result);
+    const token = cred?.accessToken || null;
+    setYoutubeAccessToken(token);
+    return token;
+  }, []);
+
+  const clearYouTubeAccessToken = useCallback(() => {
+    setYoutubeAccessToken(null);
+  }, []);
+
   const signOut = useCallback(async () => {
     setAuthError(null);
+    setYoutubeAccessToken(null);
     await fbSignOut(auth);
   }, []);
 
   const value = useMemo(
-    () => ({ user, authReady, isAllowed, authError, signIn, signOut }),
-    [user, authReady, isAllowed, authError, signIn, signOut]
+    () => ({
+      user,
+      authReady,
+      isAllowed,
+      authError,
+      youtubeAccessToken,
+      signIn,
+      signOut,
+      connectYouTubeAnalytics,
+      clearYouTubeAccessToken,
+    }),
+    [
+      user,
+      authReady,
+      isAllowed,
+      authError,
+      youtubeAccessToken,
+      signIn,
+      signOut,
+      connectYouTubeAnalytics,
+      clearYouTubeAccessToken,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

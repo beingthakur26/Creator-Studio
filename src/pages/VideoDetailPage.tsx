@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, Check, Loader2, Trash2 } from 'lucide-react';
 import { AssetRightsWarningBanner, normalizeAssetRightsStatus } from '@/src/components/assets/AssetModal';
 import { ChannelAvatar, EmptyState, LoadingRows, Modal } from '@/src/components/ui/Primitives';
+import { ContentRepurposingPanel } from '@/src/components/video/ContentRepurposingPanel';
+import { ProductionTemplatesPanel } from '@/src/components/video/ProductionTemplatesPanel';
 import { VideoAssetsTab } from '@/src/components/video/VideoAssetsTab';
 import { VideoBriefTab, type VideoBriefDraft } from '@/src/components/video/VideoBriefTab';
 import { VideoEditNotesTab } from '@/src/components/video/VideoEditNotesTab';
@@ -622,6 +624,13 @@ export function VideoDetailPage() {
               ))}
             </select>
 
+            <ProductionTemplatesPanel
+              video={video}
+              draft={draft}
+              onApplyBrief={(patch) => updateDraft(patch)}
+              onApplyEditSpecs={(patch) => handleChildPatch(patch)}
+            />
+
             <button
               type="button"
               onClick={() => void handleDelete()}
@@ -687,12 +696,15 @@ export function VideoDetailPage() {
       {/* Section content */}
       <div>
         {section === 'brief' && (
-          <VideoBriefTab
-            video={video}
-            channel={channel}
-            draft={draft}
-            onChange={(patch) => updateDraft(patch)}
-          />
+          <div className="space-y-6">
+            <VideoBriefTab
+              video={video}
+              channel={channel}
+              draft={draft}
+              onChange={(patch) => updateDraft(patch)}
+            />
+            <ContentRepurposingPanel video={video} channel={channel} />
+          </div>
         )}
         {section === 'script' && <VideoScriptTab video={video} channel={channel} />}
         {section === 'thumbnails' && <VideoThumbnailTab video={video} channel={channel} />}
@@ -708,13 +720,14 @@ export function VideoDetailPage() {
         {section === 'publish' && (
           <VideoPublishTab
             video={video}
+            channel={channel}
             unapprovedAssetCount={unapprovedAssetCount}
             onUpdated={handleChildPatch}
           />
         )}
         {section === 'metrics' && <VideoMetricsTab video={video} onUpdated={handleChildPatch} />}
         {section === 'reviews' && canShowReviews && (
-          <VideoReviewsTab channelId={video.channelId} videoId={video.id} />
+          <VideoReviewsTab channelId={video.channelId} videoId={video.id} video={video} />
         )}
         {section === 'assets' && (
           <VideoAssetsTab

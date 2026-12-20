@@ -1,17 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { ExternalLink, Save } from 'lucide-react';
 import { AssetRightsWarningBanner } from '@/src/components/assets/AssetModal';
+import { SeoPackGenerator } from '@/src/components/video/SeoPackGenerator';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { CHECKLIST_ITEMS } from '@/src/lib/constants';
 import { isValidSafeUrl, toDateTimeInputValue } from '@/src/lib/utils';
-import type { Video, VideoChecklist } from '@/src/types/models';
+import type { Channel, Video, VideoChecklist } from '@/src/types/models';
 
 export function VideoPublishTab({
   video,
+  channel,
   unapprovedAssetCount = 0,
   onUpdated,
 }: {
   video: Video;
+  channel?: Channel;
   unapprovedAssetCount?: number;
   onUpdated: (patch: Partial<Video>) => Promise<void>;
 }) {
@@ -154,6 +157,15 @@ export function VideoPublishTab({
         </div>
       </aside>
       </div>
+
+      <SeoPackGenerator
+        video={video}
+        channel={channel}
+        currentDescription={description}
+        currentTagsText={tagsText}
+        onApplyDescription={setDescription}
+        onApplyTags={setTagsText}
+      />
     </div>
   );
 }

@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Calendar, Pencil, Plus } from 'lucide-react';
+import { Calendar, Download, Link2, Loader2, Pencil, Plus } from 'lucide-react';
 import { ErrorBanner, Modal } from '@/src/components/ui/Primitives';
+import { useAuth } from '@/src/contexts/AuthContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { videoReviewRepo } from '@/src/data/repositories';
+import {
+  extractYouTubeVideoId,
+  fetchVideoWindowAnalytics,
+  YouTubeAnalyticsAuthError,
+} from '@/src/services/youtubeAnalyticsService';
 import { formatCompactNumber, toDateInputValue } from '@/src/lib/utils';
-import type { VideoReview, VideoReviewWindow } from '@/src/types/models';
+import type { Video, VideoReview, VideoReviewWindow } from '@/src/types/models';
 
 type NumericReviewField =
   | 'views'
@@ -94,11 +100,14 @@ function ReviewsSkeleton() {
 export function VideoReviewsTab({
   channelId,
   videoId,
+  video,
 }: {
   channelId: string;
   videoId: string;
+  video?: Video;
 }) {
   const { notify } = useStudio();
+  const { youtubeAccessToken, connectYouTubeAnalytics, clearYouTubeAccessToken } = useAuth();
   const [reviews, setReviews] = useState<VideoReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -107,6 +116,11 @@ export function VideoReviewsTab({
   const [form, setForm] = useState<ReviewFormState>(() => buildInitialForm(null));
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [connectingYt, setConnectingYt] = useState(false);
+  const [pullingYt, setPullingYt] = useState(false);
+  const [ytStatusNote, setYtStatusNote] = useState<string | null>(null);
+
+  const youtubeVideoId = useMemo(() => extractYouTubeVideoId(video), [video]);
 
   useEffect(() => {
     let active = true;
@@ -144,13 +158,95 @@ export function VideoReviewsTab({
     const existing = byWindow.get(win) || null;
     setForm(buildInitialForm(existing));
     setFormError(null);
+    setYtStatusNote(null);
     setActiveWindow(win);
   }
 
   function closeModal() {
-    if (saving) return;
+    if (saving || pullingYt) return;
     setActiveWindow(null);
     setFormError(null);
+    setYtStatusNote(null);
+  }
+
+  async function handleConnectYouTube() {
+    setConnectingYt(true);
+    setLoadError(null);
+    try {
+      const token = await connectYouTubeAnalytics();
+      if (token) {
+        notify('Connected to YouTube Analytics.', 'success');
+      } else {
+        notify('Google did not return an Analytics access token. Please try again.', 'error');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to connect YouTube Analytics.';
+      if (!msg.includes('popup-closed-by-user')) {
+        notify(msg, 'error');
+      }
+    } finally {
+      setConnectingYt(false);
+    }
+  }
+
+  async function handlePullAnalytics() {
+    if (!activeWindow || !youtubeVideoId) return;
+    setPullingYt(true);
+    setFormError(null);
+    setYtStatusNote(null);
+    try {
+      let token = youtubeAccessToken;
+      if (!token) {
+        token = await connectYouTubeAnalytics();
+      }
+      if (!token) {
+        setFormError('Connect YouTube Analytics first to pull metrics.');
+        return;
+      }
+
+      const data = await fetchVideoWindowAnalytics({
+        accessToken: token,
+        videoId: youtubeVideoId,
+        windowKey: activeWindow,
+        publishedIso: video?.publishedAt || video?.publishAt,
+      });
+
+      if (!data.hasData) {
+        setYtStatusNote(
+          `No YouTube Analytics data returned yet for ${data.startDate} to ${data.endDate}.`
+        );
+        return;
+      }
+
+      const numOrPrev = (next: number | undefined, prev: string) =>
+        typeof next === 'number' && Number.isFinite(next) ? String(next) : prev;
+
+      setForm((prev) => ({
+        ...prev,
+        views: numOrPrev(data.views, prev.views),
+        avgViewDurationSec: numOrPrev(data.avgViewDurationSec, prev.avgViewDurationSec),
+        avgPercentageViewed: numOrPrev(data.avgPercentageViewed, prev.avgPercentageViewed),
+        watchTimeHours: numOrPrev(data.watchTimeHours, prev.watchTimeHours),
+        subscribersGained: numOrPrev(data.subscribersGained, prev.subscribersGained),
+        likes: numOrPrev(data.likes, prev.likes),
+        comments: numOrPrev(data.comments, prev.comments),
+        shares: numOrPrev(data.shares, prev.shares),
+        trafficSourceMix: data.trafficSourceMix || prev.trafficSourceMix,
+        retentionObservations: data.retentionObservations || prev.retentionObservations,
+      }));
+      setYtStatusNote(
+        `Pulled ${data.startDate} to ${data.endDate}. Impressions & CTR are not exposed by the API — enter them manually if needed, then click Save.`
+      );
+    } catch (err: unknown) {
+      if (err instanceof YouTubeAnalyticsAuthError) {
+        clearYouTubeAccessToken();
+        setFormError('Your YouTube Analytics session expired. Click Connect YouTube Analytics to reconnect.');
+      } else {
+        setFormError(err instanceof Error ? err.message : 'Failed to pull YouTube Analytics.');
+      }
+    } finally {
+      setPullingYt(false);
+    }
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -256,13 +352,33 @@ export function VideoReviewsTab({
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <div>
-        <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-          Post-publish reviews
-        </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Capture 48h, 7d, and 28d snapshots manually. Leave any unavailable metric blank so it stays empty instead of saving 0.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Post-publish reviews
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Capture 48h, 7d, and 28d snapshots manually or pull supported metrics from YouTube Analytics. Impressions and CTR remain manual.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {youtubeAccessToken ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+              YouTube Analytics connected
+            </span>
+          ) : (
+            <button
+              type="button"
+              disabled={connectingYt}
+              onClick={() => void handleConnectYouTube()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+            >
+              {connectingYt ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
+              Connect YouTube Analytics
+            </button>
+          )}
+        </div>
       </div>
 
       {loadError && <ErrorBanner message={loadError} />}
@@ -470,20 +586,50 @@ export function VideoReviewsTab({
         maxWidth="max-w-2xl"
       >
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <div className="max-w-xs">
-            <label htmlFor="review-date" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Review date
-            </label>
-            <input
-              id="review-date"
-              type="date"
-              value={form.reviewDate}
-              onChange={(e) => setForm((prev) => ({ ...prev, reviewDate: e.target.value }))}
-              required
-              disabled={saving}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono"
-            />
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="max-w-xs flex-1">
+              <label htmlFor="review-date" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Review date
+              </label>
+              <input
+                id="review-date"
+                type="date"
+                value={form.reviewDate}
+                onChange={(e) => setForm((prev) => ({ ...prev, reviewDate: e.target.value }))}
+                required
+                disabled={saving || pullingYt}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono"
+              />
+            </div>
+
+            {youtubeVideoId && (
+              <button
+                type="button"
+                disabled={saving || pullingYt}
+                onClick={() => void handlePullAnalytics()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/50 disabled:opacity-50"
+              >
+                {pullingYt ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                {pullingYt ? 'Pulling…' : 'Pull from YouTube Analytics'}
+              </button>
+            )}
           </div>
+
+          {!youtubeVideoId && video && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Link a YouTube URL or Video ID in the Publish tab to enable YouTube Analytics import.
+            </p>
+          )}
+
+          {ytStatusNote && (
+            <p className="rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20 px-3 py-2 text-xs text-blue-800 dark:text-blue-200">
+              {ytStatusNote}
+            </p>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {NUMERIC_FIELDS.map((field) => (
