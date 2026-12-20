@@ -1,8 +1,10 @@
 import { generateId } from '@/src/lib/utils';
-import type { VideoEditSpecs, VideoFormat } from '@/src/types/models';
+import { channelNoteRepo } from '@/src/data/repositories';
+import type { ChannelNote, VideoEditSpecs, VideoFormat } from '@/src/types/models';
 
 export interface ProductionTemplate {
   id: string;
+  noteId?: string;
   name: string;
   builtIn?: boolean;
   format: VideoFormat;
@@ -15,6 +17,7 @@ export interface ProductionTemplate {
 }
 
 export interface VideoTemplateChecklistState {
+  noteId?: string;
   templateId: string;
   templateName: string;
   items: { id: string; label: string; done: boolean }[];
@@ -22,6 +25,8 @@ export interface VideoTemplateChecklistState {
 
 const CUSTOM_TEMPLATES_KEY = 'channelstudio.productionTemplates.v1';
 const VIDEO_CHECKLIST_KEY = 'channelstudio.videoTemplateChecklist.v1';
+const TEMPLATE_TAG = 'production-template';
+const CHECKLIST_TAG = 'template-checklist';
 
 export const BUILT_IN_TEMPLATES: ProductionTemplate[] = [
   {
@@ -142,52 +147,211 @@ function safeWriteJson(key: string, value: unknown): void {
   }
 }
 
-export function loadCustomTemplates(): ProductionTemplate[] {
+function parseTemplateNote(note: ChannelNote): ProductionTemplate | null {
+  if (!note.tags?.includes(TEMPLATE_TAG)) return null;
+  try {
+    const parsed = JSON.parse(note.body) as Partial<ProductionTemplate> & { kind?: string };
+    if (parsed.kind !== 'production_template' || !parsed.name) return null;
+    return {
+      id: parsed.id || note.id,
+      noteId: note.id,
+      name: String(parsed.name).slice(0, 120),
+      builtIn: false,
+      format: parsed.format === 'short' ? 'short' : 'long',
+      targetLength: typeof parsed.targetLength === 'number' ? parsed.targetLength : 10,
+      angle: typeof parsed.angle === 'string' ? parsed.angle : '',
+      cta: typeof parsed.cta === 'string' ? parsed.cta : '',
+      notesOutline: typeof parsed.notesOutline === 'string' ? parsed.notesOutline : '',
+      editSpecs: parsed.editSpecs || { style: '', music: '', bRoll: '', sfx: '', pacing: '' },
+      customChecklist: Array.isArray(parsed.customChecklist)
+        ? parsed.customChecklist.map((s) => String(s)).filter(Boolean).slice(0, 20)
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function parseChecklistNote(note: ChannelNote): VideoTemplateChecklistState | null {
+  if (!note.tags?.includes(CHECKLIST_TAG)) return null;
+  try {
+    const parsed = JSON.parse(note.body) as Partial<VideoTemplateChecklistState> & { kind?: string };
+    if (parsed.kind !== 'template_checklist' || !Array.isArray(parsed.items)) return null;
+    return {
+      noteId: note.id,
+      templateId: String(parsed.templateId || ''),
+      templateName: String(parsed.templateName || 'Template'),
+      items: parsed.items.map((item) => ({
+        id: String(item.id || generateId('chk')),
+        label: String(item.label || ''),
+        done: Boolean(item.done),
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function loadLocalCustomTemplates(): ProductionTemplate[] {
   const rows = safeReadJson<ProductionTemplate[]>(CUSTOM_TEMPLATES_KEY, []);
   return Array.isArray(rows) ? rows : [];
 }
 
-export function getAllProductionTemplates(): ProductionTemplate[] {
-  return [...BUILT_IN_TEMPLATES, ...loadCustomTemplates()];
+export function getAllProductionTemplatesLocal(): ProductionTemplate[] {
+  return [...BUILT_IN_TEMPLATES, ...loadLocalCustomTemplates()];
 }
 
-export function saveCustomTemplate(
-  input: Omit<ProductionTemplate, 'id' | 'builtIn'>
-): ProductionTemplate {
-  const current = loadCustomTemplates();
-  const created: ProductionTemplate = {
+export async function loadSyncedProductionTemplates(
+  fallbackChannelId: string
+): Promise<{ templates: ProductionTemplate[]; synced: boolean }> {
+  try {
+    const notes = await channelNoteRepo.listAll();
+    const remote = notes
+      .map(parseTemplateNote)
+      .filter((t): t is ProductionTemplate => Boolean(t));
+
+    // One-time silent migration of any legacy localStorage templates into Firestore
+    const localLegacy = loadLocalCustomTemplates();
+    if (localLegacy.length > 0 && fallbackChannelId) {
+      const existingNames = new Set(remote.map((t) => t.name.toLowerCase()));
+      for (const tpl of localLegacy) {
+        if (existingNames.has(tpl.name.toLowerCase())) continue;
+        const created = await saveSyncedCustomTemplate(fallbackChannelId, {
+          name: tpl.name,
+          format: tpl.format,
+          targetLength: tpl.targetLength,
+          angle: tpl.angle,
+          cta: tpl.cta,
+          notesOutline: tpl.notesOutline,
+          editSpecs: tpl.editSpecs,
+          customChecklist: tpl.customChecklist,
+        });
+        remote.unshift(created);
+      }
+      safeWriteJson(CUSTOM_TEMPLATES_KEY, []);
+    }
+
+    return {
+      templates: [...BUILT_IN_TEMPLATES, ...remote],
+      synced: true,
+    };
+  } catch {
+    return {
+      templates: getAllProductionTemplatesLocal(),
+      synced: false,
+    };
+  }
+}
+
+export async function saveSyncedCustomTemplate(
+  channelId: string,
+  input: Omit<ProductionTemplate, 'id' | 'noteId' | 'builtIn'>
+): Promise<ProductionTemplate> {
+  const id = generateId('tpl');
+  const payload = {
+    kind: 'production_template',
+    id,
     ...input,
-    id: generateId('tpl'),
-    builtIn: false,
   };
-  safeWriteJson(CUSTOM_TEMPLATES_KEY, [created, ...current].slice(0, 30));
-  return created;
+  const body = JSON.stringify(payload).slice(0, 29500);
+
+  try {
+    const note = await channelNoteRepo.create({
+      channelId,
+      videoId: null,
+      title: `Template: ${input.name}`.slice(0, 200),
+      body,
+      tags: [TEMPLATE_TAG],
+      source: 'template',
+    });
+    return {
+      ...input,
+      id,
+      noteId: note.id,
+      builtIn: false,
+    };
+  } catch {
+    // Fallback to localStorage if offline
+    const created: ProductionTemplate = { ...input, id, builtIn: false };
+    safeWriteJson(CUSTOM_TEMPLATES_KEY, [created, ...loadLocalCustomTemplates()].slice(0, 30));
+    return created;
+  }
 }
 
-export function deleteCustomTemplate(templateId: string): void {
-  const current = loadCustomTemplates();
+export async function deleteSyncedCustomTemplate(tpl: ProductionTemplate): Promise<void> {
+  if (tpl.noteId) {
+    await channelNoteRepo.remove(tpl.noteId);
+    return;
+  }
+  const current = loadLocalCustomTemplates();
   safeWriteJson(
     CUSTOM_TEMPLATES_KEY,
-    current.filter((t) => t.id !== templateId)
+    current.filter((t) => t.id !== tpl.id)
   );
 }
 
-export function loadVideoTemplateChecklist(
+export async function loadSyncedVideoChecklist(
   videoId: string
-): VideoTemplateChecklistState | null {
+): Promise<VideoTemplateChecklistState | null> {
+  try {
+    const notes = await channelNoteRepo.listByVideo(videoId);
+    const match = notes.map(parseChecklistNote).find((c): c is VideoTemplateChecklistState => Boolean(c));
+    if (match) return match;
+  } catch {
+    // Fallback to localStorage below
+  }
   const map = safeReadJson<Record<string, VideoTemplateChecklistState>>(VIDEO_CHECKLIST_KEY, {});
   return map[videoId] || null;
 }
 
-export function saveVideoTemplateChecklist(
+export async function saveSyncedVideoChecklist(
+  channelId: string,
   videoId: string,
-  state: VideoTemplateChecklistState | null
-): void {
+  state: VideoTemplateChecklistState | null,
+  existingNoteId?: string
+): Promise<VideoTemplateChecklistState | null> {
+  // Always clear legacy local cache for this video once synced
   const map = safeReadJson<Record<string, VideoTemplateChecklistState>>(VIDEO_CHECKLIST_KEY, {});
-  if (state) {
-    map[videoId] = state;
-  } else {
+  if (!state) {
     delete map[videoId];
+    safeWriteJson(VIDEO_CHECKLIST_KEY, map);
+    if (existingNoteId) {
+      await channelNoteRepo.remove(existingNoteId).catch(() => {});
+    }
+    return null;
   }
-  safeWriteJson(VIDEO_CHECKLIST_KEY, map);
+
+  const body = JSON.stringify({
+    kind: 'template_checklist',
+    templateId: state.templateId,
+    templateName: state.templateName,
+    items: state.items,
+  }).slice(0, 29500);
+
+  try {
+    if (existingNoteId) {
+      await channelNoteRepo.update(existingNoteId, {
+        title: `Checklist: ${state.templateName}`.slice(0, 200),
+        body,
+      });
+      delete map[videoId];
+      safeWriteJson(VIDEO_CHECKLIST_KEY, map);
+      return { ...state, noteId: existingNoteId };
+    }
+    const created = await channelNoteRepo.create({
+      channelId,
+      videoId,
+      title: `Checklist: ${state.templateName}`.slice(0, 200),
+      body,
+      tags: [CHECKLIST_TAG],
+      source: 'template',
+    });
+    delete map[videoId];
+    safeWriteJson(VIDEO_CHECKLIST_KEY, map);
+    return { ...state, noteId: created.id };
+  } catch {
+    map[videoId] = state;
+    safeWriteJson(VIDEO_CHECKLIST_KEY, map);
+    return state;
+  }
 }

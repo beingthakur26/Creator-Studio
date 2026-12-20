@@ -14,9 +14,12 @@ import {
   ChannelOverviewRoute,
   ChannelPage,
   ChannelSettingsRoute,
+  ChannelSponsorsRoute,
   ChannelVideosPlaceholderRoute,
 } from '@/src/pages/ChannelPage';
 import { DashboardPage } from '@/src/pages/DashboardPage';
+import { GlobalCalendarPage } from '@/src/pages/GlobalCalendarPage';
+import { GlobalTasksPage } from '@/src/pages/GlobalTasksPage';
 import { LoginPage } from '@/src/pages/LoginPage';
 import { NotFoundPage } from '@/src/pages/NotFoundPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
@@ -70,12 +73,14 @@ function AuthGate() {
             <Route path="competitors" element={<ChannelCompetitorsRoute />} />
             <Route path="analytics" element={<ChannelAnalyticsRoute />} />
             <Route path="assets" element={<ChannelAssetsRoute />} />
+            <Route path="sponsors" element={<ChannelSponsorsRoute />} />
             <Route path="settings" element={<ChannelSettingsRoute />} />
             <Route path="import" element={<ChannelImportRoute />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="/video/:id" element={<LegacyVideoRedirect />} />
-          <Route path="/calendar" element={<Navigate to="/" replace />} />
+          <Route path="/calendar" element={<GlobalCalendarPage />} />
+          <Route path="/tasks" element={<GlobalTasksPage />} />
           <Route path="/competitors" element={<Navigate to="/" replace />} />
           <Route path="/stats" element={<Navigate to="/" replace />} />
           <Route path="/settings" element={<SettingsPage />} />

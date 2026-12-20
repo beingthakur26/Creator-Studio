@@ -4,7 +4,9 @@ import {
   ArrowLeft,
   BarChart3,
   CalendarDays,
+  CheckSquare,
   FolderOpen,
+  Handshake,
   LayoutDashboard,
   Lightbulb,
   LogOut,
@@ -215,6 +217,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         { to: `/channel/${activeChannelId}/competitors`, label: 'Competitors', Icon: Users },
         { to: `/channel/${activeChannelId}/analytics`, label: 'Analytics', Icon: BarChart3 },
         { to: `/channel/${activeChannelId}/assets`, label: 'Assets', Icon: FolderOpen },
+        { to: `/channel/${activeChannelId}/sponsors`, label: 'Sponsors', Icon: Handshake },
         { to: `/channel/${activeChannelId}/settings`, label: 'Settings', Icon: Settings },
       ]
     : [];
@@ -331,6 +334,38 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <LayoutDashboard className="w-4 h-4 shrink-0" />
                 {!collapsed && <span>Home</span>}
+              </NavLink>
+              <NavLink
+                to="/calendar"
+                title={collapsed ? 'Calendar' : undefined}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
+                    collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
+                    isActive
+                      ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/90 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
+                  )
+                }
+              >
+                <CalendarDays className="w-4 h-4 shrink-0" />
+                {!collapsed && <span>Calendar</span>}
+              </NavLink>
+              <NavLink
+                to="/tasks"
+                title={collapsed ? 'Tasks' : undefined}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
+                    collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
+                    isActive
+                      ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/90 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
+                  )
+                }
+              >
+                <CheckSquare className="w-4 h-4 shrink-0" />
+                {!collapsed && <span>Tasks</span>}
               </NavLink>
             </div>
 

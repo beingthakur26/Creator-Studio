@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Calendar, Download, Link2, Loader2, Pencil, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Calendar, Download, Link2, Loader2, Pencil, Plus, Upload } from 'lucide-react';
 import { ErrorBanner, Modal } from '@/src/components/ui/Primitives';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { videoReviewRepo } from '@/src/data/repositories';
+import { parseYouTubeStudioCsv } from '@/src/lib/youtubeStudioCsv';
 import {
   extractYouTubeVideoId,
   fetchVideoWindowAnalytics,
@@ -119,8 +120,48 @@ export function VideoReviewsTab({
   const [connectingYt, setConnectingYt] = useState(false);
   const [pullingYt, setPullingYt] = useState(false);
   const [ytStatusNote, setYtStatusNote] = useState<string | null>(null);
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   const youtubeVideoId = useMemo(() => extractYouTubeVideoId(video), [video]);
+
+  async function handleImportCsv(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setFormError(null);
+    setYtStatusNote(null);
+    try {
+      const text = await file.text();
+      const parsed = parseYouTubeStudioCsv(text, youtubeVideoId, video?.title);
+      const numOrPrev = (next: number | undefined, prev: string) =>
+        typeof next === 'number' && Number.isFinite(next) ? String(next) : prev;
+
+      setForm((prev) => ({
+        ...prev,
+        views: numOrPrev(parsed.views, prev.views),
+        impressions: numOrPrev(parsed.impressions, prev.impressions),
+        ctr: numOrPrev(parsed.ctr, prev.ctr),
+        avgViewDurationSec: numOrPrev(parsed.avgViewDurationSec, prev.avgViewDurationSec),
+        avgPercentageViewed: numOrPrev(parsed.avgPercentageViewed, prev.avgPercentageViewed),
+        watchTimeHours: numOrPrev(parsed.watchTimeHours, prev.watchTimeHours),
+        subscribersGained: numOrPrev(parsed.subscribersGained, prev.subscribersGained),
+        likes: numOrPrev(parsed.likes, prev.likes),
+        comments: numOrPrev(parsed.comments, prev.comments),
+        shares: numOrPrev(parsed.shares, prev.shares),
+      }));
+
+      const revSuffix = parsed.estimatedRevenue
+        ? ` Detected revenue in CSV: ${parsed.estimatedRevenue}.`
+        : '';
+      const rowHint = parsed.title ? ` Matched "${parsed.title}".` : '';
+      setYtStatusNote(
+        `Imported metrics from ${file.name} (${parsed.matchedRowCount} row${parsed.matchedRowCount === 1 ? '' : 's'}).${rowHint}${revSuffix} Review values and click Save.`
+      );
+      notify('Studio CSV imported into review draft.', 'success');
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Failed to parse YouTube Studio CSV.');
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -602,21 +643,41 @@ export function VideoReviewsTab({
               />
             </div>
 
-            {youtubeVideoId && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={csvInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={(e) => void handleImportCsv(e)}
+              />
               <button
                 type="button"
                 disabled={saving || pullingYt}
-                onClick={() => void handlePullAnalytics()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/50 disabled:opacity-50"
+                onClick={() => csvInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                title="Import Impressions, CTR, watch time, and engagement from a YouTube Studio CSV export"
               >
-                {pullingYt ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Download className="w-3.5 h-3.5" />
-                )}
-                {pullingYt ? 'Pulling…' : 'Pull from YouTube Analytics'}
+                <Upload className="w-3.5 h-3.5" />
+                Import Studio CSV
               </button>
-            )}
+
+              {youtubeVideoId && (
+                <button
+                  type="button"
+                  disabled={saving || pullingYt}
+                  onClick={() => void handlePullAnalytics()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/50 disabled:opacity-50"
+                >
+                  {pullingYt ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {pullingYt ? 'Pulling…' : 'Pull from YouTube Analytics'}
+                </button>
+              )}
+            </div>
           </div>
 
           {!youtubeVideoId && video && (

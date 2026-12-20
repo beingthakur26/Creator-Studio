@@ -10,6 +10,7 @@ import { ChannelImportPage } from '@/src/components/channel/ChannelImportPage';
 import { ChannelOverviewPage, ChannelOverviewSkeleton } from '@/src/components/channel/ChannelOverviewPage';
 import { ChannelPublishedVideosPage } from '@/src/components/channel/ChannelPublishedVideosPage';
 import { ChannelSettingsTab } from '@/src/components/channel/ChannelSettingsTab';
+import { ChannelSponsorsTab } from '@/src/components/channel/ChannelSponsorsTab';
 import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
 import { VideoDetailPage } from '@/src/pages/VideoDetailPage';
 import { useStudio } from '@/src/contexts/StudioContext';
@@ -203,4 +204,9 @@ export function ChannelSettingsRoute() {
 export function ChannelImportRoute() {
   const { channel } = useOutletContext<ChannelOutletContext>();
   return <ChannelImportPage channel={channel} />;
+}
+
+export function ChannelSponsorsRoute() {
+  const { channel, channelVideos } = useOutletContext<ChannelOutletContext>();
+  return <ChannelSponsorsTab channel={channel} channelVideos={channelVideos} />;
 }

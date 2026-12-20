@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckSquare, ClipboardList, Plus, Trash2, X } from 'lucide-react';
+import { CheckSquare, ClipboardList, Cloud, Plus, Trash2, X } from 'lucide-react';
 import { Modal } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import {
-  deleteCustomTemplate,
-  getAllProductionTemplates,
-  loadVideoTemplateChecklist,
-  saveCustomTemplate,
-  saveVideoTemplateChecklist,
+  deleteSyncedCustomTemplate,
+  getAllProductionTemplatesLocal,
+  loadSyncedProductionTemplates,
+  loadSyncedVideoChecklist,
+  saveSyncedCustomTemplate,
+  saveSyncedVideoChecklist,
   type ProductionTemplate,
   type VideoTemplateChecklistState,
 } from '@/src/lib/productionTemplates';
@@ -36,22 +37,41 @@ export function ProductionTemplatesPanel({
   const { notify } = useStudio();
   const [open, setOpen] = useState(false);
   const [templates, setTemplates] = useState<ProductionTemplate[]>(() =>
-    getAllProductionTemplates()
+    getAllProductionTemplatesLocal()
   );
+  const [isSynced, setIsSynced] = useState(false);
   const [mode, setMode] = useState<'fill' | 'overwrite'>('fill');
   const [applyingId, setApplyingId] = useState<string | null>(null);
-  const [checklistState, setChecklistState] = useState<VideoTemplateChecklistState | null>(() =>
-    loadVideoTemplateChecklist(video.id)
-  );
+  const [checklistState, setChecklistState] = useState<VideoTemplateChecklistState | null>(null);
 
   // Save-as-template form state
   const [newName, setNewName] = useState('');
   const [newItemsText, setNewItemsText] = useState('');
   const [showSaveForm, setShowSaveForm] = useState(false);
+  const [savingTpl, setSavingTpl] = useState(false);
 
   useEffect(() => {
-    setChecklistState(loadVideoTemplateChecklist(video.id));
+    let active = true;
+    loadSyncedVideoChecklist(video.id).then((state) => {
+      if (active) setChecklistState(state);
+    });
+    return () => {
+      active = false;
+    };
   }, [video.id]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    loadSyncedProductionTemplates(video.channelId).then(({ templates: next, synced }) => {
+      if (!active) return;
+      setTemplates(next);
+      setIsSynced(synced);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, video.channelId]);
 
   const checklistDone = checklistState?.items.filter((i) => i.done).length ?? 0;
   const checklistTotal = checklistState?.items.length ?? 0;
@@ -102,8 +122,13 @@ export function ProductionTemplatesPanel({
             done: false,
           })),
         };
-        saveVideoTemplateChecklist(video.id, nextChecklist);
-        setChecklistState(nextChecklist);
+        const saved = await saveSyncedVideoChecklist(
+          video.channelId,
+          video.id,
+          nextChecklist,
+          checklistState?.noteId
+        );
+        setChecklistState(saved);
       }
 
       notify(`Applied "${tpl.name}" template.`, 'success');
@@ -114,10 +139,10 @@ export function ProductionTemplatesPanel({
     }
   }
 
-  function handleSaveCurrent(e: FormEvent) {
+  async function handleSaveCurrent(e: FormEvent) {
     e.preventDefault();
     const cleanName = newName.trim();
-    if (!cleanName) return;
+    if (!cleanName || savingTpl) return;
 
     const customChecklist = newItemsText
       .split('\n')
@@ -125,37 +150,52 @@ export function ProductionTemplatesPanel({
       .filter(Boolean)
       .slice(0, 20);
 
-    const saved = saveCustomTemplate({
-      name: cleanName,
-      format: draft.format === 'short' ? 'short' : 'long',
-      targetLength: Number(draft.targetLength) > 0 ? Number(draft.targetLength) : 10,
-      angle: draft.angle.trim(),
-      cta: draft.cta.trim(),
-      notesOutline: draft.notes.trim(),
-      editSpecs: video.editSpecs || {
-        style: '',
-        music: '',
-        bRoll: '',
-        sfx: '',
-        pacing: '',
-      },
-      customChecklist,
-    });
+    setSavingTpl(true);
+    try {
+      const saved = await saveSyncedCustomTemplate(video.channelId, {
+        name: cleanName,
+        format: draft.format === 'short' ? 'short' : 'long',
+        targetLength: Number(draft.targetLength) > 0 ? Number(draft.targetLength) : 10,
+        angle: draft.angle.trim(),
+        cta: draft.cta.trim(),
+        notesOutline: draft.notes.trim(),
+        editSpecs: video.editSpecs || {
+          style: '',
+          music: '',
+          bRoll: '',
+          sfx: '',
+          pacing: '',
+        },
+        customChecklist,
+      });
 
-    setTemplates(getAllProductionTemplates());
-    setNewName('');
-    setNewItemsText('');
-    setShowSaveForm(false);
-    notify(`Saved template "${saved.name}".`, 'success');
+      setTemplates((prev) => [
+        ...prev.filter((t) => t.builtIn),
+        saved,
+        ...prev.filter((t) => !t.builtIn && t.id !== saved.id),
+      ]);
+      setNewName('');
+      setNewItemsText('');
+      setShowSaveForm(false);
+      notify(`Saved template "${saved.name}" to your account.`, 'success');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to save template.', 'error');
+    } finally {
+      setSavingTpl(false);
+    }
   }
 
-  function handleDeleteTemplate(id: string) {
-    deleteCustomTemplate(id);
-    setTemplates(getAllProductionTemplates());
-    notify('Custom template removed.', 'success');
+  async function handleDeleteTemplate(tpl: ProductionTemplate) {
+    try {
+      await deleteSyncedCustomTemplate(tpl);
+      setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
+      notify('Custom template removed.', 'success');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to delete template.', 'error');
+    }
   }
 
-  function toggleChecklistItem(itemId: string) {
+  async function toggleChecklistItem(itemId: string) {
     if (!checklistState) return;
     const next: VideoTemplateChecklistState = {
       ...checklistState,
@@ -164,12 +204,19 @@ export function ProductionTemplatesPanel({
       ),
     };
     setChecklistState(next);
-    saveVideoTemplateChecklist(video.id, next);
+    const saved = await saveSyncedVideoChecklist(
+      video.channelId,
+      video.id,
+      next,
+      checklistState.noteId
+    );
+    if (saved) setChecklistState(saved);
   }
 
-  function clearChecklist() {
+  async function clearChecklist() {
+    const prevNoteId = checklistState?.noteId;
     setChecklistState(null);
-    saveVideoTemplateChecklist(video.id, null);
+    await saveSyncedVideoChecklist(video.channelId, video.id, null, prevNoteId);
   }
 
   return (
@@ -209,7 +256,7 @@ export function ProductionTemplatesPanel({
                 </div>
                 <button
                   type="button"
-                  onClick={clearChecklist}
+                  onClick={() => void clearChecklist()}
                   className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-red-600"
                 >
                   <X className="w-3 h-3" /> Clear
@@ -221,7 +268,7 @@ export function ProductionTemplatesPanel({
                     <input
                       type="checkbox"
                       checked={item.done}
-                      onChange={() => toggleChecklistItem(item.id)}
+                      onChange={() => void toggleChecklistItem(item.id)}
                       className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                     />
                     <span
@@ -318,9 +365,10 @@ export function ProductionTemplatesPanel({
                 </button>
                 <button
                   type="submit"
-                  className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                  disabled={savingTpl}
+                  className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 disabled:opacity-50"
                 >
-                  Save template
+                  {savingTpl ? 'Saving…' : 'Save template'}
                 </button>
               </div>
             </form>
@@ -362,7 +410,7 @@ export function ProductionTemplatesPanel({
                   {!tpl.builtIn && (
                     <button
                       type="button"
-                      onClick={() => handleDeleteTemplate(tpl.id)}
+                      onClick={() => void handleDeleteTemplate(tpl)}
                       aria-label={`Delete ${tpl.name}`}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
                     >
@@ -374,8 +422,11 @@ export function ProductionTemplatesPanel({
             ))}
           </div>
 
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Custom templates and per-video template checklists are saved locally in this browser.
+          <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <Cloud className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            {isSynced
+              ? 'Custom templates and per-video checklists sync across devices with your account.'
+              : 'Synced with your account when online.'}
           </p>
         </div>
       </Modal>

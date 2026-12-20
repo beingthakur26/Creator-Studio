@@ -326,6 +326,7 @@ export const channelNoteRepo = {
 };
 
 export const videoReviewRepo = {
+  listAll: () => listByUser<VideoReview>('videoReviews', 400),
   listByVideo: (videoId: string) =>
     listByUserField<VideoReview>('videoReviews', 'videoId', videoId, 20),
   listByChannel: (channelId: string) =>

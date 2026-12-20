@@ -11,6 +11,7 @@ import {
   taskRepo,
   thumbnailRepo,
   videoRepo,
+  videoReviewRepo,
 } from './repositories';
 import { doc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/src/lib/firebase';
@@ -32,6 +33,7 @@ export interface StudioExportBundle {
   activityLogs?: unknown[];
   channelNotes?: unknown[];
   importBatches?: unknown[];
+  videoReviews?: unknown[];
 }
 
 export async function exportAllDataAsJson(): Promise<StudioExportBundle> {
@@ -48,6 +50,7 @@ export async function exportAllDataAsJson(): Promise<StudioExportBundle> {
     activityLogs,
     channelNotes,
     importBatches,
+    videoReviews,
   ] = await Promise.all([
     channelRepo.list(),
     videoRepo.listAll(),
@@ -61,11 +64,12 @@ export async function exportAllDataAsJson(): Promise<StudioExportBundle> {
     activityRepo.listAll(),
     channelNoteRepo.listAll(),
     importBatchRepo.listAll(),
+    videoReviewRepo.listAll(),
   ]);
 
   return {
     exportedAt: new Date().toISOString(),
-    version: 3,
+    version: 4,
     channels,
     videos,
     scriptVersions,
@@ -78,6 +82,7 @@ export async function exportAllDataAsJson(): Promise<StudioExportBundle> {
     activityLogs,
     channelNotes,
     importBatches,
+    videoReviews,
   };
 }
 
@@ -122,6 +127,7 @@ export async function importDataFromJson(bundle: Partial<StudioExportBundle>): P
   await writeGroup('activityLogs', bundle.activityLogs);
   await writeGroup('channelNotes', bundle.channelNotes);
   await writeGroup('importBatches', bundle.importBatches);
+  await writeGroup('videoReviews', bundle.videoReviews);
 
   return count;
 }

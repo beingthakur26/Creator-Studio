@@ -604,7 +604,7 @@ export function SettingsPage() {
         <div>
           <h2 className="font-display text-sm font-semibold">Data & backup</h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Exports and imports all 10 collections: channels, videos, script versions, thumbnails, assets, competitors, competitor videos, channel snapshots, tasks, and activity logs.
+            Exports and imports all 13 collections: channels, videos, script versions, thumbnails, assets, competitors, competitor videos, channel snapshots, tasks, activity logs, channel notes (including repurposing links, templates &amp; sponsors), import batches, and video reviews.
           </p>
         </div>
 
