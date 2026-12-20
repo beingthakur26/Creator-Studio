@@ -153,7 +153,7 @@ export async function updateOwnedDoc(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+    handleFirestoreError(error, OperationType.UPDATE, path, Object.keys(clean));
   }
 }
 

@@ -220,6 +220,20 @@ function isScriptApprovedOrRecorded(status: string | undefined): boolean {
   return norm === 'approved' || norm === 'recorded';
 }
 
+function computeVideoHash(item: ImportPlanItem): string {
+  const vd = item.videoData;
+  return simpleHash(
+    `${item.sourceDatabase}|${item.sourceName}|${vd?.sourceTopicId || ''}|${vd?.title || ''}|${vd?.hook || ''}|${vd?.angle || ''}`
+  ).slice(0, 64);
+}
+
+function computeScriptHash(item: ImportPlanItem): string {
+  const sd = item.scriptData;
+  return simpleHash(
+    `${item.sourceDatabase}|${item.sourceName}|${sd?.title || ''}|${sd?.body || ''}`
+  ).slice(0, 64);
+}
+
 function computeCompetitorHash(item: ImportPlanItem): string {
   const cd = item.competitorData;
   return simpleHash(
@@ -580,6 +594,28 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
   const totalCountsByDest: Record<string, number> = { ...priorCounts };
   let collectedMergedBefore: ImportBatchMergeRecord[] = [...priorMergedBefore];
 
+  const flushBatchSnapshot = async (finalStatusDate?: string) => {
+    const finalCounts: Record<string, number> = {
+      ...totalCountsByDest,
+      created: (priorCounts.created || 0) + totalCreated,
+      merged: (priorCounts.merged || 0) + totalMerged,
+      skipped: (priorCounts.skipped || 0) + skipped,
+      failed: totalFailed.length,
+    };
+    const updatePayload: Record<string, unknown> = {
+      status: 'applied',
+      counts: finalCounts,
+      mergedBefore: collectedMergedBefore.slice(0, MAX_MERGED_BEFORE_ENTRIES),
+      updatedAt: serverTimestamp(),
+    };
+    if (finalStatusDate) {
+      updatePayload.appliedAt = finalStatusDate;
+    }
+    await updateDoc(doc(db, 'importBatches', batchId), updatePayload);
+  };
+
+  try {
+
   // Partition checked items by destination
   const channelItems = candidateItems.filter((i) => i.destination === 'channel_settings');
   const videoItems = candidateItems.filter((i) => i.destination === 'videos' && i.videoData);
@@ -749,18 +785,20 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
   >();
 
   // 3a. Process selected video items
+  const seenVideoHashes = new Set<string>();
   for (const item of videoItems) {
     const vd = item.videoData!;
-    const vHash = (vd.notionHash || simpleHash(`${item.sourceDatabase}|${item.sourceName}|${vd.title}`)).slice(0, 64);
+    const vHash = computeVideoHash(item);
 
-    // Idempotency check by notionHash
+    // Idempotency check by notionHash (existing Firestore docs or earlier in this batch)
     const alreadyImported = existingVideoHashes.get(vHash);
-    if (alreadyImported) {
-      resolvedVideoIdByPlanKey.set(vd.key, alreadyImported.id);
+    if (alreadyImported || seenVideoHashes.has(vHash)) {
+      if (alreadyImported) resolvedVideoIdByPlanKey.set(vd.key, alreadyImported.id);
       skipped += 1;
       completedItems += 1;
       continue;
     }
+    seenVideoHashes.add(vHash);
 
     const action = getEffectiveAction(item, actionOverrides);
     const matchedExisting =
@@ -798,7 +836,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
     if (item.destination !== 'videos' || !item.videoData) continue;
     const vd = item.videoData;
     if (resolvedVideoIdByPlanKey.has(vd.key)) continue;
-    const vHash = (vd.notionHash || simpleHash(`${item.sourceDatabase}|${item.sourceName}|${vd.title}`)).slice(0, 64);
+    const vHash = computeVideoHash(item);
     const alreadyImported = existingVideoHashes.get(vHash);
     if (alreadyImported) {
       resolvedVideoIdByPlanKey.set(vd.key, alreadyImported.id);
@@ -851,17 +889,17 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
   }
 
   // 3c. Attach checked script items (with idempotency check by notionHash)
+  const seenScriptHashes = new Set<string>();
   for (const sItem of scriptItems) {
     const sd = sItem.scriptData!;
-    const sHash = (
-      sd.notionHash || simpleHash(`${sItem.sourceDatabase}|${sItem.sourceName}|${sd.body}`)
-    ).slice(0, 64);
+    const sHash = computeScriptHash(sItem);
 
-    if (existingScriptHashes.has(sHash)) {
+    if (existingScriptHashes.has(sHash) || seenScriptHashes.has(sHash)) {
       skipped += 1;
       completedItems += 1;
       continue;
     }
+    seenScriptHashes.add(sHash);
 
     let targetVideoId: string | null = null;
     if (sd.linkedVideoKind === 'existing' && sd.existingVideoId) {
@@ -922,9 +960,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
     if (bucket.isNew && bucket.videoItem?.videoData) {
       const item = bucket.videoItem;
       const vd = bucket.videoItem.videoData;
-      const vHash = (
-        vd.notionHash || simpleHash(`${item.sourceDatabase}|${item.sourceName}|${vd.title}`)
-      ).slice(0, 64);
+      const vHash = computeVideoHash(item);
 
       const checklist: VideoChecklist = {
         ...EMPTY_CHECKLIST,
@@ -1020,9 +1056,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
 
       if (bucket.videoItem?.videoData) {
         const vd = bucket.videoItem.videoData;
-        const vHash = (
-          vd.notionHash || simpleHash(`${bucket.videoItem.sourceDatabase}|${bucket.videoItem.sourceName}|${vd.title}`)
-        ).slice(0, 64);
+        const vHash = computeVideoHash(bucket.videoItem);
 
         setIfEmpty('hook', vd.hook, LIMITS.VIDEO_HOOK_MAX);
         setIfEmpty('angle', vd.angle, LIMITS.VIDEO_ANGLE_MAX);
@@ -1154,9 +1188,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
       let nextVersion = (maxVersionByVideoId.get(bucket.targetVideoId) || 0) + 1;
       for (const sItem of sortedScripts) {
         const sd = sItem.scriptData!;
-        const sHash = (
-          sd.notionHash || simpleHash(`${sItem.sourceDatabase}|${sItem.sourceName}|${sd.body}`)
-        ).slice(0, 64);
+        const sHash = computeScriptHash(sItem);
         const scriptId = generateId('scr');
         const versionNum = nextVersion++;
 
@@ -1353,12 +1385,19 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
     collectedMergedBefore = mergeBeforeRecords(collectedMergedBefore, res.mergedBefore);
   }
 
-  // Count research links that were folded into video creates (for reporting accuracy)
-  const researchCount = researchItems.filter(
-    (ri) => !totalFailed.some((f) => f.itemId === ri.id)
+  // Count research links that were folded into video creates/merges in this run
+  const failedIds = new Set(totalFailed.map((f) => f.itemId));
+  const standaloneResearchVideoIds = new Set<string>();
+  for (const bucket of videoWritePlanByTargetId.values()) {
+    if (!bucket.videoItem && bucket.researchItems.length > 0) {
+      for (const r of bucket.researchItems) standaloneResearchVideoIds.add(r.id);
+    }
+  }
+  const foldedResearchSucceeded = researchItems.filter(
+    (ri) => !failedIds.has(ri.id) && !standaloneResearchVideoIds.has(ri.id)
   ).length;
-  if (researchCount > 0 && !existingBatchId) {
-    totalCountsByDest.researchLinks = researchCount;
+  if (foldedResearchSucceeded > 0) {
+    recordCount(totalCountsByDest, 'researchLinks', foldedResearchSucceeded);
   }
 
   // Step 6: Finalize importBatches document
@@ -1371,21 +1410,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
   });
 
   const appliedAt = new Date().toISOString();
-  const finalCounts: Record<string, number> = {
-    ...totalCountsByDest,
-    created: (priorCounts.created || 0) + totalCreated,
-    merged: (priorCounts.merged || 0) + totalMerged,
-    skipped: (priorCounts.skipped || 0) + skipped,
-    failed: totalFailed.length,
-  };
-
-  await updateDoc(doc(db, 'importBatches', batchId), {
-    status: 'applied',
-    counts: finalCounts,
-    mergedBefore: collectedMergedBefore.slice(0, MAX_MERGED_BEFORE_ENTRIES),
-    appliedAt,
-    updatedAt: serverTimestamp(),
-  });
+  await flushBatchSnapshot(appliedAt);
 
   return {
     batchId,
@@ -1397,6 +1422,15 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
     countsByDestination: totalCountsByDest,
     appliedAt,
   };
+  } catch (err) {
+    // Preserve partial progress & mergedBefore snapshots so Undo can still revert succeeded writes
+    try {
+      await flushBatchSnapshot(new Date().toISOString());
+    } catch {
+      // Keep original error if snapshot flush also fails
+    }
+    throw err;
+  }
 }
 
 export async function undoImportBatch(

@@ -302,23 +302,35 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
       bibleDetails: normalizedBibleDetails,
     });
 
+    const cleanedPillars = pillars.map((p) => p.trim().slice(0, 60)).filter(Boolean).slice(0, 12);
+    const existingPillars = Array.isArray(channel.pillars) ? channel.pillars : [];
+    const pillarsChanged =
+      cleanedPillars.length !== existingPillars.length ||
+      cleanedPillars.some((p, i) => p !== existingPillars[i]);
+
     setSaving(true);
     try {
-      await updateChannel(channel.id, {
+      const patch: Parameters<typeof updateChannel>[1] = {
         bibleDetails: normalizedBibleDetails,
         bible: compiledBible,
         language: effectiveLanguage,
-        uploadDays,
+        uploadDays: uploadDays.filter((d): d is string => typeof d === 'string').slice(0, 7),
         preferredUploadTime: preferredUploadTime.trim().slice(0, 32),
         uploadsPerWeek: Math.min(28, Math.max(0, Number(uploadsPerWeek) || 0)),
-        subscriberGoal: Math.floor(parsedSubGoal),
-        monthlyUploadsGoal: Math.floor(parsedMonthlyGoal),
+        subscriberGoal: Math.max(0, Math.floor(parsedSubGoal)),
+        monthlyUploadsGoal: Math.max(0, Math.floor(parsedMonthlyGoal)),
         manualLinks: cleanedManualLinks,
-        pillars: pillars.map((p) => p.trim().slice(0, 60)).filter(Boolean).slice(0, 12),
         status,
         color,
-      });
+      };
+      if (pillarsChanged) {
+        patch.pillars = cleanedPillars;
+      }
+      await updateChannel(channel.id, patch);
       setManualLinks(cleanedManualLinks);
+      if (pillarsChanged) {
+        setPillars(cleanedPillars);
+      }
       setMigratedLegacyBible(false);
       setSaveSuccess('Channel settings saved successfully.');
       notify('Channel settings saved.', 'success');
