@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Columns2, Eye, History, Pencil, Save, Sparkles, Square } from 'lucide-react';
 import { AiBadge, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
+import { ScriptAiToolsPanel } from '@/src/components/video/ScriptAiToolsPanel';
 import { activityRepo, scriptRepo } from '@/src/data/repositories';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { aiService } from '@/src/services/aiService';
@@ -297,6 +298,17 @@ export function VideoScriptTab({ video, channel }: { video: Video; channel: Chan
             </div>
           </div>
         )}
+
+        <ScriptAiToolsPanel
+          video={video}
+          channel={channel}
+          scriptBody={body}
+          onInsertHook={(hookText) => {
+            setMode('edit');
+            setBody((prev) => `## Rewritten Hook\n${hookText}\n\n${prev}`);
+            notify('Prepended rewritten hook to the editor. Click Save to keep it.', 'info');
+          }}
+        />
       </div>
 
       {/* Version history */}

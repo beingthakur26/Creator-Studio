@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CalendarDays, Plus } from 'lucide-react';
 import { AddChannelModal } from '@/src/components/AddChannelModal';
+import { OnboardingWizard } from '@/src/components/OnboardingWizard';
 import { ChannelCard, type ChannelCardMetrics } from '@/src/components/dashboard/ChannelCard';
 import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
@@ -46,6 +47,7 @@ function DashboardSkeleton() {
 export function DashboardPage() {
   const { channels, videos, loading, error, refreshAll } = useStudio();
   const [addChannelOpen, setAddChannelOpen] = useState(false);
+  const [wizardDismissed, setWizardDismissed] = useState(false);
   const navigate = useNavigate();
 
   const channelMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
@@ -157,23 +159,27 @@ export function DashboardPage() {
       {loading && channels.length === 0 ? (
         <DashboardSkeleton />
       ) : channels.length === 0 ? (
-        <div className="space-y-4">
-          <EmptyState
-            title="No channels yet"
-            description="Add your first YouTube channel to track uploads, schedules, and performance from one place."
-            actionLabel="Add channel"
-            onAction={() => setAddChannelOpen(true)}
-          />
-          <div className="text-center">
-            <button
-              type="button"
-              onClick={() => navigate('/settings')}
-              className="text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 underline underline-offset-2"
-            >
-              Or load demo data in Settings
-            </button>
+        !wizardDismissed && !error ? (
+          <OnboardingWizard onDismiss={() => setWizardDismissed(true)} />
+        ) : (
+          <div className="space-y-4">
+            <EmptyState
+              title="No channels yet"
+              description="Add your first YouTube channel to track uploads, schedules, and performance from one place."
+              actionLabel="Add channel"
+              onAction={() => setAddChannelOpen(true)}
+            />
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => navigate('/settings')}
+                className="text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 underline underline-offset-2"
+              >
+                Or load demo data in Settings
+              </button>
+            </div>
           </div>
-        </div>
+        )
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {channels.map((ch) => (

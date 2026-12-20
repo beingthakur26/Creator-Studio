@@ -3,6 +3,7 @@ import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router
 import {
   ArrowLeft,
   BarChart3,
+  Bell,
   CalendarDays,
   CheckSquare,
   FolderOpen,
@@ -27,6 +28,7 @@ import { useStudio } from '@/src/contexts/StudioContext';
 import { useTheme } from '@/src/hooks/useTheme';
 import { cn } from '@/src/lib/utils';
 import { AddChannelModal } from './AddChannelModal';
+import { NotificationBell } from './NotificationBell';
 import { OfflineIndicator } from './OfflineIndicator';
 import { PWAInstallButton } from './PWAInstallButton';
 import { QuickAddModal } from './QuickAddModal';
@@ -367,6 +369,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <CheckSquare className="w-4 h-4 shrink-0" />
                 {!collapsed && <span>Tasks</span>}
               </NavLink>
+              <NavLink
+                to="/notifications"
+                title={collapsed ? 'Notifications' : undefined}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
+                    collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
+                    isActive
+                      ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/90 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
+                  )
+                }
+              >
+                <Bell className="w-4 h-4 shrink-0" />
+                {!collapsed && <span>Notifications</span>}
+              </NavLink>
             </div>
 
             <div>
@@ -439,7 +457,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Floating rounded top bar (centered on xl+, bounded clear of top-right cluster below xl) */}
       <header
         aria-label="Primary navigation bar"
-        className="fixed top-3 left-2.5 right-[138px] md:left-3 md:right-[188px] lg:right-[268px] xl:left-1/2 xl:right-auto xl:-translate-x-1/2 xl:w-[min(900px,calc(100vw-552px))] md:max-w-[900px] md:mx-auto z-40 h-12 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white/90 dark:bg-[#13161C]/90 backdrop-blur-md shadow-sm px-2 sm:px-2.5 flex items-center gap-1.5 sm:gap-2"
+        className="fixed top-3 left-2.5 right-[182px] md:left-3 md:right-[232px] lg:right-[312px] xl:left-1/2 xl:right-auto xl:-translate-x-1/2 xl:w-[min(900px,calc(100vw-640px))] md:max-w-[900px] md:mx-auto z-40 h-12 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white/90 dark:bg-[#13161C]/90 backdrop-blur-md shadow-sm px-2 sm:px-2.5 flex items-center gap-1.5 sm:gap-2"
       >
         <button
           type="button"
@@ -554,6 +572,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="hidden md:inline lg:hidden">Idea</span>
           <span className="hidden lg:inline">Quick Add Idea</span>
         </button>
+
+        <NotificationBell />
 
         <button
           type="button"

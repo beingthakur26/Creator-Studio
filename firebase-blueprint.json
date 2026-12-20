@@ -337,6 +337,34 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "channelId", "videoId", "window", "reviewDate", "createdAt", "updatedAt"]
+    },
+    "SharedLink": {
+      "title": "SharedLink",
+      "description": "Read-only unguessable share snapshot for editors and collaborators (zero PII).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 128 },
+        "videoId": { "type": "string", "maxLength": 128 },
+        "channelName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "stage": { "type": "string", "maxLength": 40 },
+        "hook": { "type": "string", "maxLength": 2000 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "scriptBody": { "type": "string", "maxLength": 80000 },
+        "editNotes": { "type": "string", "maxLength": 10000 },
+        "editSpecs": { "type": "object" },
+        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
+        "driveLink": { "type": "string", "maxLength": 500 },
+        "publishAt": { "type": "string", "maxLength": 64 },
+        "includeScript": { "type": "boolean" },
+        "includeEditNotes": { "type": "boolean" },
+        "revoked": { "type": "boolean" },
+        "expiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "includeScript", "includeEditNotes", "revoked", "expiresAtMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -391,6 +419,10 @@
     "/videoReviews/{reviewId}": {
       "schema": { "$ref": "#/entities/VideoReview" },
       "description": "Post-publish 48h, 7d, and 28d video review snapshots"
+    },
+    "/sharedLinks/{shareId}": {
+      "schema": { "$ref": "#/entities/SharedLink" },
+      "description": "Read-only editor share snapshots with unguessable token IDs"
     }
   }
 }

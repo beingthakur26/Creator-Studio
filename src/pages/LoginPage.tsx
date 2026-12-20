@@ -61,7 +61,7 @@ export function LoginPage({ accessDenied = false }: { accessDenied?: boolean }) 
                   Sign in to your studio
                 </h2>
                 <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-                  Single-creator access via Google Sign-In.
+                  Sign in with Google to open your private, isolated creator workspace.
                 </p>
               </div>
 

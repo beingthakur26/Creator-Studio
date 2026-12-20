@@ -90,7 +90,7 @@ export interface AiResponsePayload {
 type NodeReq = IncomingMessage & { body?: unknown };
 type NodeRes = ServerResponse;
 
-class HttpError extends Error {
+export class HttpError extends Error {
   status: number;
   code: string;
   extra?: Record<string, unknown>;
@@ -145,7 +145,7 @@ function extractBearerToken(req: NodeReq): string | null {
   return match ? match[1] : null;
 }
 
-async function authenticateRequest(req: NodeReq): Promise<{ uid: string; email: string }> {
+export async function authenticateRequest(req: NodeReq): Promise<{ uid: string; email: string }> {
   const token = extractBearerToken(req);
   if (!token) {
     throw new HttpError(401, 'unauthorized', 'Missing or invalid Authorization header.');
@@ -181,15 +181,8 @@ async function authenticateRequest(req: NodeReq): Promise<{ uid: string; email: 
   }
 
   const allowedEmails = getAllowedEmails();
-  if (allowedEmails.size === 0) {
-    throw new HttpError(
-      403,
-      'forbidden',
-      'ALLOWED_EMAILS is not configured on the server.'
-    );
-  }
-  if (!allowedEmails.has(email)) {
-    throw new HttpError(403, 'forbidden', 'This account is not authorized to use AI features.');
+  if (allowedEmails.size > 0 && !allowedEmails.has(email)) {
+    throw new HttpError(403, 'forbidden', 'This account is not authorized to use this studio instance.');
   }
 
   return { uid, email };

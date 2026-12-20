@@ -29,12 +29,9 @@ service cloud.firestore {
     }
 
     function isAllowedEmail() {
-      return isVerifiedUser()
-        && request.auth.token.email is string
-        && request.auth.token.email.lower() in [
-          'singhmanas2918@gmail.com',
-          'msmanassingh2006@gmail.com'
-        ];
+      // Multi-user public launch: any verified Google account gets its own
+      // strictly isolated workspace scoped by request.auth.uid == userId.
+      return isVerifiedUser();
     }
 
     function isOwnerResource() {
@@ -494,6 +491,38 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSharedLink(data) {
+      return data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && optId(data, 'channelId')
+        && optId(data, 'videoId')
+        && optStr(data, 'channelName', 120)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && optStr(data, 'stage', 40)
+        && optStr(data, 'hook', 2000)
+        && optStr(data, 'summary', 2000)
+        && optStr(data, 'scriptBody', 80000)
+        && optStr(data, 'editNotes', 10000)
+        && optStr(data, 'thumbnailUrl', 1000)
+        && optStr(data, 'driveLink', 500)
+        && optStr(data, 'publishAt', 64)
+        && data.includeScript is bool
+        && data.includeEditNotes is bool
+        && data.revoked is bool
+        && data.expiresAtMs is int && data.expiresAtMs >= 0
+        && (!('editSpecs' in data) || (
+          data.editSpecs is map
+          && data.editSpecs.keys().hasOnly(['style', 'music', 'bRoll', 'sfx', 'pacing'])
+          && optStr(data.editSpecs, 'style', 500)
+          && optStr(data.editSpecs, 'music', 500)
+          && optStr(data.editSpecs, 'bRoll', 500)
+          && optStr(data.editSpecs, 'sfx', 500)
+          && optStr(data.editSpecs, 'pacing', 500)
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function ownsChannelAfter(channelId) {
       return getAfter(/databases/$(database)/documents/channels/$(channelId)).data.userId == request.auth.uid;
     }
@@ -808,6 +837,37 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['reviewDate', 'views', 'impressions', 'ctr', 'avgViewDurationSec', 'avgPercentageViewed', 'watchTimeHours', 'subscribersGained', 'likes', 'comments', 'shares', 'trafficSourceMix', 'retentionObservations', 'hypothesis', 'improvementAction', 'updatedAt']);
       allow delete: if isAllowedEmail() && isValidId(reviewId) && isOwnerResource();
+    }
+
+    // Shared read-only editor snapshots (non-listable by public; unguessable token >= 20 chars)
+    match /sharedLinks/{shareId} {
+      allow get: if isValidId(shareId)
+        && shareId.size() >= 20
+        && (
+          (isVerifiedUser() && existing().userId == request.auth.uid)
+          || (
+            existing().revoked == false
+            && (existing().expiresAtMs == 0 || existing().expiresAtMs > request.time.toMillis())
+          )
+        );
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
+        && isValidId(shareId)
+        && shareId.size() >= 20
+        && incoming().keys().hasAll(['userId', 'title', 'includeScript', 'includeEditNotes', 'revoked', 'expiresAtMs', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'videoId', 'channelName', 'title', 'stage', 'hook', 'summary', 'scriptBody', 'editNotes', 'editSpecs', 'thumbnailUrl', 'driveLink', 'publishAt', 'includeScript', 'includeEditNotes', 'revoked', 'expiresAtMs', 'createdAt', 'updatedAt'])
+        && isValidSharedLink(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAllowedEmail()
+        && isValidId(shareId)
+        && isOwnerResource()
+        && isValidSharedLink(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['channelName', 'title', 'stage', 'hook', 'summary', 'scriptBody', 'editNotes', 'editSpecs', 'thumbnailUrl', 'driveLink', 'publishAt', 'includeScript', 'includeEditNotes', 'revoked', 'expiresAtMs', 'updatedAt']);
+      allow delete: if isAllowedEmail() && isValidId(shareId) && isOwnerResource();
     }
   }
 }

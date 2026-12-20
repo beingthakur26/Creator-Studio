@@ -6,6 +6,7 @@ import { AssetRightsWarningBanner, normalizeAssetRightsStatus } from '@/src/comp
 import { ChannelAvatar, EmptyState, LoadingRows, Modal } from '@/src/components/ui/Primitives';
 import { ContentRepurposingPanel } from '@/src/components/video/ContentRepurposingPanel';
 import { ProductionTemplatesPanel } from '@/src/components/video/ProductionTemplatesPanel';
+import { ShareVideoButton } from '@/src/components/video/ShareVideoModal';
 import { VideoAssetsTab } from '@/src/components/video/VideoAssetsTab';
 import { VideoBriefTab, type VideoBriefDraft } from '@/src/components/video/VideoBriefTab';
 import { VideoEditNotesTab } from '@/src/components/video/VideoEditNotesTab';
@@ -126,6 +127,12 @@ export function VideoDetailPage() {
       ? initialSectionParam
       : 'brief';
   const [section, setSection] = useState<VideoSection>(validInitialSection);
+  useEffect(() => {
+    const param = searchParams.get('section') as VideoSection | null;
+    if (param && VIDEO_SECTIONS.some((s) => s.key === param)) {
+      setSection(param);
+    }
+  }, [searchParams]);
   const [draft, setDraft] = useState<EditableDraft | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -546,7 +553,8 @@ export function VideoDetailPage() {
             <span>Ideas · {channel.name}</span>
           </Link>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-3 text-xs">
+            <ShareVideoButton video={video} channel={channel} />
             {saveStatus === 'saving' && (
               <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400" aria-live="polite">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -733,7 +741,7 @@ export function VideoDetailPage() {
         )}
         {section === 'metrics' && <VideoMetricsTab video={video} onUpdated={handleChildPatch} />}
         {section === 'reviews' && canShowReviews && (
-          <VideoReviewsTab channelId={video.channelId} videoId={video.id} video={video} />
+          <VideoReviewsTab channelId={video.channelId} videoId={video.id} video={video} channel={channel} />
         )}
         {section === 'assets' && (
           <VideoAssetsTab

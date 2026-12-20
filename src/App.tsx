@@ -22,7 +22,10 @@ import { GlobalCalendarPage } from '@/src/pages/GlobalCalendarPage';
 import { GlobalTasksPage } from '@/src/pages/GlobalTasksPage';
 import { LoginPage } from '@/src/pages/LoginPage';
 import { NotFoundPage } from '@/src/pages/NotFoundPage';
+import { NotificationsPage } from '@/src/pages/NotificationsPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
+import { ShareViewPage } from '@/src/pages/ShareViewPage';
+import { NotificationProvider } from '@/src/contexts/NotificationContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { useParams } from 'react-router-dom';
 
@@ -60,33 +63,36 @@ function AuthGate() {
 
   return (
     <StudioProvider>
-      <AppShell>
-        <Routes>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/channel/:id" element={<ChannelPage />}>
-            <Route index element={<Navigate to="overview" replace />} />
-            <Route path="overview" element={<ChannelOverviewRoute />} />
-            <Route path="ideas" element={<ChannelIdeasRoute />} />
-            <Route path="ideas/:videoId" element={<ChannelIdeaDetailRoute />} />
-            <Route path="videos" element={<ChannelVideosPlaceholderRoute />} />
-            <Route path="calendar" element={<ChannelCalendarRoute />} />
-            <Route path="competitors" element={<ChannelCompetitorsRoute />} />
-            <Route path="analytics" element={<ChannelAnalyticsRoute />} />
-            <Route path="assets" element={<ChannelAssetsRoute />} />
-            <Route path="sponsors" element={<ChannelSponsorsRoute />} />
-            <Route path="settings" element={<ChannelSettingsRoute />} />
-            <Route path="import" element={<ChannelImportRoute />} />
+      <NotificationProvider>
+        <AppShell>
+          <Routes>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/channel/:id" element={<ChannelPage />}>
+              <Route index element={<Navigate to="overview" replace />} />
+              <Route path="overview" element={<ChannelOverviewRoute />} />
+              <Route path="ideas" element={<ChannelIdeasRoute />} />
+              <Route path="ideas/:videoId" element={<ChannelIdeaDetailRoute />} />
+              <Route path="videos" element={<ChannelVideosPlaceholderRoute />} />
+              <Route path="calendar" element={<ChannelCalendarRoute />} />
+              <Route path="competitors" element={<ChannelCompetitorsRoute />} />
+              <Route path="analytics" element={<ChannelAnalyticsRoute />} />
+              <Route path="assets" element={<ChannelAssetsRoute />} />
+              <Route path="sponsors" element={<ChannelSponsorsRoute />} />
+              <Route path="settings" element={<ChannelSettingsRoute />} />
+              <Route path="import" element={<ChannelImportRoute />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+            <Route path="/video/:id" element={<LegacyVideoRedirect />} />
+            <Route path="/calendar" element={<GlobalCalendarPage />} />
+            <Route path="/tasks" element={<GlobalTasksPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/competitors" element={<Navigate to="/" replace />} />
+            <Route path="/stats" element={<Navigate to="/" replace />} />
+            <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<NotFoundPage />} />
-          </Route>
-          <Route path="/video/:id" element={<LegacyVideoRedirect />} />
-          <Route path="/calendar" element={<GlobalCalendarPage />} />
-          <Route path="/tasks" element={<GlobalTasksPage />} />
-          <Route path="/competitors" element={<Navigate to="/" replace />} />
-          <Route path="/stats" element={<Navigate to="/" replace />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </AppShell>
+          </Routes>
+        </AppShell>
+      </NotificationProvider>
     </StudioProvider>
   );
 }
@@ -96,7 +102,10 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <BrowserRouter>
-          <AuthGate />
+          <Routes>
+            <Route path="/share/:shareId" element={<ShareViewPage />} />
+            <Route path="/*" element={<AuthGate />} />
+          </Routes>
         </BrowserRouter>
       </AuthProvider>
     </ErrorBoundary>

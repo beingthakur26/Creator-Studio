@@ -11,6 +11,9 @@ export type AiTask =
   | 'ideaGeneration'
   | 'outlierExplanation'
   | 'weeklyReview'
+  | 'scriptAnalyze'
+  | 'scriptToShorts'
+  | 'postMortemCoach'
   | 'connectionTest';
 
 export interface GeneratedIdea {
@@ -18,6 +21,44 @@ export interface GeneratedIdea {
   hook: string;
   score: number;
   reason: string;
+}
+
+export interface ScriptAnalysisResult {
+  overallScore: number;
+  hookScore: number;
+  pacingScore: number;
+  hookVerdict: string;
+  rewrittenHook: string;
+  strengths: string[];
+  dropOffRisks: Array<{
+    section: string;
+    reason: string;
+    fix: string;
+  }>;
+}
+
+export interface ShortClipIdea {
+  title: string;
+  hookLine: string;
+  estimatedDurationSec: number;
+  sourceExcerpt: string;
+  whyItWorks: string;
+  cta: string;
+}
+
+export interface PostMortemResult {
+  verdict: string;
+  summary: string;
+  ctrDiagnosis: string;
+  retentionDiagnosis: string;
+  whatWorked: string[];
+  whatToImprove: string[];
+  nextVideoActions: string[];
+  experimentIdea: {
+    hypothesis: string;
+    change: string;
+    metric: string;
+  };
 }
 
 export interface AiMessage {
@@ -111,6 +152,50 @@ const IdeaListSchema = z.object({
   ),
 });
 
+const ScriptAnalysisSchema = z.object({
+  overallScore: z.number().min(1).max(10),
+  hookScore: z.number().min(1).max(10),
+  pacingScore: z.number().min(1).max(10),
+  hookVerdict: z.string().min(1),
+  rewrittenHook: z.string(),
+  strengths: z.array(z.string()),
+  dropOffRisks: z.array(
+    z.object({
+      section: z.string(),
+      reason: z.string(),
+      fix: z.string(),
+    })
+  ),
+});
+
+const ShortClipListSchema = z.object({
+  items: z.array(
+    z.object({
+      title: z.string().min(1),
+      hookLine: z.string(),
+      estimatedDurationSec: z.number().min(5).max(180),
+      sourceExcerpt: z.string(),
+      whyItWorks: z.string(),
+      cta: z.string(),
+    })
+  ),
+});
+
+const PostMortemSchema = z.object({
+  verdict: z.string().min(1),
+  summary: z.string().min(1),
+  ctrDiagnosis: z.string(),
+  retentionDiagnosis: z.string(),
+  whatWorked: z.array(z.string()),
+  whatToImprove: z.array(z.string()),
+  nextVideoActions: z.array(z.string()),
+  experimentIdea: z.object({
+    hypothesis: z.string(),
+    change: z.string(),
+    metric: z.string(),
+  }),
+});
+
 const MODEL_STORAGE_KEY = 'cs_ai_model';
 const DEFAULT_MODEL_ID = '';
 const LEGACY_MODEL_IDS = new Set(['gemini-helium']);
@@ -147,6 +232,9 @@ export interface AiResultMap {
   ideaGeneration: GeneratedIdea[];
   outlierExplanation: string;
   weeklyReview: string;
+  scriptAnalyze: ScriptAnalysisResult;
+  scriptToShorts: ShortClipIdea[];
+  postMortemCoach: PostMortemResult;
   connectionTest: string;
 }
 
@@ -277,6 +365,35 @@ function buildTaskPrompt(task: AiTask, ctx: AiContext): string {
         weeklySummary,
       ].join('\n\n');
 
+    case 'scriptAnalyze':
+      return [
+        'Audit this YouTube script as a ruthless retention editor. Score overall (1-10), opening hook (1-10), and pacing (1-10). Identify exact drop-off risks with concrete fixes, list genuine strengths, and write one stronger rewritten 15-30s opening hook.',
+        `Video title: ${title}`,
+        hook ? `Current brief hook: ${hook}` : '',
+        `Script:\n${(ctx.currentScript || '').slice(0, 14000)}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'scriptToShorts':
+      return [
+        'Find 3 to 5 high-retention standalone YouTube Shorts / Reels / TikTok clip concepts hidden inside this script. Each clip must work without context from the full video (15 to 60 seconds). Quote or closely paraphrase the exact source excerpt from the script.',
+        `Full video title: ${title}`,
+        `Script:\n${(ctx.currentScript || '').slice(0, 14000)}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'postMortemCoach':
+      return [
+        'You are a YouTube analytics coach doing a post-publish post-mortem. Rely ONLY on the metrics and notes actually provided below — NEVER invent or assume missing metrics are 0. If Impressions or CTR are missing, explicitly note that in ctrDiagnosis. Give a sharp verdict, summary, retention diagnosis, what worked, what to improve, 3 concrete next-video actions, and one testable experiment idea.',
+        `Video title: ${title}`,
+        hook ? `Opening hook: ${hook}` : '',
+        notes ? `Metrics & review snapshots:\n${(ctx.notes || '').slice(0, 12000)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
     case 'connectionTest':
       return 'Reply with a single short sentence confirming the AI connection is working.';
   }
@@ -314,6 +431,96 @@ function getResponseSchema(task: AiTask): Record<string, unknown> | undefined {
         },
       },
       required: ['items'],
+    };
+  }
+  if (task === 'scriptAnalyze') {
+    return {
+      type: 'object',
+      properties: {
+        overallScore: { type: 'number' },
+        hookScore: { type: 'number' },
+        pacingScore: { type: 'number' },
+        hookVerdict: { type: 'string' },
+        rewrittenHook: { type: 'string' },
+        strengths: { type: 'array', items: { type: 'string' } },
+        dropOffRisks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              section: { type: 'string' },
+              reason: { type: 'string' },
+              fix: { type: 'string' },
+            },
+            required: ['section', 'reason', 'fix'],
+          },
+        },
+      },
+      required: [
+        'overallScore',
+        'hookScore',
+        'pacingScore',
+        'hookVerdict',
+        'rewrittenHook',
+        'strengths',
+        'dropOffRisks',
+      ],
+    };
+  }
+  if (task === 'scriptToShorts') {
+    return {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              hookLine: { type: 'string' },
+              estimatedDurationSec: { type: 'number' },
+              sourceExcerpt: { type: 'string' },
+              whyItWorks: { type: 'string' },
+              cta: { type: 'string' },
+            },
+            required: ['title', 'hookLine', 'estimatedDurationSec', 'sourceExcerpt', 'whyItWorks', 'cta'],
+          },
+        },
+      },
+      required: ['items'],
+    };
+  }
+  if (task === 'postMortemCoach') {
+    return {
+      type: 'object',
+      properties: {
+        verdict: { type: 'string' },
+        summary: { type: 'string' },
+        ctrDiagnosis: { type: 'string' },
+        retentionDiagnosis: { type: 'string' },
+        whatWorked: { type: 'array', items: { type: 'string' } },
+        whatToImprove: { type: 'array', items: { type: 'string' } },
+        nextVideoActions: { type: 'array', items: { type: 'string' } },
+        experimentIdea: {
+          type: 'object',
+          properties: {
+            hypothesis: { type: 'string' },
+            change: { type: 'string' },
+            metric: { type: 'string' },
+          },
+          required: ['hypothesis', 'change', 'metric'],
+        },
+      },
+      required: [
+        'verdict',
+        'summary',
+        'ctrDiagnosis',
+        'retentionDiagnosis',
+        'whatWorked',
+        'whatToImprove',
+        'nextVideoActions',
+        'experimentIdea',
+      ],
     };
   }
   return undefined;
@@ -403,6 +610,30 @@ export async function generate<T extends AiTask>(
       throw new Error('AI returned an unexpected ideas format. Please try again.');
     }
     return parsed.data.items as AiResultMap[T];
+  }
+
+  if (task === 'scriptAnalyze') {
+    const parsed = ScriptAnalysisSchema.safeParse(payload.json);
+    if (!parsed.success) {
+      throw new Error('AI returned an unexpected script analysis format. Please try again.');
+    }
+    return parsed.data as AiResultMap[T];
+  }
+
+  if (task === 'scriptToShorts') {
+    const parsed = ShortClipListSchema.safeParse(payload.json);
+    if (!parsed.success) {
+      throw new Error('AI returned an unexpected Shorts list format. Please try again.');
+    }
+    return parsed.data.items as AiResultMap[T];
+  }
+
+  if (task === 'postMortemCoach') {
+    const parsed = PostMortemSchema.safeParse(payload.json);
+    if (!parsed.success) {
+      throw new Error('AI returned an unexpected post-mortem format. Please try again.');
+    }
+    return parsed.data as AiResultMap[T];
   }
 
   if (typeof payload.text !== 'string' || !payload.text.trim()) {

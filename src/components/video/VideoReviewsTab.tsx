@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import { Calendar, Download, Link2, Loader2, Pencil, Plus, Upload } from 'lucide-react';
 import { ErrorBanner, Modal } from '@/src/components/ui/Primitives';
 import { CommentMiningPanel } from '@/src/components/video/CommentMiningPanel';
+import { ReviewAiCoachPanel } from '@/src/components/video/ReviewAiCoachPanel';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { useNotifications } from '@/src/contexts/NotificationContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { videoReviewRepo } from '@/src/data/repositories';
 import { parseYouTubeStudioCsv } from '@/src/lib/youtubeStudioCsv';
@@ -12,7 +14,7 @@ import {
   YouTubeAnalyticsAuthError,
 } from '@/src/services/youtubeAnalyticsService';
 import { formatCompactNumber, toDateInputValue } from '@/src/lib/utils';
-import type { Video, VideoReview, VideoReviewWindow } from '@/src/types/models';
+import type { Channel, Video, VideoReview, VideoReviewWindow } from '@/src/types/models';
 
 type NumericReviewField =
   | 'views'
@@ -103,12 +105,15 @@ export function VideoReviewsTab({
   channelId,
   videoId,
   video,
+  channel,
 }: {
   channelId: string;
   videoId: string;
   video?: Video;
+  channel?: Channel;
 }) {
   const { notify } = useStudio();
+  const { refreshReviewsForAlerts } = useNotifications();
   const { youtubeAccessToken, connectYouTubeAnalytics, clearYouTubeAccessToken } = useAuth();
   const [reviews, setReviews] = useState<VideoReview[]>([]);
   const [loading, setLoading] = useState(true);
@@ -380,6 +385,7 @@ export function VideoReviewsTab({
         setReviews((prev) => [...prev.filter((r) => r.window !== activeWindow), created]);
         notify(`${activeWindow} review saved.`, 'success');
       }
+      void refreshReviewsForAlerts();
       setActiveWindow(null);
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : 'Failed to save review.');
@@ -613,6 +619,10 @@ export function VideoReviewsTab({
           </table>
         </div>
       </section>
+
+      {video && channel && (
+        <ReviewAiCoachPanel video={video} channel={channel} reviews={reviews} />
+      )}
 
       {video && <CommentMiningPanel video={video} />}
 

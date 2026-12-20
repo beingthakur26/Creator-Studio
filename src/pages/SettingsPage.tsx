@@ -331,13 +331,13 @@ export function SettingsPage() {
     ? isAllowed
       ? 'Permitted'
       : 'Blocked'
-    : 'Open';
+    : 'Public (isolated)';
 
   const allowlistBadgeClass = IS_ALLOWLIST_CONFIGURED
     ? isAllowed
       ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
       : 'bg-red-500/12 text-red-700 dark:text-red-300 border-red-500/20'
-    : 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/20';
+    : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/20';
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -382,8 +382,8 @@ export function SettingsPage() {
 
         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
           {IS_ALLOWLIST_CONFIGURED
-            ? `Allowlist active via VITE_ALLOWED_EMAILS (${ALLOWED_EMAILS.length} email${ALLOWED_EMAILS.length === 1 ? '' : 's'} permitted).`
-            : 'VITE_ALLOWED_EMAILS is currently unset. Set it in your environment variables before public deployment to restrict sign-in to approved emails.'}
+            ? `Private allowlist active via VITE_ALLOWED_EMAILS (${ALLOWED_EMAILS.length} email${ALLOWED_EMAILS.length === 1 ? '' : 's'} permitted).`
+            : 'Open to any verified Google account. Every user workspace is strictly isolated in Firestore by account ID. Set ALLOWED_EMAILS / VITE_ALLOWED_EMAILS anytime to switch back to invite-only.'}
         </p>
       </section>
 

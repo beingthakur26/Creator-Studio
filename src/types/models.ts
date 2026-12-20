@@ -347,3 +347,24 @@ export interface QueuedIdea {
   hook?: string;
   createdAt: string;
 }
+
+export interface SharedLink extends BaseEntity {
+  channelId?: string;
+  videoId?: string;
+  channelName?: string;
+  title: string;
+  stage?: string;
+  hook?: string;
+  summary?: string;
+  scriptBody?: string;
+  editNotes?: string;
+  editSpecs?: Partial<VideoEditSpecs>;
+  thumbnailUrl?: string;
+  driveLink?: string;
+  publishAt?: string;
+  includeScript: boolean;
+  includeEditNotes: boolean;
+  revoked: boolean;
+  expiresAtMs: number;
+}
+

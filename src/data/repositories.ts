@@ -11,13 +11,14 @@ import type {
   ImportBatch,
   PipelineStage,
   ScriptVersion,
+  SharedLink,
   StageHistoryEntry,
   StudioTask,
   ThumbnailOption,
   Video,
   VideoReview,
 } from '@/src/types/models';
-import { deleteField, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { deleteField, doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import { isPermissionDeniedError, logPermissionDenied } from './firestoreDebug';
 import {
@@ -376,3 +377,49 @@ export const videoReviewRepo = {
   },
   remove: (id: string) => deleteOwnedDoc('videoReviews', id),
 };
+
+function generateShareToken(): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const bytes = new Uint8Array(28);
+  crypto.getRandomValues(bytes);
+  let out = 'sh_';
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
+export const sharedLinkRepo = {
+  listByVideo: (videoId: string) =>
+    listByUserField<SharedLink>('sharedLinks', 'videoId', videoId, 20),
+  getPublic: async (shareId: string): Promise<SharedLink | null> => {
+    const snap = await getDoc(doc(db, 'sharedLinks', shareId));
+    if (!snap.exists()) return null;
+    const raw = snap.data() as Record<string, unknown>;
+    const toIso = (val: unknown): string => {
+      if (val && typeof (val as { toDate?: () => Date }).toDate === 'function') {
+        return (val as { toDate: () => Date }).toDate().toISOString();
+      }
+      return typeof val === 'string' ? val : new Date().toISOString();
+    };
+    return {
+      ...(raw as unknown as SharedLink),
+      id: snap.id,
+      createdAt: toIso(raw.createdAt),
+      updatedAt: toIso(raw.updatedAt),
+    };
+  },
+  create: (input: Omit<SharedLink, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) =>
+    createOwnedDoc<SharedLink>(
+      'sharedLinks',
+      'sh',
+      input as Record<string, unknown>,
+      generateShareToken()
+    ),
+  update: (
+    id: string,
+    patch: Partial<Omit<SharedLink, 'id' | 'userId' | 'channelId' | 'videoId' | 'createdAt' | 'updatedAt'>>
+  ) => updateOwnedDoc('sharedLinks', id, patch as Record<string, unknown>),
+  remove: (id: string) => deleteOwnedDoc('sharedLinks', id),
+};
+

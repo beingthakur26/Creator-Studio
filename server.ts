@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { handleAiRequest } from './api/ai.ts';
+import { handleNotifyRequest, handleNotifyStatusRequest } from './api/notify.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,6 +32,11 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     ok: true,
     aiConfigured: Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY),
+    notifyConfigured: Boolean(
+      process.env.DISCORD_WEBHOOK_URL ||
+      process.env.TELEGRAM_BOT_TOKEN ||
+      (process.env.RESEND_API_KEY && process.env.NOTIFICATION_FROM_EMAIL)
+    ),
   });
 });
 
@@ -64,6 +70,42 @@ app.use(
 
 app.all('/api/ai', (req: Request, res: Response) => {
   void handleAiRequest(req, res);
+});
+
+app.get('/api/notify/status', (req: Request, res: Response) => {
+  void handleNotifyStatusRequest(req, res);
+});
+
+app.use(
+  '/api/notify',
+  express.json({ limit: '64kb' }),
+  (err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (!err) {
+      next();
+      return;
+    }
+    const status = (err as { status?: number; type?: string })?.status;
+    const type = (err as { type?: string })?.type;
+    if (type === 'entity.too.large' || status === 413) {
+      res.status(413).json({
+        error: 'payload_too_large',
+        message: 'Request body exceeds the 64 KB limit.',
+      });
+      return;
+    }
+    if (status === 400 || err instanceof SyntaxError) {
+      res.status(400).json({
+        error: 'invalid_json',
+        message: 'Request body must be valid JSON.',
+      });
+      return;
+    }
+    next(err);
+  }
+);
+
+app.all('/api/notify', (req: Request, res: Response) => {
+  void handleNotifyRequest(req, res);
 });
 
 const NO_HMR_VITE_CLIENT = `
