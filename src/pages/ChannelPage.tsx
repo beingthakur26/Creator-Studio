@@ -6,6 +6,7 @@ import { ChannelAssetsTab } from '@/src/components/channel/ChannelAssetsTab';
 import { ChannelCalendarView } from '@/src/components/channel/ChannelCalendarView';
 import { ChannelCompetitorsTab } from '@/src/components/channel/ChannelCompetitorsTab';
 import { ChannelIdeasPage } from '@/src/components/channel/ChannelIdeasPage';
+import { ChannelImportPage } from '@/src/components/channel/ChannelImportPage';
 import { ChannelOverviewPage, ChannelOverviewSkeleton } from '@/src/components/channel/ChannelOverviewPage';
 import { ChannelPublishedVideosPage } from '@/src/components/channel/ChannelPublishedVideosPage';
 import { ChannelSettingsTab } from '@/src/components/channel/ChannelSettingsTab';
@@ -197,4 +198,9 @@ export function ChannelAssetsRoute() {
 export function ChannelSettingsRoute() {
   const { channel } = useOutletContext<ChannelOutletContext>();
   return <ChannelSettingsTab channel={channel} />;
+}
+
+export function ChannelImportRoute() {
+  const { channel } = useOutletContext<ChannelOutletContext>();
+  return <ChannelImportPage channel={channel} />;
 }

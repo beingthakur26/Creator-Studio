@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ExternalLink, Globe, Mail, RefreshCw } from 'lucide-react';
+import { ArrowRight, ExternalLink, FileUp, Globe, Mail, RefreshCw } from 'lucide-react';
 import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { cacheLatestUploads, syncChannelFromYouTube } from '@/src/data/youtubeSync';
@@ -396,7 +396,7 @@ export function ChannelOverviewPage({
             </div>
           )}
 
-          {/* 5. Sync now + last synced */}
+          {/* 5. Sync now + Import from Notion + last synced */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
@@ -407,6 +407,13 @@ export function ChannelOverviewPage({
               <RefreshCw className={cn('w-3.5 h-3.5', (syncing || fetchingVideos) && 'animate-spin')} />
               {syncing ? 'Syncing…' : 'Sync now'}
             </button>
+            <Link
+              to={`/channel/${channel.id}/import`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
+              Import from Notion
+            </Link>
             <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
               Last synced: {channel.lastSyncedAt ? formatDateTime(channel.lastSyncedAt) : 'Never'}
             </span>

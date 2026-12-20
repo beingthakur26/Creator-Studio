@@ -10,6 +10,7 @@ import {
   ChannelCompetitorsRoute,
   ChannelIdeaDetailRoute,
   ChannelIdeasRoute,
+  ChannelImportRoute,
   ChannelOverviewRoute,
   ChannelPage,
   ChannelSettingsRoute,
@@ -70,6 +71,7 @@ function AuthGate() {
             <Route path="analytics" element={<ChannelAnalyticsRoute />} />
             <Route path="assets" element={<ChannelAssetsRoute />} />
             <Route path="settings" element={<ChannelSettingsRoute />} />
+            <Route path="import" element={<ChannelImportRoute />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="/video/:id" element={<LegacyVideoRedirect />} />
