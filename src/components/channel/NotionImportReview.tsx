@@ -11,13 +11,19 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  BATCH_TAG_OPTIONS,
+  PLANNED_DATE_MODE_LABELS,
+  TEMPLATE_DATABASES,
   buildPlanSummaryJson,
+  type DatabaseMatchMethod,
   type ImportAction,
   type ImportDestination,
   type ImportPlan,
   type ImportPlanItem,
   type ImportWarningKind,
+  type PlannedDateMode,
   type StageMappingConfig,
+  type TemplateDatabaseKey,
 } from '@/src/import';
 import { PIPELINE_STAGES } from '@/src/lib/constants';
 import { cn } from '@/src/lib/utils';
@@ -47,10 +53,20 @@ const WARNING_KIND_LABELS: Record<ImportWarningKind, string> = {
   unresolved_relation: 'Unresolved relation',
   unknown_status: 'Unknown status',
   date_conflict: 'Date conflict',
+  duplicate_date: 'Same planned date',
   duplicate_script: 'Duplicate script',
+  prefix_mismatch: 'VIDEO prefix mismatch',
+  language_mismatch: 'Language mismatch',
+  missing_database: 'Missing database',
   over_length: 'Over length',
   duplicate_video: 'Duplicate video',
   missing_field: 'Missing / bad field',
+};
+
+const MATCH_METHOD_LABELS: Record<DatabaseMatchMethod, string> = {
+  manual: 'Manual',
+  columns: 'By columns',
+  name: 'By name',
 };
 
 function formatFieldValue(val: string | number | boolean | null): string {
@@ -71,11 +87,98 @@ function downloadJsonFile(filename: string, data: Record<string, unknown>) {
   URL.revokeObjectURL(url);
 }
 
+function UnrecognizedCsvPanel({
+  unrecognizedCsvs,
+  onAssignCsv,
+}: {
+  unrecognizedCsvs: ImportPlan['unrecognizedCsvs'];
+  onAssignCsv: (databaseId: string, key: TemplateDatabaseKey | '') => void;
+}) {
+  if (unrecognizedCsvs.length === 0) return null;
+
+  return (
+    <section
+      aria-label="Unrecognized CSV files"
+      className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/15 p-4 space-y-3"
+    >
+      <div>
+        <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+          Unrecognized CSV files ({unrecognizedCsvs.length})
+        </h2>
+        <p className="text-xs text-slate-600 dark:text-slate-400">
+          Assign any unmatched CSV with rows to a known template database type to recompute the import plan live.
+        </p>
+      </div>
+      <div className="divide-y divide-amber-200/70 dark:divide-amber-900/40 rounded-lg border border-amber-200/80 dark:border-amber-900/50 bg-white dark:bg-[#13161C]">
+        {unrecognizedCsvs.map((csv) => (
+          <div key={csv.databaseId} className="p-3 flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1.5 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 break-all">
+                  {csv.fileName}
+                </span>
+                <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {csv.rowCount.toLocaleString()} row{csv.rowCount === 1 ? '' : 's'}
+                </span>
+                {csv.assignedTo && (
+                  <span className="inline-flex rounded px-1.5 py-0.5 text-[10px] font-medium bg-blue-500/12 text-blue-700 dark:text-blue-300">
+                    Manually assigned
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {csv.headers.map((h) => (
+                  <span
+                    key={h}
+                    className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0D11] px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300"
+                  >
+                    {h}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="shrink-0">
+              <label htmlFor={`assign-csv-${csv.databaseId}`} className="sr-only">
+                Assign {csv.fileName} to database type
+              </label>
+              <select
+                id={`assign-csv-${csv.databaseId}`}
+                value={csv.assignedTo}
+                onChange={(e) => onAssignCsv(csv.databaseId, e.target.value as TemplateDatabaseKey | '')}
+                className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 text-xs min-w-[210px]"
+              >
+                <option value="">Unassigned (ignore)</option>
+                {TEMPLATE_DATABASES.map((spec) => (
+                  <option key={spec.key} value={spec.key}>
+                    {spec.expectedName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function NotionImportReview({
   plan,
+  plannedDateMode,
+  onPlannedDateModeChange,
   planWindowStart,
   planWindowEnd,
   onPlanWindowChange,
+  onAssignCsv,
+  dateOverrides,
+  onChangeDateOverride,
+  onResetDateOverride,
+  scriptVideoOverrides,
+  onChangeScriptVideoOverride,
+  batchTagOverrides,
+  onChangeBatchTagOverride,
+  applyNotionLanguage,
+  onToggleApplyNotionLanguage,
   stageMapping,
   onStageMappingChange,
   extraNotePageIds,
@@ -91,9 +194,21 @@ export function NotionImportReview({
   onBackToPreview,
 }: {
   plan: ImportPlan;
+  plannedDateMode: PlannedDateMode;
+  onPlannedDateModeChange: (mode: PlannedDateMode) => void;
   planWindowStart: string;
   planWindowEnd: string;
   onPlanWindowChange: (start: string, end: string) => void;
+  onAssignCsv: (databaseId: string, key: TemplateDatabaseKey | '') => void;
+  dateOverrides: Record<string, string | null>;
+  onChangeDateOverride: (videoKey: string, date: string | null) => void;
+  onResetDateOverride: (videoKey: string) => void;
+  scriptVideoOverrides: Record<string, string>;
+  onChangeScriptVideoOverride: (scriptItemId: string, value: string) => void;
+  batchTagOverrides: Record<string, string>;
+  onChangeBatchTagOverride: (videoKey: string, value: string) => void;
+  applyNotionLanguage: boolean;
+  onToggleApplyNotionLanguage: (checked: boolean) => void;
   stageMapping: StageMappingConfig;
   onStageMappingChange: (next: StageMappingConfig) => void;
   extraNotePageIds: Set<string>;
@@ -209,12 +324,16 @@ export function NotionImportReview({
                   </span>
                 </div>
                 <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                  {db.found ? `${db.rowCount} rows` : 'Missing'}
+                  {db.found
+                    ? `${db.rowCount} rows${db.matchedBy ? ` · ${MATCH_METHOD_LABELS[db.matchedBy]}` : ''}`
+                    : 'Missing'}
                 </span>
               </li>
             ))}
           </ul>
         </section>
+
+        <UnrecognizedCsvPanel unrecognizedCsvs={plan.unrecognizedCsvs} onAssignCsv={onAssignCsv} />
       </div>
     );
   }
@@ -268,9 +387,17 @@ export function NotionImportReview({
       {/* Destination count cards */}
       <section aria-label="Import counts by destination" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         {[
-          { label: 'Ideas / Videos', value: plan.counts.ideas + plan.counts.derivativeShorts, sub: plan.counts.derivativeShorts > 0 ? `${plan.counts.derivativeShorts} Shorts` : undefined },
+          {
+            label: 'Ideas / Videos',
+            value: plan.counts.ideas + plan.counts.derivativeShorts,
+            sub: plan.counts.derivativeShorts > 0 ? `${plan.counts.derivativeShorts} Shorts` : undefined,
+          },
           { label: 'Scripts', value: plan.counts.scripts },
-          { label: 'Research links', value: plan.counts.researchLinks },
+          {
+            label: 'Research links',
+            value: plan.counts.researchLinks,
+            sub: `${plan.researchSummary.rowsLinked}/${plan.researchSummary.rowsFound} rows linked`,
+          },
           { label: 'Competitors', value: plan.counts.competitors },
           { label: 'Notes', value: plan.counts.notes },
           { label: 'Channel settings', value: plan.counts.channelFields },
@@ -298,9 +425,14 @@ export function NotionImportReview({
 
       {/* Template Checklist */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-3">
-        <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-          Template databases checklist
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Template databases checklist
+          </h2>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Detected by column headers first, falling back to database name.
+          </p>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
           {plan.detectedDatabases.map((db) => (
             <div
@@ -320,49 +452,91 @@ export function NotionImportReview({
                   {!db.found
                     ? 'Not found'
                     : db.isEmpty
-                    ? 'Empty (0 rows)'
-                    : `${db.rowCount} rows${db.usedAllCsv ? ' · _all.csv' : ''}${
+                    ? `Empty (0 rows)${db.matchedBy ? ` · ${MATCH_METHOD_LABELS[db.matchedBy]}` : ''}`
+                    : `${db.rowCount} rows${db.matchedBy ? ` · ${MATCH_METHOD_LABELS[db.matchedBy]}` : ''}${
+                        db.usedAllCsv ? ' · _all.csv' : ''
+                      }${
                         db.duplicateLinkedViewsIgnored > 0
                           ? ` · ${db.duplicateLinkedViewsIgnored} dup view${db.duplicateLinkedViewsIgnored === 1 ? '' : 's'} skipped`
                           : ''
                       }`}
                 </p>
+                {db.key === 'research' && db.found && !db.isEmpty && (
+                  <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
+                    {plan.researchSummary.rowsFound} found · {plan.researchSummary.rowsLinked} linked to a video
+                  </p>
+                )}
+                {db.preferredFileName && (
+                  <p className="text-[10px] font-mono text-slate-400 dark:text-slate-500 truncate" title={db.preferredFileName}>
+                    {db.preferredFileName}
+                  </p>
+                )}
               </div>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Plan window + Editable stage mapping */}
+      {/* Unrecognized CSV files */}
+      <UnrecognizedCsvPanel unrecognizedCsvs={plan.unrecognizedCsvs} onAssignCsv={onAssignCsv} />
+
+      {/* Planned dates mode + plan window + Editable stage mapping */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-wrap items-end gap-3">
             <div>
-              <label htmlFor="plan-window-start" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Plan window start
+              <label htmlFor="planned-date-mode" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                Planned dates mode
               </label>
-              <input
-                id="plan-window-start"
-                type="date"
-                value={planWindowStart}
-                onChange={(e) => onPlanWindowChange(e.target.value, planWindowEnd)}
-                className="h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 text-xs font-mono"
-              />
+              <select
+                id="planned-date-mode"
+                value={plannedDateMode}
+                onChange={(e) => onPlannedDateModeChange(e.target.value as PlannedDateMode)}
+                className="h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 text-xs min-w-[240px]"
+              >
+                {(['none', 'scheduled_or_published', 'within_window'] as PlannedDateMode[]).map((mode) => (
+                  <option key={mode} value={mode}>
+                    {PLANNED_DATE_MODE_LABELS[mode]}
+                  </option>
+                ))}
+              </select>
             </div>
-            <div>
-              <label htmlFor="plan-window-end" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Plan window end
-              </label>
-              <input
-                id="plan-window-end"
-                type="date"
-                value={planWindowEnd}
-                onChange={(e) => onPlanWindowChange(planWindowStart, e.target.value)}
-                className="h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 text-xs font-mono"
-              />
-            </div>
+
+            {plannedDateMode === 'within_window' && (
+              <>
+                <div>
+                  <label htmlFor="plan-window-start" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Plan window start
+                  </label>
+                  <input
+                    id="plan-window-start"
+                    type="date"
+                    value={planWindowStart}
+                    onChange={(e) => onPlanWindowChange(e.target.value, planWindowEnd)}
+                    className="h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="plan-window-end" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Plan window end
+                  </label>
+                  <input
+                    id="plan-window-end"
+                    type="date"
+                    value={planWindowEnd}
+                    onChange={(e) => onPlanWindowChange(planWindowStart, e.target.value)}
+                    className="h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 text-xs font-mono"
+                  />
+                </div>
+              </>
+            )}
+
             <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-xs pb-1">
-              Dates outside this window stay empty unless status is Scheduled or Published (written to notes instead).
+              {plannedDateMode === 'none'
+                ? 'All videos import unscheduled unless you set a manual date override below.'
+                : plannedDateMode === 'scheduled_or_published'
+                ? 'Only Scheduled or Published videos keep their Notion date.'
+                : 'Dates outside the window stay empty unless status is Scheduled or Published.'}
             </p>
           </div>
 
@@ -556,6 +730,12 @@ export function NotionImportReview({
           </div>
         </div>
 
+        <datalist id="notion-batch-tag-options">
+          {BATCH_TAG_OPTIONS.map((tag) => (
+            <option key={tag} value={tag} />
+          ))}
+        </datalist>
+
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-xs border-collapse">
             <thead>
@@ -568,6 +748,15 @@ export function NotionImportReview({
                 </th>
                 <th scope="col" className="px-3 py-2.5 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
                   Destination
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  Batch tag
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  Planned date / Linked video
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  Date source
                 </th>
                 <th scope="col" className="px-3 py-2.5 font-semibold text-slate-700 dark:text-slate-300">
                   Mapped fields
@@ -583,7 +772,7 @@ export function NotionImportReview({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
               {visibleItems.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={9} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
                     No items match the current filters.
                   </td>
                 </tr>
@@ -592,6 +781,22 @@ export function NotionImportReview({
                   const isExpanded = expandedRows.has(item.id);
                   const act = effectiveAction(item);
                   const fieldEntries = Object.entries(item.mappedShortFields);
+                  const vd = item.videoData;
+                  const sd = item.scriptData;
+                  const hasDateOverride = vd
+                    ? Object.prototype.hasOwnProperty.call(dateOverrides, vd.key)
+                    : false;
+                  const effectiveScriptLinkValue = sd
+                    ? Object.prototype.hasOwnProperty.call(scriptVideoOverrides, sd.key)
+                      ? scriptVideoOverrides[sd.key]
+                      : sd.defaultLinkedVideoValue
+                    : '';
+                  const effectiveBatchTag = vd
+                    ? Object.prototype.hasOwnProperty.call(batchTagOverrides, vd.key)
+                      ? batchTagOverrides[vd.key]
+                      : vd.batchTag || ''
+                    : '';
+
                   return (
                     <tr
                       key={item.id}
@@ -609,16 +814,66 @@ export function NotionImportReview({
                           onChange={() => onToggleItemSelected(item.id)}
                         />
                       </td>
-                      <td className="px-3 py-2.5 max-w-[240px]">
+                      <td className="px-3 py-2.5 min-w-[210px] max-w-[280px]">
                         <p className="font-medium text-slate-900 dark:text-slate-100 break-words">
                           {item.title}
                         </p>
                         <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
                           {item.sourceDatabase}
                         </p>
+
+                        {/* Production merge summary directly visible on video rows */}
+                        {vd && (
+                          <div className="mt-1.5 text-[11px] rounded border px-2 py-1 space-y-0.5 border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-[#0B0D11]">
+                            {vd.productionMerged ? (
+                              <>
+                                <p className="font-medium text-emerald-700 dark:text-emerald-400">
+                                  Production merged ({vd.productionMerged.matchedCount} row
+                                  {vd.productionMerged.matchedCount === 1 ? '' : 's'})
+                                </p>
+                                <p className="text-slate-600 dark:text-slate-300">
+                                  Stage: {vd.productionMerged.stage || '—'}
+                                  {vd.productionMerged.qaStatus
+                                    ? ` · QA: ${vd.productionMerged.qaStatus}`
+                                    : ''}
+                                </p>
+                                {vd.productionMerged.notes && (
+                                  <p className="text-slate-500 dark:text-slate-400 line-clamp-2 break-words">
+                                    Notes: {vd.productionMerged.notes}
+                                  </p>
+                                )}
+                              </>
+                            ) : (
+                              <p className="text-slate-400 dark:text-slate-500">Production: not merged</p>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Channel language decision checkbox inside channel settings item */}
+                        {item.destination === 'channel_settings' && plan.channelLanguageDecision && (
+                          <div className="mt-2 rounded-lg border border-cyan-200 dark:border-cyan-800/60 bg-cyan-50/70 dark:bg-cyan-950/20 p-2 space-y-1.5 text-[11px]">
+                            <p className="font-medium text-cyan-900 dark:text-cyan-200">
+                              Notion language: {plan.channelLanguageDecision.notionLanguage} / Channel language:{' '}
+                              {plan.channelLanguageDecision.channelLanguage || '(not set)'}
+                            </p>
+                            <label className="inline-flex items-start gap-2 cursor-pointer text-cyan-950 dark:text-cyan-100">
+                              <input
+                                type="checkbox"
+                                checked={applyNotionLanguage}
+                                onChange={(e) => onToggleApplyNotionLanguage(e.target.checked)}
+                                className="mt-0.5"
+                              />
+                              <span>
+                                Set the channel language to {plan.channelLanguageDecision.notionLanguage}
+                              </span>
+                            </label>
+                          </div>
+                        )}
+
                         {item.duplicateMatch && (
-                          <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">
-                            Matches &ldquo;{item.duplicateMatch.videoTitle}&rdquo; ({item.duplicateMatch.reason === 'youtube_url' ? 'URL' : 'title'})
+                          <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                            Matches &ldquo;{item.duplicateMatch.videoTitle}&rdquo; (
+                            {item.duplicateMatch.reason === 'youtube_url' ? 'URL' : 'title'})
                           </p>
                         )}
                       </td>
@@ -632,7 +887,104 @@ export function NotionImportReview({
                           {DESTINATION_LABELS[item.destination]}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 min-w-[220px]">
+
+                      {/* Editable Batch tag column */}
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        {vd ? (
+                          <input
+                            type="text"
+                            list="notion-batch-tag-options"
+                            aria-label={`Batch tag for ${item.title}`}
+                            value={effectiveBatchTag}
+                            placeholder="None"
+                            onChange={(e) => onChangeBatchTagOverride(vd.key, e.target.value)}
+                            className="h-7 w-28 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2 text-xs"
+                          />
+                        ) : (
+                          <span className="text-slate-300 dark:text-slate-600">—</span>
+                        )}
+                      </td>
+
+                      {/* Planned date picker (videos) or Linked video dropdown (scripts) */}
+                      <td className="px-3 py-2.5 min-w-[200px]">
+                        {vd ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="date"
+                              aria-label={`Planned date for ${item.title}`}
+                              value={vd.publishAt ? vd.publishAt.slice(0, 10) : ''}
+                              onChange={(e) =>
+                                onChangeDateOverride(vd.key, e.target.value ? e.target.value : null)
+                              }
+                              className="h-7 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-1.5 text-[11px] font-mono"
+                            />
+                            {(vd.publishAt || hasDateOverride) && (
+                              <button
+                                type="button"
+                                onClick={() => onChangeDateOverride(vd.key, null)}
+                                className="h-7 px-2 rounded border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                Clear
+                              </button>
+                            )}
+                            {hasDateOverride && (
+                              <button
+                                type="button"
+                                onClick={() => onResetDateOverride(vd.key)}
+                                className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        ) : sd ? (
+                          <div className="space-y-1">
+                            <label htmlFor={`script-link-${sd.key}`} className="sr-only">
+                              Linked video for {item.title}
+                            </label>
+                            <select
+                              id={`script-link-${sd.key}`}
+                              value={effectiveScriptLinkValue}
+                              onChange={(e) => onChangeScriptVideoOverride(sd.key, e.target.value)}
+                              className="h-7 w-full max-w-[240px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-1.5 text-[11px]"
+                            >
+                              <option value="">Unlinked</option>
+                              {plan.videoLinkOptions.planned.length > 0 && (
+                                <optgroup label="Videos in this plan">
+                                  {plan.videoLinkOptions.planned.map((v) => (
+                                    <option key={v.key} value={`plan:${v.key}`}>
+                                      {v.title}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              )}
+                              {plan.videoLinkOptions.existing.length > 0 && (
+                                <optgroup label="Existing channel videos">
+                                  {plan.videoLinkOptions.existing.map((v) => (
+                                    <option key={v.id} value={`existing:${v.id}`}>
+                                      {v.title}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              )}
+                            </select>
+                            {sd.linkedVideoOverridden && (
+                              <p className="text-[10px] text-blue-600 dark:text-blue-400">
+                                Manual selection
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-300 dark:text-slate-600">—</span>
+                        )}
+                      </td>
+
+                      {/* Explicit Date source column */}
+                      <td className="px-3 py-2.5 max-w-[200px] text-[11px] text-slate-600 dark:text-slate-300 break-words">
+                        {vd ? vd.dateSource || 'None' : <span className="text-slate-300 dark:text-slate-600">—</span>}
+                      </td>
+
+                      <td className="px-3 py-2.5 min-w-[180px]">
                         <button
                           type="button"
                           onClick={() => toggleRowExpanded(item.id)}
@@ -643,7 +995,7 @@ export function NotionImportReview({
                           {isExpanded ? 'Hide fields' : `${fieldEntries.length} fields`}
                         </button>
                         {!isExpanded && fieldEntries.length > 0 && (
-                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[280px]">
+                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[220px]">
                             {fieldEntries
                               .slice(0, 3)
                               .map(([k, v]) => `${k}: ${formatFieldValue(v)}`)
@@ -667,7 +1019,15 @@ export function NotionImportReview({
                                 {item.channelFields.map((cf) => (
                                   <div key={cf.field} className="text-[11px]">
                                     <span className="font-semibold text-slate-700 dark:text-slate-300">
-                                      {cf.label} ({cf.mode === 'fill' ? 'Fill empty field' : 'Append to extraNotes'}):
+                                      {cf.label} (
+                                      {cf.mode === 'fill'
+                                        ? 'Fill empty field'
+                                        : cf.mode === 'overwrite'
+                                        ? 'Overwrite (approved)'
+                                        : cf.mode === 'skip_empty'
+                                        ? 'Leave unchanged'
+                                        : 'Append to extraNotes'}
+                                      ):
                                     </span>
                                     <p className="text-slate-600 dark:text-slate-400 whitespace-pre-wrap break-words">
                                       {cf.proposedValue.slice(0, 300)}

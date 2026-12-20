@@ -17,6 +17,17 @@ export const MIN_REQUIRED_DATABASES = 3;
 export const DEFAULT_PLAN_WINDOW_START = '2026-12-21';
 export const DEFAULT_PLAN_WINDOW_END = '2027-01-19';
 
+export type PlannedDateMode = 'none' | 'scheduled_or_published' | 'within_window';
+export const DEFAULT_PLANNED_DATE_MODE: PlannedDateMode = 'none';
+
+export const PLANNED_DATE_MODE_LABELS: Record<PlannedDateMode, string> = {
+  none: 'None, import all as unscheduled',
+  scheduled_or_published: 'Only Scheduled or Published items',
+  within_window: 'Within the plan window',
+};
+
+export const BATCH_TAG_OPTIONS = ['Launch slate', 'Shortlist'] as const;
+
 export const LIMITS = {
   VIDEO_ANGLE_MAX: 500,
   VIDEO_PILLAR_MAX: 60,
@@ -45,6 +56,8 @@ export type TemplateDatabaseKey =
   | 'performance'
   | 'assets';
 
+export type DatabaseMatchMethod = 'manual' | 'columns' | 'name';
+
 export const TEMPLATE_DATABASES: { key: TemplateDatabaseKey; expectedName: string }[] = [
   { key: 'topics', expectedName: '01 — Topic Ideas' },
   { key: 'scripts', expectedName: '02 — Script Library' },
@@ -54,6 +67,21 @@ export const TEMPLATE_DATABASES: { key: TemplateDatabaseKey; expectedName: strin
   { key: 'performance', expectedName: '06 — Performance Log' },
   { key: 'assets', expectedName: '07 — Brand Asset Library' },
 ];
+
+/**
+ * Required column header signatures for column-first database detection.
+ * Performance and Assets use unique header combinations if present, else fall back to name.
+ */
+export const DATABASE_REQUIRED_HEADERS: Record<
+  Exclude<TemplateDatabaseKey, 'performance' | 'assets'>,
+  readonly string[]
+> = {
+  topics: ['Topic', 'Content Pillar', 'Hook'],
+  scripts: ['Script Title', 'Script Status'],
+  research: ['Research Title', 'Source URL', 'Reliability'],
+  production: ['Task / Video', 'Production Stage'],
+  publishing: ['Video Title', 'Publishing Status'],
+};
 
 export const MAPPED_COLUMNS: Record<TemplateDatabaseKey, readonly string[]> = {
   topics: [
@@ -95,6 +123,7 @@ export const MAPPED_COLUMNS: Record<TemplateDatabaseKey, readonly string[]> = {
     'Evidence Summary',
   ],
   production: [
+    'Task / Video',
     'Name',
     'Title',
     'Project',
@@ -108,6 +137,7 @@ export const MAPPED_COLUMNS: Record<TemplateDatabaseKey, readonly string[]> = {
     'Deadline',
   ],
   publishing: [
+    'Video Title',
     'Title',
     'Name',
     'Platform',
@@ -199,7 +229,11 @@ export type ImportWarningKind =
   | 'unresolved_relation'
   | 'unknown_status'
   | 'date_conflict'
+  | 'duplicate_date'
   | 'duplicate_script'
+  | 'prefix_mismatch'
+  | 'language_mismatch'
+  | 'missing_database'
   | 'over_length'
   | 'duplicate_video'
   | 'missing_field';
@@ -217,12 +251,22 @@ export interface DetectedDatabaseInfo {
   key: TemplateDatabaseKey;
   expectedName: string;
   found: boolean;
+  matchedBy: DatabaseMatchMethod | null;
   preferredFileName: string | null;
   usedAllCsv: boolean;
   rowCount: number;
   isEmpty: boolean;
   duplicateLinkedViewsIgnored: number;
   databaseId: string | null;
+}
+
+export interface UnrecognizedCsvInfo {
+  databaseId: string;
+  fileName: string;
+  rawPath: string;
+  rowCount: number;
+  headers: string[];
+  assignedTo: TemplateDatabaseKey | '';
 }
 
 export interface UnmappedColumnsEntry {
@@ -240,12 +284,36 @@ export interface NotImportedEntry {
 }
 
 export interface ChannelFieldPlan {
-  field: 'pillars' | 'bibleDetails.language' | 'bibleDetails.targetAudience' | 'bibleDetails.thumbnailStyle' | 'bibleDetails.extraNotes';
+  field:
+    | 'pillars'
+    | 'bibleDetails.language'
+    | 'bibleDetails.targetAudience'
+    | 'bibleDetails.thumbnailStyle'
+    | 'bibleDetails.extraNotes';
   label: string;
-  mode: 'fill' | 'append_extra_notes' | 'skip_empty';
+  mode: 'fill' | 'overwrite' | 'append_extra_notes' | 'skip_empty';
   existingValue: string;
   proposedValue: string;
   truncated?: boolean;
+}
+
+export interface ChannelLanguageDecision {
+  notionLanguage: string;
+  channelLanguage: string;
+  differs: boolean;
+  applyNotionLanguage: boolean;
+}
+
+export interface ProductionMergeSummary {
+  matchedCount: number;
+  sourceNames: string[];
+  stage?: string;
+  mappedStage?: PipelineStage;
+  qaStatus?: string;
+  assetStatus?: string;
+  notes?: string;
+  startDate?: string;
+  deadline?: string;
 }
 
 export interface PlannedVideoData {
@@ -254,6 +322,7 @@ export interface PlannedVideoData {
   hook?: string;
   angle?: string;
   pillar?: string;
+  batchTag?: string;
   priority: PriorityLevel;
   format?: VideoFormat;
   targetLength?: number;
@@ -261,11 +330,14 @@ export interface PlannedVideoData {
   stage: PipelineStage;
   publishAt?: string;
   publishedAt?: string;
+  dateSource?: string;
+  withheldDateNote?: string;
   youtubeUrl?: string;
   tags: string[];
   notes: string;
   editNotes: string;
   researchLinks: VideoResearchLink[];
+  productionMerged?: ProductionMergeSummary;
   matchedExistingVideoId?: string;
   matchedExistingTitle?: string;
   matchReason?: 'youtube_url' | 'title';
@@ -280,7 +352,11 @@ export interface PlannedScriptData {
   key: string;
   title: string;
   videoKey: string | null;
+  existingVideoId?: string | null;
   videoTitle: string | null;
+  linkedVideoKind: 'plan' | 'existing' | 'none';
+  linkedVideoOverridden?: boolean;
+  defaultLinkedVideoValue: string;
   body: string;
   bodyLength: number;
   language?: string;
@@ -371,6 +447,8 @@ export interface ImportPlanCounts {
   ideas: number;
   derivativeShorts: number;
   scripts: number;
+  researchRowsFound: number;
+  researchRowsLinked: number;
   researchLinks: number;
   competitors: number;
   notes: number;
@@ -385,11 +463,23 @@ export interface ImportPlan {
   templateDetected: boolean;
   foundDatabaseCount: number;
   detectedDatabases: DetectedDatabaseInfo[];
+  unrecognizedCsvs: UnrecognizedCsvInfo[];
+  plannedDateMode: PlannedDateMode;
   planWindow: {
     start: string;
     end: string;
   };
   stageMapping: StageMappingConfig;
+  channelLanguageDecision: ChannelLanguageDecision | null;
+  researchSummary: {
+    rowsFound: number;
+    rowsLinked: number;
+    totalLinks: number;
+  };
+  videoLinkOptions: {
+    planned: { key: string; title: string }[];
+    existing: { id: string; title: string }[];
+  };
   summaryText: string;
   counts: ImportPlanCounts;
   items: ImportPlanItem[];
@@ -415,8 +505,14 @@ export interface AnalyzeOptions {
     };
   };
   existingVideos: Pick<Video, 'id' | 'title' | 'stage' | 'youtubeUrl'>[];
+  manualDbAssignments?: Record<string, TemplateDatabaseKey | ''>;
+  plannedDateMode?: PlannedDateMode;
   planWindowStart?: string;
   planWindowEnd?: string;
+  dateOverrides?: Record<string, string | null>;
+  scriptVideoOverrides?: Record<string, string>;
+  batchTagOverrides?: Record<string, string>;
+  applyNotionLanguage?: boolean;
   stageMapping?: StageMappingConfig;
   extraNotePageIds?: string[];
   chosenScriptByGroup?: Record<string, string>;
@@ -1025,34 +1121,153 @@ function findPageByName(pages: NotionPage[], expectedName: string): NotionPage |
 }
 
 // ============================================================================
-// Template Detection (Pure)
+// Batch Tag & VIDEO Prefix Helpers
 // ============================================================================
 
-export function detectTemplateDatabases(parsed: NotionImportResult): {
+export function detectBatchTag(title: string): string | undefined {
+  const trimmed = title.trim();
+  if (/^[A-Z]+-N\d+/.test(trimmed)) return 'Launch slate';
+  if (/^[A-Z]+-\d+/.test(trimmed)) return 'Shortlist';
+  return undefined;
+}
+
+export function extractVideoPrefix(text: string): { normalized: string; display: string } | null {
+  const m = /\bVIDEO\s*0*(\d+)\b/i.exec(text);
+  if (!m) return null;
+  const num = Number(m[1]);
+  if (!Number.isFinite(num)) return null;
+  return {
+    normalized: `VIDEO ${num}`,
+    display: m[0].replace(/\s+/g, ' ').toUpperCase(),
+  };
+}
+
+// ============================================================================
+// Template Detection (Columns first, name fallback, manual override)
+// ============================================================================
+
+function matchDatabaseByColumns(headers: string[]): TemplateDatabaseKey | null {
+  const normSet = new Set(headers.map((h) => normalizeText(h)).filter(Boolean));
+  const hasAll = (required: readonly string[]) =>
+    required.every((col) => normSet.has(normalizeText(col)));
+
+  // Check primary 5 databases by exact required columns
+  if (hasAll(DATABASE_REQUIRED_HEADERS.topics)) return 'topics';
+  if (hasAll(DATABASE_REQUIRED_HEADERS.scripts)) return 'scripts';
+  if (hasAll(DATABASE_REQUIRED_HEADERS.research)) return 'research';
+  if (hasAll(DATABASE_REQUIRED_HEADERS.production)) return 'production';
+  if (hasAll(DATABASE_REQUIRED_HEADERS.publishing)) return 'publishing';
+
+  // Performance: unique analytics headers (avoiding overlap with publishing/scripts/production)
+  const hasViews = normSet.has('views') || normSet.has('total views');
+  const hasAnalyticsSignal =
+    normSet.has('ctr') ||
+    normSet.has('impressions') ||
+    normSet.has('watch time') ||
+    normSet.has('watch time (hrs)') ||
+    normSet.has('watch time (hours)') ||
+    normSet.has('avg view duration') ||
+    normSet.has('average view duration') ||
+    normSet.has('retention');
+  if (hasViews && hasAnalyticsSignal) return 'performance';
+
+  // Assets: unique brand-asset / rights headers
+  const hasAssetName =
+    normSet.has('asset name') || normSet.has('asset title') || normSet.has('asset');
+  const hasAssetSignal =
+    normSet.has('license') ||
+    normSet.has('license / rights') ||
+    normSet.has('rights') ||
+    normSet.has('rights status') ||
+    normSet.has('usage rights') ||
+    normSet.has('asset type');
+  if (hasAssetName && hasAssetSignal) return 'assets';
+
+  return null;
+}
+
+function matchDatabaseByName(db: NotionDatabase, expectedName: string): boolean {
+  const target = normalizeDbName(expectedName);
+  const n = normalizeDbName(db.name);
+  return n === target || n.startsWith(target);
+}
+
+function pickPreferredCandidate(candidates: NotionDatabase[]): NotionDatabase {
+  const nonEmpty = candidates.filter((db) => db.rows.length > 0);
+  const allCsvMatches = nonEmpty.filter((db) => /_all\.csv$/i.test(db.rawPath));
+  if (allCsvMatches.length > 0) return allCsvMatches[0];
+  if (nonEmpty.length > 0) return nonEmpty[0];
+  return candidates[0];
+}
+
+export function detectTemplateDatabases(
+  parsed: NotionImportResult,
+  manualDbAssignments: Record<string, TemplateDatabaseKey | ''> = {}
+): {
   detected: DetectedDatabaseInfo[];
   dbByKey: Partial<Record<TemplateDatabaseKey, NotionDatabase>>;
+  unrecognizedCsvs: UnrecognizedCsvInfo[];
   foundCount: number;
   linkedViewDuplicates: string[];
   emptyDatabases: string[];
 } {
+  const assignedKeyByDbId = new Map<string, { key: TemplateDatabaseKey; method: DatabaseMatchMethod }>();
+  const candidatesByKey = new Map<TemplateDatabaseKey, NotionDatabase[]>();
+
+  const pushCandidate = (key: TemplateDatabaseKey, db: NotionDatabase, method: DatabaseMatchMethod) => {
+    const list = candidatesByKey.get(key) || [];
+    list.push(db);
+    candidatesByKey.set(key, list);
+    assignedKeyByDbId.set(db.id, { key, method });
+  };
+
+  // Pass 1: manual overrides from the user
+  for (const db of parsed.databases) {
+    const manualKey = manualDbAssignments[db.id];
+    if (manualKey) {
+      pushCandidate(manualKey, db, 'manual');
+    }
+  }
+
+  // Pass 2: column-based detection for unassigned CSVs
+  for (const db of parsed.databases) {
+    if (assignedKeyByDbId.has(db.id)) continue;
+    const colKey = matchDatabaseByColumns(db.headers);
+    if (colKey) {
+      pushCandidate(colKey, db, 'columns');
+    }
+  }
+
+  // Pass 3: name-based fallback ONLY for keys without a manual/column match
+  for (const spec of TEMPLATE_DATABASES) {
+    const existing = candidatesByKey.get(spec.key);
+    if (existing && existing.some((d) => d.rows.length > 0)) continue;
+    const nameMatches = parsed.databases.filter(
+      (db) => !assignedKeyByDbId.has(db.id) && matchDatabaseByName(db, spec.expectedName)
+    );
+    if (nameMatches.length > 0) {
+      for (const db of nameMatches) {
+        pushCandidate(spec.key, db, 'name');
+      }
+    }
+  }
+
   const detected: DetectedDatabaseInfo[] = [];
   const dbByKey: Partial<Record<TemplateDatabaseKey, NotionDatabase>> = {};
   const linkedViewDuplicates: string[] = [];
   const emptyDatabases: string[] = [];
+  const usedOrDupDbIds = new Set<string>();
   let foundCount = 0;
 
   for (const spec of TEMPLATE_DATABASES) {
-    const target = normalizeDbName(spec.expectedName);
-    const matching = parsed.databases.filter((db) => {
-      const n = normalizeDbName(db.name);
-      return n === target || n.startsWith(target);
-    });
+    const matching = candidatesByKey.get(spec.key) || [];
 
     if (matching.length === 0) {
       detected.push({
         key: spec.key,
         expectedName: spec.expectedName,
         found: false,
+        matchedBy: null,
         preferredFileName: null,
         usedAllCsv: false,
         rowCount: 0,
@@ -1064,25 +1279,30 @@ export function detectTemplateDatabases(parsed: NotionImportResult): {
     }
 
     foundCount++;
-    const nonEmpty = matching.filter((db) => db.rows.length > 0);
-    const allCsvMatches = nonEmpty.filter((db) => /_all\.csv$/i.test(db.rawPath));
-    const orderedCandidates =
-      allCsvMatches.length > 0
-        ? [...allCsvMatches, ...nonEmpty.filter((d) => !/_all\.csv$/i.test(d.rawPath))]
-        : [...nonEmpty, ...matching.filter((d) => d.rows.length === 0)];
-
-    const chosen = orderedCandidates[0];
+    // Prefer manual over columns over name, and _all.csv within the same priority
+    const priorityOf = (db: NotionDatabase) => {
+      const m = assignedKeyByDbId.get(db.id)?.method;
+      const methodRank = m === 'manual' ? 3 : m === 'columns' ? 2 : 1;
+      const allRank = /_all\.csv$/i.test(db.rawPath) ? 1 : 0;
+      const nonEmptyRank = db.rows.length > 0 ? 1 : 0;
+      return nonEmptyRank * 100 + methodRank * 10 + allRank;
+    };
+    const ordered = [...matching].sort((a, b) => priorityOf(b) - priorityOf(a));
+    const chosen = ordered[0] || pickPreferredCandidate(matching);
     const chosenSig = headerSignature(chosen.headers);
+    const chosenMethod = assignedKeyByDbId.get(chosen.id)?.method || 'name';
+    usedOrDupDbIds.add(chosen.id);
     let dupIgnored = 0;
 
     for (const candidate of matching) {
       if (candidate.id === chosen.id) continue;
-      if (candidate.rows.length === 0) {
-        continue;
-      }
+      if (candidate.rows.length === 0) continue;
       if (headerSignature(candidate.headers) === chosenSig) {
         dupIgnored++;
+        usedOrDupDbIds.add(candidate.id);
         linkedViewDuplicates.push(candidate.rawPath);
+      } else if (manualDbAssignments[candidate.id]) {
+        // User explicitly assigned another CSV with different headers — leave visible in unrecognizedCsvs
       }
     }
 
@@ -1096,6 +1316,7 @@ export function detectTemplateDatabases(parsed: NotionImportResult): {
       key: spec.key,
       expectedName: spec.expectedName,
       found: true,
+      matchedBy: chosenMethod,
       preferredFileName: chosen.rawPath.split('/').pop() || chosen.rawPath,
       usedAllCsv: /_all\.csv$/i.test(chosen.rawPath),
       rowCount: chosen.rows.length,
@@ -1105,7 +1326,25 @@ export function detectTemplateDatabases(parsed: NotionImportResult): {
     });
   }
 
-  return { detected, dbByKey, foundCount, linkedViewDuplicates, emptyDatabases };
+  // Build unrecognized CSV list: every CSV with rows that wasn't matched (or was manually assigned so user can adjust/clear)
+  const unrecognizedCsvs: UnrecognizedCsvInfo[] = [];
+  for (const db of parsed.databases) {
+    if (db.rows.length === 0) continue;
+    const isManuallyAssigned = Boolean(manualDbAssignments[db.id]);
+    const isAutoMatchedOrDup = usedOrDupDbIds.has(db.id) && !isManuallyAssigned;
+    if (isAutoMatchedOrDup) continue;
+    // If it was auto-matched to a key's non-chosen duplicate with different headers, still surface it
+    unrecognizedCsvs.push({
+      databaseId: db.id,
+      fileName: db.rawPath.split('/').pop() || db.name,
+      rawPath: db.rawPath,
+      rowCount: db.rows.length,
+      headers: db.headers,
+      assignedTo: manualDbAssignments[db.id] || '',
+    });
+  }
+
+  return { detected, dbByKey, unrecognizedCsvs, foundCount, linkedViewDuplicates, emptyDatabases };
 }
 
 // ============================================================================
@@ -1116,11 +1355,17 @@ export function analyzeNotionExport(
   parsed: NotionImportResult,
   options: AnalyzeOptions
 ): ImportPlan {
+  const plannedDateMode: PlannedDateMode = options.plannedDateMode || DEFAULT_PLANNED_DATE_MODE;
   const planWindowStart = options.planWindowStart || DEFAULT_PLAN_WINDOW_START;
   const planWindowEnd = options.planWindowEnd || DEFAULT_PLAN_WINDOW_END;
   const stageMapping: StageMappingConfig = options.stageMapping || DEFAULT_STAGE_MAPPING;
   const extraNotePageIdSet = new Set(options.extraNotePageIds || []);
   const chosenScriptByGroup = options.chosenScriptByGroup || {};
+  const manualDbAssignments = options.manualDbAssignments || {};
+  const dateOverrides = options.dateOverrides || {};
+  const scriptVideoOverrides = options.scriptVideoOverrides || {};
+  const batchTagOverrides = options.batchTagOverrides || {};
+  const applyNotionLanguage = Boolean(options.applyNotionLanguage);
 
   const warnings: ImportPlanWarning[] = [];
   let warnSeq = 0;
@@ -1140,9 +1385,26 @@ export function analyzeNotionExport(
     });
   };
 
-  // A. Template Detection
-  const { detected, dbByKey, foundCount, linkedViewDuplicates, emptyDatabases } =
-    detectTemplateDatabases(parsed);
+  // A. Template Detection (columns first, name fallback, manual override)
+  const {
+    detected,
+    dbByKey,
+    unrecognizedCsvs,
+    foundCount,
+    linkedViewDuplicates,
+    emptyDatabases,
+  } = detectTemplateDatabases(parsed, manualDbAssignments);
+
+  // Warn for each expected database not found
+  for (const dbInfo of detected) {
+    if (!dbInfo.found) {
+      addWarning(
+        'missing_database',
+        dbInfo.expectedName,
+        `Expected database "${dbInfo.expectedName}" was not found (checked by columns and name).`
+      );
+    }
+  }
 
   if (foundCount < MIN_REQUIRED_DATABASES) {
     return {
@@ -1150,19 +1412,26 @@ export function analyzeNotionExport(
       templateDetected: false,
       foundDatabaseCount: foundCount,
       detectedDatabases: detected,
+      unrecognizedCsvs,
+      plannedDateMode,
       planWindow: { start: planWindowStart, end: planWindowEnd },
       stageMapping,
-      summaryText: `Unknown template — found only ${foundCount} of ${TEMPLATE_DATABASES.length} expected KuroFrame Notion Template v1 databases (at least ${MIN_REQUIRED_DATABASES} required).`,
+      channelLanguageDecision: null,
+      researchSummary: { rowsFound: 0, rowsLinked: 0, totalLinks: 0 },
+      videoLinkOptions: { planned: [], existing: [] },
+      summaryText: `Unknown template — found only ${foundCount} of ${TEMPLATE_DATABASES.length} expected KuroFrame Notion Template v1 databases (at least ${MIN_REQUIRED_DATABASES} required). You can manually assign CSV files below.`,
       counts: {
         ideas: 0,
         derivativeShorts: 0,
         scripts: 0,
+        researchRowsFound: 0,
+        researchRowsLinked: 0,
         researchLinks: 0,
         competitors: 0,
         notes: 0,
         channelFields: 0,
         notImported: 0,
-        warnings: 0,
+        warnings: warnings.length,
         blockingErrors: 0,
       },
       items: [],
@@ -1171,7 +1440,7 @@ export function analyzeNotionExport(
       otherPages: [],
       notImported: [],
       columnsNotMapped: [],
-      warnings: [],
+      warnings,
       analyzedAt: new Date().toISOString(),
     };
   }
@@ -1320,17 +1589,40 @@ export function analyzeNotionExport(
       extraNotesParts.push(`Content pillars (Notion):\n${proposedPillars.map((p) => `- ${p}`).join('\n')}`);
     }
   }
+  let channelLanguageDecision: ChannelLanguageDecision | null = null;
+  const channelItemWarnings: string[] = [];
+
   if (proposedLanguage) {
+    const langDiffers =
+      Boolean(existingLang) && normalizeText(existingLang) !== normalizeText(proposedLanguage);
+    channelLanguageDecision = {
+      notionLanguage: proposedLanguage,
+      channelLanguage: existingLang,
+      differs: langDiffers,
+      applyNotionLanguage,
+    };
+
+    if (langDiffers) {
+      const msg = `Channel language is "${existingLang}" while Notion language is "${proposedLanguage}".${
+        applyNotionLanguage
+          ? ' Will update channel language to Notion value.'
+          : ' Channel language will NOT be changed unless you tick the checkbox.'
+      }`;
+      channelItemWarnings.push(msg);
+      addWarning('language_mismatch', 'Channel settings', msg, { itemId: 'ch-settings-plan' });
+    }
+
     channelFieldPlans.push({
       field: 'bibleDetails.language',
       label: 'Language',
-      mode: !existingLang ? 'fill' : 'append_extra_notes',
+      mode: !existingLang
+        ? 'fill'
+        : applyNotionLanguage
+        ? 'overwrite'
+        : 'skip_empty',
       existingValue: existingLang,
       proposedValue: proposedLanguage,
     });
-    if (existingLang) {
-      extraNotesParts.push(`Primary language: ${proposedLanguage}`);
-    }
   }
   if (proposedAudience) {
     channelFieldPlans.push({
@@ -1383,14 +1675,23 @@ export function analyzeNotionExport(
       mappedShortFields: Object.fromEntries(
         channelFieldPlans.map((fp) => [
           fp.label,
-          fp.mode === 'fill' ? `Fill: ${fp.proposedValue.slice(0, 80)}` : 'Append to extraNotes',
+          fp.mode === 'fill'
+            ? `Fill: ${fp.proposedValue.slice(0, 80)}`
+            : fp.mode === 'overwrite'
+            ? `Set to: ${fp.proposedValue.slice(0, 80)}`
+            : fp.mode === 'skip_empty'
+            ? `Keep "${fp.existingValue || '—'}" (Notion: ${fp.proposedValue.slice(0, 60)})`
+            : 'Append to extraNotes',
         ])
       ),
       action: 'merge',
       defaultAction: 'merge',
       selectedByDefault: true,
       blockingError: false,
-      warnings: channelFieldPlans.filter((f) => f.truncated).map((f) => `${f.label} truncated`),
+      warnings: [
+        ...channelItemWarnings,
+        ...channelFieldPlans.filter((f) => f.truncated).map((f) => `${f.label} truncated`),
+      ],
       channelFields: channelFieldPlans,
     });
   }
@@ -1406,6 +1707,7 @@ export function analyzeNotionExport(
     hook: string;
     angle: string;
     pillar: string;
+    batchTag?: string;
     priority: PriorityLevel;
     format?: VideoFormat;
     targetLength?: number;
@@ -1417,12 +1719,14 @@ export function analyzeNotionExport(
     topicDate: ParsedNotionDate | null;
     scriptDate: ParsedNotionDate | null;
     publishingDate: ParsedNotionDate | null;
+    publishingDateLabel?: string;
     actualPublishedDate: ParsedNotionDate | null;
     youtubeUrl: string;
     notesLines: string[];
     editNotesParts: string[];
     tags: string[];
     researchLinks: VideoResearchLink[];
+    productionMerged?: ProductionMergeSummary;
     itemWarnings: string[];
     isDerivativeShort: boolean;
     derivativeOf?: string;
@@ -1536,6 +1840,10 @@ export function analyzeNotionExport(
         addWarning('missing_field', title, msg, { itemId: key });
       }
 
+      const autoBatchTag = detectBatchTag(title);
+      const effectiveBatchTag =
+        key in batchTagOverrides ? batchTagOverrides[key].trim() || undefined : autoBatchTag;
+
       const wv: WorkingVideo = {
         key,
         title: rawTitleTrunc.value,
@@ -1544,6 +1852,7 @@ export function analyzeNotionExport(
         hook: hookTrunc.value,
         angle: angleTrunc.value,
         pillar: pillarTrunc.value,
+        batchTag: effectiveBatchTag,
         priority: mapPriority(getCell(row, ['Priority'])),
         format,
         referenceUrl,
@@ -1607,7 +1916,7 @@ export function analyzeNotionExport(
   const prodDb = dbByKey.production;
   if (prodDb) {
     prodDb.rows.forEach((row) => {
-      const name = getCell(row, ['Name', 'Title', 'Project']);
+      const name = getCell(row, ['Task / Video', 'Name', 'Title', 'Project']);
       const matchedPages = name ? pageIndex.byTitle.get(normalizeTitle(name)) : undefined;
       const rowPage = matchedPages?.find((p) => !consumedPageIds.has(p.id)) || null;
       markConsumed(rowPage);
@@ -1625,15 +1934,20 @@ export function analyzeNotionExport(
         );
       }
 
+      const rawNotes = getCell(row, ['Notes']);
+      const qaStatus = getCell(row, ['QA Status']);
+      const assetStatus = getCell(row, ['Asset Status']);
+      const startDate = getCell(row, ['Start Date']);
+      const deadline = getCell(row, ['Deadline']);
+
       const prodNotesLines: string[] = [];
-      for (const [label, col] of [
-        ['Notes', 'Notes'],
-        ['QA Status', 'QA Status'],
-        ['Asset Status', 'Asset Status'],
-        ['Start Date', 'Start Date'],
-        ['Deadline', 'Deadline'],
+      for (const [label, val] of [
+        ['Notes', rawNotes],
+        ['QA Status', qaStatus],
+        ['Asset Status', assetStatus],
+        ['Start Date', startDate],
+        ['Deadline', deadline],
       ] as const) {
-        const val = getCell(row, [col]);
         if (val) prodNotesLines.push(`${label}: ${val}`);
       }
 
@@ -1650,15 +1964,36 @@ export function analyzeNotionExport(
         if (pageBody) {
           target.editNotesParts.push(pageBody);
         }
+        const prev = target.productionMerged;
+        const sourceLabel = name || 'Production row';
+        const combinedNotes = [prev?.notes, rawNotes].filter(Boolean).join(' | ');
+        target.productionMerged = {
+          matchedCount: (prev?.matchedCount || 0) + 1,
+          sourceNames: [...(prev?.sourceNames || []), sourceLabel],
+          stage: prodStageRaw || prev?.stage,
+          mappedStage: mappedStage || prev?.mappedStage,
+          qaStatus: qaStatus || prev?.qaStatus,
+          assetStatus: assetStatus || prev?.assetStatus,
+          notes: combinedNotes || undefined,
+          startDate: startDate || prev?.startDate,
+          deadline: deadline || prev?.deadline,
+        };
       }
     });
   }
+
+  // Index working videos and existing videos by ID/key for script overrides
+  const workingVideoByKey = new Map<string, WorkingVideo>();
+  for (const wv of workingVideos) workingVideoByKey.set(wv.key, wv);
+  const existingVideoById = new Map<string, Pick<Video, 'id' | 'title' | 'stage' | 'youtubeUrl'>>();
+  for (const v of options.existingVideos) existingVideoById.set(v.id, v);
 
   // --------------------------------------------------------------------------
   // 4. SCRIPTS (from 02 — Script Library)
   // --------------------------------------------------------------------------
   const scriptDb = dbByKey.scripts;
   const rawScriptItems: {
+    itemId: string;
     title: string;
     normalizedTitle: string;
     sourcePath: string;
@@ -1669,29 +2004,55 @@ export function analyzeNotionExport(
     stageCandidate?: PipelineStage;
     targetLength?: number;
     targetUploadDate: ParsedNotionDate | null;
-    video: WorkingVideo | null;
+    defaultVideo: WorkingVideo | null;
+    effectivePlannedVideo: WorkingVideo | null;
+    effectiveExistingVideo: Pick<Video, 'id' | 'title' | 'stage' | 'youtubeUrl'> | null;
+    linkedVideoKind: 'plan' | 'existing' | 'none';
+    linkedVideoOverridden: boolean;
   }[] = [];
 
   if (scriptDb) {
-    scriptDb.rows.forEach((row) => {
+    scriptDb.rows.forEach((row, idx) => {
       const title = getCell(row, ['Script Title', 'Title', 'Name']);
       if (!title) return;
+      const itemId = `scr_${idx + 1}`;
       const matchedPages = pageIndex.byTitle.get(normalizeTitle(title));
       const rowPage = matchedPages?.find((p) => !consumedPageIds.has(p.id)) || null;
       markConsumed(rowPage);
 
       const relCell = getCell(row, ['Related Topics']) || getProp(rowPage, 'Related Topics');
       const { videos: targets } = resolveLinkedVideos(relCell, title);
-      const primaryVideo = targets[0] || null;
+      const defaultVideo = targets[0] || null;
+
+      // Apply manual Linked video dropdown override if present
+      const hasOverride = Object.prototype.hasOwnProperty.call(scriptVideoOverrides, itemId);
+      let effectivePlannedVideo: WorkingVideo | null = defaultVideo;
+      let effectiveExistingVideo: Pick<Video, 'id' | 'title' | 'stage' | 'youtubeUrl'> | null = null;
+      let linkedVideoKind: 'plan' | 'existing' | 'none' = defaultVideo ? 'plan' : 'none';
+
+      if (hasOverride) {
+        const val = scriptVideoOverrides[itemId] || '';
+        if (val.startsWith('plan:')) {
+          const pv = workingVideoByKey.get(val.slice(5)) || null;
+          effectivePlannedVideo = pv;
+          effectiveExistingVideo = null;
+          linkedVideoKind = pv ? 'plan' : 'none';
+        } else if (val.startsWith('existing:')) {
+          const ev = existingVideoById.get(val.slice(9)) || null;
+          effectivePlannedVideo = null;
+          effectiveExistingVideo = ev;
+          linkedVideoKind = ev ? 'existing' : 'none';
+        } else {
+          effectivePlannedVideo = null;
+          effectiveExistingVideo = null;
+          linkedVideoKind = 'none';
+        }
+      }
 
       const scriptStatus = getCell(row, ['Script Status', 'Status']);
       const { stage: stageCandidate, known } = lookupStage(stageMapping.scriptStatus, scriptStatus);
       if (scriptStatus && !known) {
-        addWarning(
-          'unknown_status',
-          title,
-          `Unknown Script Status "${scriptStatus}".`
-        );
+        addWarning('unknown_status', title, `Unknown Script Status "${scriptStatus}".`, { itemId });
       }
 
       const targetLength = parseMinutes(getCell(row, ['Target Duration']));
@@ -1701,20 +2062,21 @@ export function analyzeNotionExport(
 
       const targetUploadDate = parseNotionDate(getCell(row, ['Target Upload Date']));
 
-      if (primaryVideo) {
-        if (stageCandidate && primaryVideo.stageOverridePriority <= 2) {
-          primaryVideo.stage = stageCandidate;
-          primaryVideo.stageOverridePriority = 2;
+      if (effectivePlannedVideo) {
+        if (stageCandidate && effectivePlannedVideo.stageOverridePriority <= 2) {
+          effectivePlannedVideo.stage = stageCandidate;
+          effectivePlannedVideo.stageOverridePriority = 2;
         }
-        if (targetLength !== undefined && primaryVideo.targetLength === undefined) {
-          primaryVideo.targetLength = targetLength;
+        if (targetLength !== undefined && effectivePlannedVideo.targetLength === undefined) {
+          effectivePlannedVideo.targetLength = targetLength;
         }
-        if (targetUploadDate && !primaryVideo.scriptDate) {
-          primaryVideo.scriptDate = targetUploadDate;
+        if (targetUploadDate && !effectivePlannedVideo.scriptDate) {
+          effectivePlannedVideo.scriptDate = targetUploadDate;
         }
       }
 
       rawScriptItems.push({
+        itemId,
         title,
         normalizedTitle: normalizeTitle(title),
         sourcePath: rowPage?.rawPath || scriptDb.rawPath,
@@ -1725,121 +2087,29 @@ export function analyzeNotionExport(
         stageCandidate: stageCandidate || undefined,
         targetLength,
         targetUploadDate,
-        video: primaryVideo,
+        defaultVideo,
+        effectivePlannedVideo,
+        effectiveExistingVideo,
+        linkedVideoKind,
+        linkedVideoOverridden: hasOverride,
       });
     });
   }
 
-  // Group duplicate scripts by normalized title
-  const scriptGroups = new Map<string, number[]>();
-  rawScriptItems.forEach((sc, idx) => {
-    const list = scriptGroups.get(sc.normalizedTitle) || [];
-    list.push(idx);
-    scriptGroups.set(sc.normalizedTitle, list);
-  });
-
-  const duplicateScriptGroups: DuplicateScriptGroup[] = [];
-  rawScriptItems.forEach((sc, idx) => {
-    const itemId = `scr_${idx + 1}`;
-    const groupIdxs = scriptGroups.get(sc.normalizedTitle) || [];
-    const isDup = groupIdxs.length > 1;
-    const groupKey = isDup ? `dup_${sc.normalizedTitle}` : undefined;
-    const overLength = sc.body.length > LIMITS.SCRIPT_BODY_MAX;
-    const itemWarnings: string[] = [];
-
-    if (overLength) {
-      const msg = `Script body is ${sc.body.length.toLocaleString()} chars (exceeds ${LIMITS.SCRIPT_BODY_MAX.toLocaleString()} limit).`;
-      itemWarnings.push(msg);
-      addWarning('over_length', sc.title, msg, { blocking: true, itemId });
-    }
-    if (!sc.video) {
-      const msg = 'No linked topic found — script cannot be attached to a video automatically.';
-      itemWarnings.push(msg);
-      addWarning('unresolved_relation', sc.title, msg, { itemId });
-    }
-    if (isDup) {
-      itemWarnings.push('Duplicate script title — choose which version is latest.');
-    }
-
-    const defaultChosenId = isDup ? `scr_${groupIdxs[groupIdxs.length - 1] + 1}` : itemId;
-    const chosenId = groupKey ? chosenScriptByGroup[groupKey] || defaultChosenId : itemId;
-    const isChosenLatest = chosenId === itemId;
-
-    items.push({
-      id: itemId,
-      sourceName: sc.title,
-      sourceDatabase: '02 — Script Library',
-      destination: 'scripts',
-      title: sc.title,
-      mappedShortFields: {
-        'Linked video': sc.video?.title || 'Unlinked',
-        Label: sc.label,
-        Status: sc.scriptStatus || '—',
-        'Stage candidate': sc.stageCandidate || '—',
-        'Target duration (min)': sc.targetLength ?? '—',
-        'Body length (chars)': sc.body.length,
-        ...(isDup ? { 'Version choice': isChosenLatest ? 'Latest (highest version)' : 'Older version' } : {}),
-      },
-      longBodyPreview: sc.body.slice(0, 300),
-      action: 'create',
-      defaultAction: 'create',
-      selectedByDefault: !overLength,
-      blockingError: overLength,
-      warnings: itemWarnings,
-      scriptData: {
-        key: itemId,
-        title: sc.title,
-        videoKey: sc.video?.key || null,
-        videoTitle: sc.video?.title || null,
-        body: sc.body,
-        bodyLength: sc.body.length,
-        language: sc.language || undefined,
-        label: sc.label,
-        scriptStatus: sc.scriptStatus || undefined,
-        stageCandidate: sc.stageCandidate,
-        targetLength: sc.targetLength,
-        duplicateGroupKey: groupKey,
-        isChosenLatest,
-        overLength,
-        notionHash: simpleHash(`${sc.title}|${sc.body}`),
-      },
-    });
-  });
-
-  for (const [normTitle, idxs] of scriptGroups.entries()) {
-    if (idxs.length <= 1) continue;
-    const groupKey = `dup_${normTitle}`;
-    const defaultChosenItemId = `scr_${idxs[idxs.length - 1] + 1}`;
-    const displayTitle = rawScriptItems[idxs[0]].title;
-    addWarning(
-      'duplicate_script',
-      displayTitle,
-      `Found ${idxs.length} script pages with the same normalized title "${displayTitle}". Both will be imported as versions; choose which gets the highest version.`
-    );
-    duplicateScriptGroups.push({
-      groupKey,
-      normalizedTitle: normTitle,
-      displayTitle,
-      options: idxs.map((i) => ({
-        itemId: `scr_${i + 1}`,
-        sourcePath: rawScriptItems[i].sourcePath,
-        label: rawScriptItems[i].label,
-        bodyLength: rawScriptItems[i].body.length,
-        scriptStatus: rawScriptItems[i].scriptStatus || '—',
-      })),
-      defaultChosenItemId: chosenScriptByGroup[groupKey] || defaultChosenItemId,
-    });
-  }
-
   // --------------------------------------------------------------------------
-  // 5. RESEARCH (from 03 — Research Library)
+  // 5. RESEARCH (from detected research DB — linked via "Related Topics")
   // --------------------------------------------------------------------------
   const researchDb = dbByKey.research;
   const unlinkedResearchLines: string[] = [];
   const overflowResearchByVideo = new Map<string, { videoTitle: string; lines: string[] }>();
+  let researchRowsFound = 0;
+  let researchRowsLinked = 0;
   let researchLinkCount = 0;
 
   if (researchDb) {
+    researchRowsFound = researchDb.rows.length;
+    const researchSourceLabel = researchDb.rawPath.split('/').pop() || '03 — Research Library';
+
     researchDb.rows.forEach((row, idx) => {
       const title = getCell(row, ['Research Title', 'Title', 'Name']) || `Research #${idx + 1}`;
       const matchedPages = pageIndex.byTitle.get(normalizeTitle(title));
@@ -1898,6 +2168,7 @@ export function analyzeNotionExport(
         return;
       }
 
+      researchRowsLinked++;
       for (const target of targets) {
         const link: VideoResearchLink = {
           id: `rsl_${idx + 1}_${target.key}`,
@@ -1923,7 +2194,7 @@ export function analyzeNotionExport(
           items.push({
             id: `res_${researchLinkCount}`,
             sourceName: title,
-            sourceDatabase: '03 — Research Library',
+            sourceDatabase: researchSourceLabel,
             destination: 'research_links',
             title: labelTrunc.value,
             mappedShortFields: {
@@ -1953,10 +2224,14 @@ export function analyzeNotionExport(
   const pubDb = dbByKey.publishing;
   let excludedInstagramCount = 0;
   let excludedCancelledCount = 0;
+  const pubRowsByPrefix = new Map<
+    string,
+    { displayPrefix: string; pubTitle: string; linkedVideoKey: string | null; linkedVideoTitle: string | null }[]
+  >();
 
   if (pubDb) {
     pubDb.rows.forEach((row, idx) => {
-      const title = getCell(row, ['Title', 'Name']) || `Publishing #${idx + 1}`;
+      const title = getCell(row, ['Video Title', 'Title', 'Name']) || `Publishing #${idx + 1}`;
       const matchedPages = pageIndex.byTitle.get(normalizeTitle(title));
       const rowPage = matchedPages?.find((p) => !consumedPageIds.has(p.id)) || null;
       markConsumed(rowPage);
@@ -1979,7 +2254,25 @@ export function analyzeNotionExport(
       const { videos: targets } = resolveLinkedVideos(relCell, title);
       const linkedTopic = targets[0] || null;
 
-      const rawScheduled = getCell(row, ['Scheduled Date', 'Publish Date']);
+      // Record "VIDEO nn" prefix for script-vs-publishing cross-check
+      const pubPrefix = extractVideoPrefix(title) || (linkedTopic ? extractVideoPrefix(linkedTopic.title) : null);
+      if (pubPrefix) {
+        const list = pubRowsByPrefix.get(pubPrefix.normalized) || [];
+        list.push({
+          displayPrefix: pubPrefix.display,
+          pubTitle: title,
+          linkedVideoKey: linkedTopic?.key || null,
+          linkedVideoTitle: linkedTopic?.title || null,
+        });
+        pubRowsByPrefix.set(pubPrefix.normalized, list);
+      }
+
+      const rawScheduledCol = getCell(row, ['Scheduled Date']);
+      const rawPublishCol = getCell(row, ['Publish Date']);
+      const rawScheduled = rawScheduledCol || rawPublishCol;
+      const pubDateLabel = rawScheduledCol
+        ? 'Publishing Calendar — Scheduled Date'
+        : 'Publishing Calendar — Publish Date';
       const rawActual = getCell(row, ['Actual Published Date']);
       const scheduledDate = parseNotionDate(rawScheduled);
       const actualDate = parseNotionDate(rawActual);
@@ -1993,7 +2286,7 @@ export function analyzeNotionExport(
       const normStatus = normalizeText(pubStatus);
 
       if (isShort) {
-        // Always creates a separate derivative Short video
+        const shortKey = `vid_short_${idx + 1}`;
         const shortStage: PipelineStage =
           normStatus === 'published'
             ? 'Published'
@@ -2002,14 +2295,21 @@ export function analyzeNotionExport(
             : 'Idea';
 
         const notesLines = linkedTopic ? [`Derivative of: ${linkedTopic.title}`] : [];
-        workingVideos.push({
-          key: `vid_short_${idx + 1}`,
+        const autoBatchTag = detectBatchTag(title);
+        const effectiveBatchTag =
+          shortKey in batchTagOverrides
+            ? batchTagOverrides[shortKey].trim() || undefined
+            : autoBatchTag;
+
+        const shortWv: WorkingVideo = {
+          key: shortKey,
           title: title.slice(0, LIMITS.VIDEO_TITLE_MAX),
           normalizedTitle: normalizeTitle(title),
           topicId: '',
           hook: '',
           angle: '',
           pillar: linkedTopic?.pillar || '',
+          batchTag: effectiveBatchTag,
           priority: linkedTopic?.priority || 'med',
           format: 'short',
           stage: shortStage,
@@ -2019,6 +2319,7 @@ export function analyzeNotionExport(
           topicDate: null,
           scriptDate: null,
           publishingDate: scheduledDate,
+          publishingDateLabel: pubDateLabel,
           actualPublishedDate: actualDate,
           youtubeUrl: validUrl,
           notesLines,
@@ -2028,12 +2329,17 @@ export function analyzeNotionExport(
           itemWarnings: [],
           isDerivativeShort: true,
           derivativeOf: linkedTopic?.title,
-        });
+        };
+        workingVideos.push(shortWv);
+        workingVideoByKey.set(shortWv.key, shortWv);
         return;
       }
 
       if (linkedTopic) {
-        if (scheduledDate) linkedTopic.publishingDate = scheduledDate;
+        if (scheduledDate) {
+          linkedTopic.publishingDate = scheduledDate;
+          linkedTopic.publishingDateLabel = pubDateLabel;
+        }
         if (actualDate) linkedTopic.actualPublishedDate = actualDate;
         if (validUrl) linkedTopic.youtubeUrl = validUrl;
         linkedTopic.publishingStatus = pubStatus;
@@ -2048,19 +2354,193 @@ export function analyzeNotionExport(
     });
   }
 
+  // Emit Script ImportPlanItems now that Publishing rows are indexed for "VIDEO nn" prefix cross-check
+  const scriptGroups = new Map<string, number[]>();
+  rawScriptItems.forEach((sc, idx) => {
+    const list = scriptGroups.get(sc.normalizedTitle) || [];
+    list.push(idx);
+    scriptGroups.set(sc.normalizedTitle, list);
+  });
+
+  const duplicateScriptGroups: DuplicateScriptGroup[] = [];
+  rawScriptItems.forEach((sc) => {
+    const itemId = sc.itemId;
+    const groupIdxs = scriptGroups.get(sc.normalizedTitle) || [];
+    const isDup = groupIdxs.length > 1;
+    const groupKey = isDup ? `dup_${sc.normalizedTitle}` : undefined;
+    const overLength = sc.body.length > LIMITS.SCRIPT_BODY_MAX;
+    const itemWarnings: string[] = [];
+
+    // Re-check plan: overrides in case they point to a derivative Short created in the Publishing pass
+    if (sc.linkedVideoOverridden && sc.linkedVideoKind === 'none') {
+      const val = scriptVideoOverrides[itemId] || '';
+      if (val.startsWith('plan:')) {
+        const pv = workingVideoByKey.get(val.slice(5)) || null;
+        if (pv) {
+          sc.effectivePlannedVideo = pv;
+          sc.linkedVideoKind = 'plan';
+        }
+      }
+    }
+
+    const effectiveVideoTitle =
+      sc.linkedVideoKind === 'plan'
+        ? sc.effectivePlannedVideo?.title || null
+        : sc.linkedVideoKind === 'existing'
+        ? sc.effectiveExistingVideo?.title || null
+        : null;
+
+    if (overLength) {
+      const msg = `Script body is ${sc.body.length.toLocaleString()} chars (exceeds ${LIMITS.SCRIPT_BODY_MAX.toLocaleString()} limit).`;
+      itemWarnings.push(msg);
+      addWarning('over_length', sc.title, msg, { blocking: true, itemId });
+    }
+    if (sc.linkedVideoKind === 'none') {
+      const msg = 'No linked video selected — script cannot be attached to a video automatically.';
+      itemWarnings.push(msg);
+      addWarning('unresolved_relation', sc.title, msg, { itemId });
+    }
+
+    // Check "VIDEO nn" prefix mismatch against Publishing Calendar rows
+    const scriptPrefix =
+      extractVideoPrefix(sc.title) ||
+      (effectiveVideoTitle ? extractVideoPrefix(effectiveVideoTitle) : null);
+    if (scriptPrefix && pubRowsByPrefix.has(scriptPrefix.normalized)) {
+      const matchingPubRows = pubRowsByPrefix.get(scriptPrefix.normalized) || [];
+      for (const pubRow of matchingPubRows) {
+        const pubRefTitle = pubRow.linkedVideoTitle || pubRow.pubTitle;
+        const differsByKey =
+          sc.linkedVideoKind === 'plan' && pubRow.linkedVideoKey
+            ? sc.effectivePlannedVideo?.key !== pubRow.linkedVideoKey
+            : normalizeTitle(effectiveVideoTitle || '') !== normalizeTitle(pubRefTitle);
+        if (effectiveVideoTitle && differsByKey) {
+          const msg = `${scriptPrefix.display} mismatch: script links to "${effectiveVideoTitle}", but Publishing row "${pubRow.pubTitle}" links to "${pubRefTitle}".`;
+          itemWarnings.push(msg);
+          addWarning('prefix_mismatch', sc.title, msg, { itemId });
+        }
+      }
+    }
+
+    if (isDup) {
+      itemWarnings.push('Duplicate script title — choose which version is latest.');
+    }
+
+    const defaultChosenId = isDup ? rawScriptItems[groupIdxs[groupIdxs.length - 1]].itemId : itemId;
+    const chosenId = groupKey ? chosenScriptByGroup[groupKey] || defaultChosenId : itemId;
+    const isChosenLatest = chosenId === itemId;
+    const defaultLinkedVideoValue = sc.defaultVideo ? `plan:${sc.defaultVideo.key}` : '';
+
+    items.push({
+      id: itemId,
+      sourceName: sc.title,
+      sourceDatabase: '02 — Script Library',
+      destination: 'scripts',
+      title: sc.title,
+      mappedShortFields: {
+        'Linked video':
+          sc.linkedVideoKind === 'existing'
+            ? `${effectiveVideoTitle} (existing)`
+            : effectiveVideoTitle || 'Unlinked',
+        Label: sc.label,
+        Status: sc.scriptStatus || '—',
+        'Stage candidate': sc.stageCandidate || '—',
+        'Target duration (min)': sc.targetLength ?? '—',
+        'Body length (chars)': sc.body.length,
+        ...(isDup ? { 'Version choice': isChosenLatest ? 'Latest (highest version)' : 'Older version' } : {}),
+      },
+      longBodyPreview: sc.body.slice(0, 300),
+      action: 'create',
+      defaultAction: 'create',
+      selectedByDefault: !overLength,
+      blockingError: overLength,
+      warnings: itemWarnings,
+      scriptData: {
+        key: itemId,
+        title: sc.title,
+        videoKey: sc.effectivePlannedVideo?.key || null,
+        existingVideoId: sc.effectiveExistingVideo?.id || null,
+        videoTitle: effectiveVideoTitle,
+        linkedVideoKind: sc.linkedVideoKind,
+        linkedVideoOverridden: sc.linkedVideoOverridden,
+        defaultLinkedVideoValue,
+        body: sc.body,
+        bodyLength: sc.body.length,
+        language: sc.language || undefined,
+        label: sc.label,
+        scriptStatus: sc.scriptStatus || undefined,
+        stageCandidate: sc.stageCandidate,
+        targetLength: sc.targetLength,
+        duplicateGroupKey: groupKey,
+        isChosenLatest,
+        overLength,
+        notionHash: simpleHash(`${sc.title}|${sc.body}`),
+      },
+    });
+  });
+
+  for (const [normTitle, idxs] of scriptGroups.entries()) {
+    if (idxs.length <= 1) continue;
+    const groupKey = `dup_${normTitle}`;
+    const defaultChosenItemId = rawScriptItems[idxs[idxs.length - 1]].itemId;
+    const displayTitle = rawScriptItems[idxs[0]].title;
+    addWarning(
+      'duplicate_script',
+      displayTitle,
+      `Found ${idxs.length} script pages with the same normalized title "${displayTitle}". Both will be imported as versions; choose which gets the highest version.`
+    );
+    duplicateScriptGroups.push({
+      groupKey,
+      normalizedTitle: normTitle,
+      displayTitle,
+      options: idxs.map((i) => ({
+        itemId: rawScriptItems[i].itemId,
+        sourcePath: rawScriptItems[i].sourcePath,
+        label: rawScriptItems[i].label,
+        bodyLength: rawScriptItems[i].body.length,
+        scriptStatus: rawScriptItems[i].scriptStatus || '—',
+      })),
+      defaultChosenItemId: chosenScriptByGroup[groupKey] || defaultChosenItemId,
+    });
+  }
+
   // --------------------------------------------------------------------------
-  // 7. DATES & DUPLICATE DETECTION -> Emit Video ImportPlanItems
+  // 7. DATES, BATCH TAGS & DUPLICATE DETECTION -> Emit Video ImportPlanItems
   // --------------------------------------------------------------------------
   let derivativeShortCount = 0;
+  const videosByPlannedDate = new Map<string, { key: string; title: string }[]>();
+
+  interface PreparedVideo {
+    wv: WorkingVideo;
+    publishAt: string;
+    publishedAt: string;
+    dateSource: string;
+    withheldDateNote?: string;
+    notesTrunc: { value: string; truncated: boolean };
+    editNotesTrunc: { value: string; truncated: boolean };
+    matchedExisting?: Pick<Video, 'id' | 'title' | 'stage' | 'youtubeUrl'>;
+    matchReason?: 'youtube_url' | 'title';
+    defaultAction: ImportAction;
+  }
+
+  const preparedVideos: PreparedVideo[] = [];
 
   for (const wv of workingVideos) {
     if (wv.isDerivativeShort) derivativeShortCount++;
 
-    // Detect date conflicts among distinct sources
+    // Detect date conflicts among distinct Notion sources
     const dateCandidates: { source: string; date: ParsedNotionDate }[] = [];
-    if (wv.publishingDate) dateCandidates.push({ source: 'Publishing Calendar', date: wv.publishingDate });
-    if (wv.scriptDate) dateCandidates.push({ source: 'Script Target Upload Date', date: wv.scriptDate });
-    if (wv.topicDate) dateCandidates.push({ source: 'Topic Planned Publish Date', date: wv.topicDate });
+    if (wv.publishingDate) {
+      dateCandidates.push({
+        source: wv.publishingDateLabel || 'Publishing Calendar — Scheduled Date',
+        date: wv.publishingDate,
+      });
+    }
+    if (wv.scriptDate) {
+      dateCandidates.push({ source: 'Script — Target Upload Date', date: wv.scriptDate });
+    }
+    if (wv.topicDate) {
+      dateCandidates.push({ source: 'Topic — Planned Publish Date', date: wv.topicDate });
+    }
 
     const distinctDateKeys = Array.from(new Set(dateCandidates.map((c) => c.date.dateKey)));
     if (distinctDateKeys.length > 1) {
@@ -2071,7 +2551,8 @@ export function analyzeNotionExport(
       addWarning('date_conflict', wv.title, msg, { itemId: wv.key });
     }
 
-    const chosenDate = dateCandidates[0]?.date || null;
+    const chosenCandidate = dateCandidates[0] || null;
+    const chosenDate = chosenCandidate?.date || null;
     const normPubStatus = normalizeText(wv.publishingStatus);
     const isSchedOrPub =
       normPubStatus === 'scheduled' ||
@@ -2080,12 +2561,54 @@ export function analyzeNotionExport(
       wv.stage === 'Published';
 
     let publishAt = '';
-    if (chosenDate) {
-      if (isSchedOrPub || inPlanWindow(chosenDate.dateKey, planWindowStart, planWindowEnd)) {
-        publishAt = chosenDate.startIso;
+    let dateSource = 'None';
+    let withheldDateNote: string | undefined;
+
+    const hasDateOverride = Object.prototype.hasOwnProperty.call(dateOverrides, wv.key);
+    if (hasDateOverride) {
+      const overrideVal = dateOverrides[wv.key];
+      if (overrideVal) {
+        publishAt = `${overrideVal}T12:00:00.000Z`;
+        dateSource = 'Manual override';
       } else {
-        wv.notesLines.push(`Planned in Notion: ${chosenDate.raw}`);
+        publishAt = '';
+        dateSource = 'Cleared manually';
       }
+    } else if (chosenDate && chosenCandidate) {
+      if (plannedDateMode === 'none') {
+        publishAt = '';
+        withheldDateNote = `Planned in Notion: ${chosenDate.raw}`;
+        dateSource = `Unscheduled mode (Notion: ${chosenCandidate.source} · ${chosenDate.dateKey})`;
+        wv.notesLines.push(withheldDateNote);
+      } else if (plannedDateMode === 'scheduled_or_published') {
+        if (isSchedOrPub) {
+          publishAt = chosenDate.startIso;
+          dateSource = chosenCandidate.source;
+        } else {
+          publishAt = '';
+          withheldDateNote = `Planned in Notion: ${chosenDate.raw}`;
+          dateSource = `Withheld — not Scheduled/Published (Notion: ${chosenCandidate.source} · ${chosenDate.dateKey})`;
+          wv.notesLines.push(withheldDateNote);
+        }
+      } else {
+        // within_window
+        if (isSchedOrPub || inPlanWindow(chosenDate.dateKey, planWindowStart, planWindowEnd)) {
+          publishAt = chosenDate.startIso;
+          dateSource = chosenCandidate.source;
+        } else {
+          publishAt = '';
+          withheldDateNote = `Planned in Notion: ${chosenDate.raw}`;
+          dateSource = `Outside plan window (Notion: ${chosenCandidate.source} · ${chosenDate.dateKey})`;
+          wv.notesLines.push(withheldDateNote);
+        }
+      }
+    }
+
+    if (publishAt) {
+      const dateKey = publishAt.slice(0, 10);
+      const list = videosByPlannedDate.get(dateKey) || [];
+      list.push({ key: wv.key, title: wv.title });
+      videosByPlannedDate.set(dateKey, list);
     }
 
     const publishedAt =
@@ -2144,8 +2667,48 @@ export function analyzeNotionExport(
       );
     }
 
+    preparedVideos.push({
+      wv,
+      publishAt,
+      publishedAt,
+      dateSource,
+      withheldDateNote,
+      notesTrunc,
+      editNotesTrunc,
+      matchedExisting,
+      matchReason,
+      defaultAction,
+    });
+  }
+
+  // Flag duplicate planned dates across videos
+  for (const [dateKey, vids] of videosByPlannedDate.entries()) {
+    if (vids.length < 2) continue;
+    const names = vids.map((v) => v.title).join(', ');
+    const msg = `${vids.length} videos share planned date ${dateKey}: ${names}.`;
+    addWarning('duplicate_date', dateKey, msg);
+    for (const v of vids) {
+      const pv = preparedVideos.find((p) => p.wv.key === v.key);
+      if (pv) pv.wv.itemWarnings.push(`Same planned date (${dateKey}) as another video.`);
+    }
+  }
+
+  for (const pv of preparedVideos) {
+    const {
+      wv,
+      publishAt,
+      publishedAt,
+      dateSource,
+      withheldDateNote,
+      notesTrunc,
+      editNotesTrunc,
+      matchedExisting,
+      matchReason,
+      defaultAction,
+    } = pv;
+
     const notionHash = simpleHash(
-      `${wv.title}|${wv.hook}|${wv.angle}|${wv.pillar}|${wv.stage}|${publishAt}`
+      `${wv.title}|${wv.hook}|${wv.angle}|${wv.pillar}|${wv.stage}|${publishAt}|${wv.batchTag || ''}`
     );
 
     items.push({
@@ -2159,9 +2722,19 @@ export function analyzeNotionExport(
         Format: wv.format || '—',
         Priority: wv.priority,
         Pillar: wv.pillar || '—',
+        'Batch tag': wv.batchTag || '—',
         'Target length (min)': wv.targetLength ?? '—',
-        'Publish at': publishAt ? publishAt.slice(0, 10) : '(empty)',
+        'Publish at': publishAt ? publishAt.slice(0, 10) : '(unscheduled)',
+        'Date source': dateSource,
         ...(publishedAt ? { 'Published at': publishedAt.slice(0, 10) } : {}),
+        ...(wv.productionMerged
+          ? {
+              Production: `Merged (${wv.productionMerged.stage || 'no stage'}${
+                wv.productionMerged.qaStatus ? ` · QA: ${wv.productionMerged.qaStatus}` : ''
+              })`,
+            }
+          : { Production: 'Not merged' }),
+        ...(wv.productionMerged?.notes ? { 'Production notes': wv.productionMerged.notes } : {}),
         ...(wv.youtubeUrl ? { 'YouTube URL': wv.youtubeUrl } : {}),
         ...(wv.referenceUrl ? { 'Reference URL': wv.referenceUrl } : {}),
         ...(wv.tags.length > 0 ? { Tags: wv.tags.join(', ') } : {}),
@@ -2191,6 +2764,7 @@ export function analyzeNotionExport(
         hook: wv.hook || undefined,
         angle: wv.angle || undefined,
         pillar: wv.pillar || undefined,
+        batchTag: wv.batchTag,
         priority: wv.priority,
         format: wv.format,
         targetLength: wv.targetLength,
@@ -2198,11 +2772,14 @@ export function analyzeNotionExport(
         stage: wv.stage,
         publishAt: publishAt || undefined,
         publishedAt: publishedAt || undefined,
+        dateSource,
+        withheldDateNote,
         youtubeUrl: wv.youtubeUrl || undefined,
         tags: wv.tags,
         notes: notesTrunc.value,
         editNotes: editNotesTrunc.value,
         researchLinks: wv.researchLinks,
+        productionMerged: wv.productionMerged,
         matchedExistingVideoId: matchedExisting?.id,
         matchedExistingTitle: matchedExisting?.title,
         matchReason,
@@ -2482,7 +3059,7 @@ export function analyzeNotionExport(
     `Found ${topicDb ? topicDb.rows.length : 0} topic rows (${ideasCount} videos to import${rejectedTopicCount ? `, ${rejectedTopicCount} rejected skipped` : ''}${nonYouTubeCount ? `, ${nonYouTubeCount} non-YouTube excluded` : ''})`,
     `${derivativeShortCount} derivative YouTube Short${derivativeShortCount === 1 ? '' : 's'}`,
     `${scriptsCount} script${scriptsCount === 1 ? '' : 's'}`,
-    `${researchLinkCount} research link${researchLinkCount === 1 ? '' : 's'}`,
+    `${researchRowsFound} research row${researchRowsFound === 1 ? '' : 's'} (${researchRowsLinked} linked, ${researchLinkCount} link${researchLinkCount === 1 ? '' : 's'})`,
     `${competitorsCount} competitor${competitorsCount === 1 ? '' : 's'}`,
     `${notesCount} note${notesCount === 1 ? '' : 's'}`,
     `${channelFieldPlans.length} channel setting update${channelFieldPlans.length === 1 ? '' : 's'}`,
@@ -2499,13 +3076,27 @@ export function analyzeNotionExport(
     templateDetected: true,
     foundDatabaseCount: foundCount,
     detectedDatabases: detected,
+    unrecognizedCsvs,
+    plannedDateMode,
     planWindow: { start: planWindowStart, end: planWindowEnd },
     stageMapping,
+    channelLanguageDecision,
+    researchSummary: {
+      rowsFound: researchRowsFound,
+      rowsLinked: researchRowsLinked,
+      totalLinks: researchLinkCount,
+    },
+    videoLinkOptions: {
+      planned: workingVideos.map((v) => ({ key: v.key, title: v.title })),
+      existing: options.existingVideos.map((v) => ({ id: v.id, title: v.title })),
+    },
     summaryText: `${summaryParts.join(', ')}.`,
     counts: {
       ideas: ideasCount,
       derivativeShorts: derivativeShortCount,
       scripts: scriptsCount,
+      researchRowsFound,
+      researchRowsLinked,
       researchLinks: researchLinkCount,
       competitors: competitorsCount,
       notes: notesCount,
@@ -2536,10 +3127,24 @@ export function buildPlanSummaryJson(
   return {
     templateVersion: plan.templateVersion,
     analyzedAt: plan.analyzedAt,
+    plannedDateMode: plan.plannedDateMode,
     planWindow: plan.planWindow,
+    channelLanguageDecision: plan.channelLanguageDecision,
+    researchSummary: plan.researchSummary,
     summaryText: plan.summaryText,
     counts: plan.counts,
-    detectedDatabases: plan.detectedDatabases,
+    detectedDatabases: plan.detectedDatabases.map((db) => ({
+      key: db.key,
+      expectedName: db.expectedName,
+      found: db.found,
+      matchedBy: db.matchedBy,
+      preferredFileName: db.preferredFileName,
+      usedAllCsv: db.usedAllCsv,
+      rowCount: db.rowCount,
+      isEmpty: db.isEmpty,
+      duplicateLinkedViewsIgnored: db.duplicateLinkedViewsIgnored,
+    })),
+    unrecognizedCsvs: plan.unrecognizedCsvs,
     columnsNotMapped: plan.columnsNotMapped,
     notImported: plan.notImported,
     warnings: plan.warnings,
@@ -2555,6 +3160,29 @@ export function buildPlanSummaryJson(
       mappedShortFields: item.mappedShortFields,
       warnings: item.warnings,
       ...(item.duplicateMatch ? { duplicateMatch: item.duplicateMatch } : {}),
+      ...(item.videoData
+        ? {
+            plannedDate: item.videoData.publishAt ? item.videoData.publishAt.slice(0, 10) : null,
+            dateSource: item.videoData.dateSource || 'None',
+            batchTag: item.videoData.batchTag || null,
+            productionMerged: item.videoData.productionMerged || null,
+          }
+        : {}),
+      ...(item.scriptData
+        ? {
+            linkedVideo: {
+              kind: item.scriptData.linkedVideoKind,
+              id:
+                item.scriptData.linkedVideoKind === 'plan'
+                  ? item.scriptData.videoKey
+                  : item.scriptData.linkedVideoKind === 'existing'
+                  ? item.scriptData.existingVideoId
+                  : null,
+              title: item.scriptData.videoTitle,
+              overridden: Boolean(item.scriptData.linkedVideoOverridden),
+            },
+          }
+        : {}),
     })),
   };
 }

@@ -18,12 +18,15 @@ import {
 import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
 import { videoRepo } from '@/src/data/repositories';
 import {
+  DEFAULT_PLANNED_DATE_MODE,
   DEFAULT_PLAN_WINDOW_END,
   DEFAULT_PLAN_WINDOW_START,
   DEFAULT_STAGE_MAPPING,
   analyzeNotionExport,
   type ImportAction,
+  type PlannedDateMode,
   type StageMappingConfig,
+  type TemplateDatabaseKey,
 } from '@/src/import';
 import {
   DATABASE_PREVIEW_ROWS,
@@ -414,8 +417,16 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [existingVideos, setExistingVideos] = useState<Video[] | null>(null);
+  const [manualDbAssignments, setManualDbAssignments] = useState<
+    Record<string, TemplateDatabaseKey | ''>
+  >({});
+  const [plannedDateMode, setPlannedDateMode] = useState<PlannedDateMode>(DEFAULT_PLANNED_DATE_MODE);
   const [planWindowStart, setPlanWindowStart] = useState(DEFAULT_PLAN_WINDOW_START);
   const [planWindowEnd, setPlanWindowEnd] = useState(DEFAULT_PLAN_WINDOW_END);
+  const [dateOverrides, setDateOverrides] = useState<Record<string, string | null>>({});
+  const [scriptVideoOverrides, setScriptVideoOverrides] = useState<Record<string, string>>({});
+  const [batchTagOverrides, setBatchTagOverrides] = useState<Record<string, string>>({});
+  const [applyNotionLanguage, setApplyNotionLanguage] = useState(false);
   const [stageMapping, setStageMapping] = useState<StageMappingConfig>(DEFAULT_STAGE_MAPPING);
   const [extraNotePageIds, setExtraNotePageIds] = useState<Set<string>>(new Set());
   const [chosenScriptByGroup, setChosenScriptByGroup] = useState<Record<string, string>>({});
@@ -428,8 +439,14 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
     return analyzeNotionExport(result, {
       channel,
       existingVideos,
+      manualDbAssignments,
+      plannedDateMode,
       planWindowStart,
       planWindowEnd,
+      dateOverrides,
+      scriptVideoOverrides,
+      batchTagOverrides,
+      applyNotionLanguage,
       stageMapping,
       extraNotePageIds: Array.from(extraNotePageIds),
       chosenScriptByGroup,
@@ -439,8 +456,14 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
     result,
     existingVideos,
     channel,
+    manualDbAssignments,
+    plannedDateMode,
     planWindowStart,
     planWindowEnd,
+    dateOverrides,
+    scriptVideoOverrides,
+    batchTagOverrides,
+    applyNotionLanguage,
     stageMapping,
     extraNotePageIds,
     chosenScriptByGroup,
@@ -492,6 +515,12 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
       setShowAllPages(false);
       setStep('preview');
       setAnalyzeError(null);
+      setManualDbAssignments({});
+      setPlannedDateMode(DEFAULT_PLANNED_DATE_MODE);
+      setDateOverrides({});
+      setScriptVideoOverrides({});
+      setBatchTagOverrides({});
+      setApplyNotionLanguage(false);
       setSelectionInitialized(false);
       setActionOverrides({});
       setExtraNotePageIds(new Set());
@@ -549,6 +578,12 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
     setSelectedItem(null);
     setStep('preview');
     setAnalyzeError(null);
+    setManualDbAssignments({});
+    setPlannedDateMode(DEFAULT_PLANNED_DATE_MODE);
+    setDateOverrides({});
+    setScriptVideoOverrides({});
+    setBatchTagOverrides({});
+    setApplyNotionLanguage(false);
     setSelectionInitialized(false);
     setActionOverrides({});
     setExtraNotePageIds(new Set());
@@ -567,8 +602,14 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
       const initialPlan = analyzeNotionExport(result, {
         channel,
         existingVideos: videos,
+        manualDbAssignments,
+        plannedDateMode,
         planWindowStart,
         planWindowEnd,
+        dateOverrides,
+        scriptVideoOverrides,
+        batchTagOverrides,
+        applyNotionLanguage,
         stageMapping,
         extraNotePageIds: Array.from(extraNotePageIds),
         chosenScriptByGroup,
@@ -588,6 +629,44 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
       );
     } finally {
       setAnalyzing(false);
+    }
+  }
+
+  function handleAssignCsv(databaseId: string, key: TemplateDatabaseKey | '') {
+    const nextAssignments: Record<string, TemplateDatabaseKey | ''> = {
+      ...manualDbAssignments,
+      [databaseId]: key,
+    };
+    if (!key) delete nextAssignments[databaseId];
+    setManualDbAssignments(nextAssignments);
+
+    // Ensure newly introduced items from a manually assigned CSV are checked by default
+    if (result && existingVideos) {
+      const prevIds = new Set(importPlan?.items.map((i) => i.id) || []);
+      const nextPlan = analyzeNotionExport(result, {
+        channel,
+        existingVideos,
+        manualDbAssignments: nextAssignments,
+        plannedDateMode,
+        planWindowStart,
+        planWindowEnd,
+        dateOverrides,
+        scriptVideoOverrides,
+        batchTagOverrides,
+        applyNotionLanguage,
+        stageMapping,
+        extraNotePageIds: Array.from(extraNotePageIds),
+        chosenScriptByGroup,
+      });
+      setSelectedIds((prev) => {
+        const ns = new Set(prev);
+        for (const item of nextPlan.items) {
+          if (!prevIds.has(item.id) && item.selectedByDefault && !item.blockingError) {
+            ns.add(item.id);
+          }
+        }
+        return ns;
+      });
     }
   }
 
@@ -715,12 +794,36 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
       {step === 'review' && importPlan && (
         <NotionImportReview
           plan={importPlan}
+          plannedDateMode={plannedDateMode}
+          onPlannedDateModeChange={setPlannedDateMode}
           planWindowStart={planWindowStart}
           planWindowEnd={planWindowEnd}
           onPlanWindowChange={(start, end) => {
             setPlanWindowStart(start);
             setPlanWindowEnd(end);
           }}
+          onAssignCsv={handleAssignCsv}
+          dateOverrides={dateOverrides}
+          onChangeDateOverride={(videoKey, date) =>
+            setDateOverrides((prev) => ({ ...prev, [videoKey]: date }))
+          }
+          onResetDateOverride={(videoKey) =>
+            setDateOverrides((prev) => {
+              const next = { ...prev };
+              delete next[videoKey];
+              return next;
+            })
+          }
+          scriptVideoOverrides={scriptVideoOverrides}
+          onChangeScriptVideoOverride={(scriptItemId, value) =>
+            setScriptVideoOverrides((prev) => ({ ...prev, [scriptItemId]: value }))
+          }
+          batchTagOverrides={batchTagOverrides}
+          onChangeBatchTagOverride={(videoKey, value) =>
+            setBatchTagOverrides((prev) => ({ ...prev, [videoKey]: value }))
+          }
+          applyNotionLanguage={applyNotionLanguage}
+          onToggleApplyNotionLanguage={setApplyNotionLanguage}
           stageMapping={stageMapping}
           onStageMappingChange={setStageMapping}
           extraNotePageIds={extraNotePageIds}
