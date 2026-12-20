@@ -1,7 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { doc, serverTimestamp } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
+  Archive,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -10,20 +12,24 @@ import {
   RefreshCw,
   Save,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import { ChannelAvatar, ErrorBanner, Modal } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { deleteChannelWithRelatedData } from '@/src/data/dataCleanup';
+import { createTrackedWriteBatch, extractPermissionFields, extractPermissionSummary } from '@/src/data/firestoreDebug';
 import { refreshChannelInfo } from '@/src/data/youtubeSync';
 import { formatChannelBible } from '@/src/services/aiService';
 import { CHANNEL_COLOR_PRESETS, WEEKDAYS } from '@/src/lib/constants';
+import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   cn,
   formatCompactNumber,
   formatDateShort,
   formatDateTime,
   formatSubscriberCount,
+  isLegacyVideo,
   isValidSafeUrl,
 } from '@/src/lib/utils';
 import type {
@@ -79,8 +85,140 @@ function buildInitialBibleDetails(channel: Channel): {
 }
 
 export function ChannelSettingsTab({ channel }: { channel: Channel }) {
-  const { updateChannel, refreshAll, notify } = useStudio();
+  const { videos, updateChannel, refreshAll, notify } = useStudio();
   const navigate = useNavigate();
+
+  // Legacy tagging tool state
+  const [legacyCutoffDate, setLegacyCutoffDate] = useState('');
+  const [legacyBusy, setLegacyBusy] = useState(false);
+  const [legacyError, setLegacyError] = useState<string | null>(null);
+  const [legacySuccess, setLegacySuccess] = useState<string | null>(null);
+  const [legacyUndoEntries, setLegacyUndoEntries] = useState<
+    Array<{ id: string; prevTags: string[] }>
+  >([]);
+
+  const legacyMatches = useMemo(() => {
+    if (!legacyCutoffDate) return { toTag: [] as typeof videos, alreadyTagged: 0 };
+    const cutoffMs = new Date(`${legacyCutoffDate}T00:00:00`).getTime();
+    if (!Number.isFinite(cutoffMs)) return { toTag: [] as typeof videos, alreadyTagged: 0 };
+
+    const toTag: typeof videos = [];
+    let alreadyTagged = 0;
+
+    for (const v of videos) {
+      if (v.channelId !== channel.id) continue;
+      const isPublished =
+        v.stage === 'Published' || v.stage === 'Analyzed' || Boolean(v.youtubeVideoId);
+      if (!isPublished || !v.publishedAt) continue;
+      const pubMs = Date.parse(v.publishedAt);
+      if (!Number.isFinite(pubMs) || pubMs >= cutoffMs) continue;
+      if (isLegacyVideo(v)) {
+        alreadyTagged += 1;
+      } else {
+        toTag.push(v);
+      }
+    }
+    return { toTag, alreadyTagged };
+  }, [videos, channel.id, legacyCutoffDate]);
+
+  async function handleApplyLegacyTag() {
+    if (legacyBusy || legacyMatches.toTag.length === 0) return;
+    setLegacyBusy(true);
+    setLegacyError(null);
+    setLegacySuccess(null);
+
+    const targets = legacyMatches.toTag;
+    const undoSnapshot = targets.map((v) => ({
+      id: v.id,
+      prevTags: Array.isArray(v.tags) ? [...v.tags] : [],
+    }));
+    const BATCH_LIMIT = 400;
+
+    try {
+      for (let i = 0; i < targets.length; i += BATCH_LIMIT) {
+        const chunk = targets.slice(i, i + BATCH_LIMIT);
+        const batch = createTrackedWriteBatch(db);
+        for (const v of chunk) {
+          const baseTags = Array.isArray(v.tags) ? v.tags : [];
+          const nextTags = [...baseTags, 'legacy'].slice(0, 50);
+          batch.update(doc(db, 'videos', v.id), {
+            tags: nextTags,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(
+            error,
+            OperationType.UPDATE,
+            'videos',
+            extractPermissionFields(error),
+            extractPermissionSummary(error)
+          );
+        }
+      }
+      setLegacyUndoEntries(undoSnapshot);
+      await refreshAll();
+      const msg = `Tagged ${targets.length} video${targets.length === 1 ? '' : 's'} published before ${legacyCutoffDate} as "legacy".`;
+      setLegacySuccess(msg);
+      notify(msg, 'success');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to tag legacy videos.';
+      setLegacyError(msg);
+      notify(msg, 'error');
+    } finally {
+      setLegacyBusy(false);
+    }
+  }
+
+  async function handleUndoLegacyTag() {
+    if (legacyBusy || legacyUndoEntries.length === 0) return;
+    setLegacyBusy(true);
+    setLegacyError(null);
+    setLegacySuccess(null);
+
+    const entries = legacyUndoEntries;
+    const BATCH_LIMIT = 400;
+
+    try {
+      for (let i = 0; i < entries.length; i += BATCH_LIMIT) {
+        const chunk = entries.slice(i, i + BATCH_LIMIT);
+        const batch = createTrackedWriteBatch(db);
+        for (const entry of chunk) {
+          const cleanedTags = entry.prevTags.filter(
+            (t) => t.trim().toLowerCase() !== 'legacy'
+          );
+          batch.update(doc(db, 'videos', entry.id), {
+            tags: cleanedTags,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(
+            error,
+            OperationType.UPDATE,
+            'videos',
+            extractPermissionFields(error),
+            extractPermissionSummary(error)
+          );
+        }
+      }
+      setLegacyUndoEntries([]);
+      await refreshAll();
+      const msg = `Removed the "legacy" tag from ${entries.length} video${entries.length === 1 ? '' : 's'}.`;
+      setLegacySuccess(msg);
+      notify(msg, 'info');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to undo legacy tagging.';
+      setLegacyError(msg);
+      notify(msg, 'error');
+    } finally {
+      setLegacyBusy(false);
+    }
+  }
 
   // Channel info refresh state
   const [refreshingInfo, setRefreshingInfo] = useState(false);
@@ -1030,7 +1168,90 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
         </div>
       </form>
 
-      {/* 7. Danger Zone */}
+      {/* 7. Mark older videos as legacy */}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <Archive className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+              Mark older videos as legacy
+            </h2>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Adds the <span className="font-mono">legacy</span> tag to every published video of this channel with a publish date before the cut-off date. Only each video&apos;s tags and updatedAt fields are updated.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label
+              htmlFor="legacy-cutoff-date"
+              className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Cut-off date
+            </label>
+            <input
+              id="legacy-cutoff-date"
+              type="date"
+              value={legacyCutoffDate}
+              disabled={legacyBusy}
+              onChange={(e) => {
+                setLegacyCutoffDate(e.target.value);
+                setLegacyError(null);
+                setLegacySuccess(null);
+              }}
+              className="h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 text-sm font-mono"
+            />
+          </div>
+
+          <button
+            type="button"
+            disabled={legacyBusy || !legacyCutoffDate || legacyMatches.toTag.length === 0}
+            onClick={() => void handleApplyLegacyTag()}
+            className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+          >
+            {legacyBusy && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+            Mark {legacyMatches.toTag.length} video{legacyMatches.toTag.length === 1 ? '' : 's'} as legacy
+          </button>
+
+          {legacyUndoEntries.length > 0 && (
+            <button
+              type="button"
+              disabled={legacyBusy}
+              onClick={() => void handleUndoLegacyTag()}
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+              Undo ({legacyUndoEntries.length})
+            </button>
+          )}
+        </div>
+
+        {legacyCutoffDate && (
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            <span className="font-mono font-semibold tabular-nums">{legacyMatches.toTag.length}</span>{' '}
+            published video{legacyMatches.toTag.length === 1 ? '' : 's'} before{' '}
+            <span className="font-mono">{legacyCutoffDate}</span> will be tagged as{' '}
+            <span className="font-mono">legacy</span>
+            {legacyMatches.alreadyTagged > 0
+              ? ` (${legacyMatches.alreadyTagged} already tagged).`
+              : '.'}
+          </p>
+        )}
+
+        {legacyError && <ErrorBanner message={legacyError} />}
+        {legacySuccess && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-2.5 text-xs text-emerald-800 dark:text-emerald-200"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{legacySuccess}</span>
+          </div>
+        )}
+      </section>
+
+      {/* 8. Danger Zone */}
       <section className="rounded-xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-[#13161C] p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 text-red-600 dark:text-red-400">

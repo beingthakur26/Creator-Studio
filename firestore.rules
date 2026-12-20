@@ -57,6 +57,10 @@ service cloud.firestore {
       return !(key in data) || data[key] is bool;
     }
 
+    function optNum(data, key) {
+      return !(key in data) || data[key] is number;
+    }
+
     function optNonNegNum(data, key) {
       return !(key in data) || (data[key] is number && data[key] >= 0);
     }
@@ -464,6 +468,32 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidVideoReview(data) {
+      return data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidId(data.channelId)
+        && isValidId(data.videoId)
+        && data.window in ['48h', '7d', '28d']
+        && data.reviewDate is string && data.reviewDate.size() >= 8 && data.reviewDate.size() <= 32
+        && optNonNegNum(data, 'views')
+        && optNonNegNum(data, 'impressions')
+        && (!('ctr' in data) || (data.ctr is number && data.ctr >= 0 && data.ctr <= 100))
+        && optNonNegNum(data, 'avgViewDurationSec')
+        && optNonNegNum(data, 'avgPercentageViewed')
+        && optNonNegNum(data, 'watchTimeHours')
+        && optNum(data, 'subscribersGained')
+        && optNonNegNum(data, 'likes')
+        && optNonNegNum(data, 'comments')
+        && optNonNegNum(data, 'shares')
+        && optStr(data, 'trafficSourceMix', 2000)
+        && optStr(data, 'retentionObservations', 4000)
+        && optStr(data, 'hypothesis', 2000)
+        && optStr(data, 'improvementAction', 2000)
+        && optBool(data, 'isDemo')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function ownsChannelAfter(channelId) {
       return getAfter(/databases/$(database)/documents/channels/$(channelId)).data.userId == request.auth.uid;
     }
@@ -752,6 +782,32 @@ service cloud.firestore {
         && (incoming().channelId == existing().channelId || ownsChannelAfter(incoming().channelId))
         && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'videoId', 'title', 'body', 'tags', 'source', 'importBatchId', 'notionHash', 'updatedAt']);
       allow delete: if isAllowedEmail() && isValidId(noteId) && isOwnerResource();
+    }
+
+    // Video reviews (48h / 7d / 28d post-publish snapshots)
+    match /videoReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && isOwnerResource();
+      allow list: if isAllowedEmail() && existing().userId == request.auth.uid;
+      allow create: if isAllowedEmail()
+        && isValidId(reviewId)
+        && incoming().keys().hasAll(['userId', 'channelId', 'videoId', 'window', 'reviewDate', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'videoId', 'window', 'reviewDate', 'views', 'impressions', 'ctr', 'avgViewDurationSec', 'avgPercentageViewed', 'watchTimeHours', 'subscribersGained', 'likes', 'comments', 'shares', 'trafficSourceMix', 'retentionObservations', 'hypothesis', 'improvementAction', 'isDemo', 'createdAt', 'updatedAt'])
+        && isValidVideoReview(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsVideoAfter(incoming().videoId);
+      allow update: if isAllowedEmail()
+        && isValidId(reviewId)
+        && isOwnerResource()
+        && isValidVideoReview(incoming())
+        && incoming().userId == existing().userId
+        && incoming().channelId == existing().channelId
+        && incoming().videoId == existing().videoId
+        && incoming().window == existing().window
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['reviewDate', 'views', 'impressions', 'ctr', 'avgViewDurationSec', 'avgPercentageViewed', 'watchTimeHours', 'subscribersGained', 'likes', 'comments', 'shares', 'trafficSourceMix', 'retentionObservations', 'hypothesis', 'improvementAction', 'updatedAt']);
+      allow delete: if isAllowedEmail() && isValidId(reviewId) && isOwnerResource();
     }
   }
 }

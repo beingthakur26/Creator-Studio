@@ -1,4 +1,4 @@
-import type { VideoChecklist } from '@/src/types/models';
+import type { Video, VideoChecklist } from '@/src/types/models';
 
 export function formatCompactNumber(num: number): string {
   if (!Number.isFinite(num)) return '0';
@@ -112,6 +112,10 @@ export function isValidSafeUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function isLegacyVideo(video: Pick<Video, 'tags'>): boolean {
+  return Array.isArray(video.tags) && video.tags.some((t) => t.trim().toLowerCase() === 'legacy');
 }
 
 export function cn(...classes: (string | false | null | undefined)[]): string {

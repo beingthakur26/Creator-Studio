@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
-import { AssetModal, getAssetTypeLabel, type AssetFormPayload } from '@/src/components/assets/AssetModal';
+import {
+  AssetModal,
+  AssetRightsBadge,
+  getAssetTypeLabel,
+  type AssetFormPayload,
+} from '@/src/components/assets/AssetModal';
 import { EmptyState, ErrorBanner, Modal } from '@/src/components/ui/Primitives';
 import { assetRepo } from '@/src/data/repositories';
 import { useStudio } from '@/src/contexts/StudioContext';
@@ -23,9 +28,11 @@ function VideoAssetsSkeleton() {
 export function VideoAssetsTab({
   channelId,
   videoId,
+  onAssetsChange,
 }: {
   channelId: string;
   videoId: string;
+  onAssetsChange?: (assets: AssetItem[]) => void;
 }) {
   const { notify } = useStudio();
   const [assets, setAssets] = useState<AssetItem[]>([]);
@@ -46,7 +53,9 @@ export function VideoAssetsTab({
       .listByVideo(videoId)
       .then((rows) => {
         if (!active) return;
-        setAssets(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+        const sorted = rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        setAssets(sorted);
+        onAssetsChange?.(sorted);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -79,9 +88,12 @@ export function VideoAssetsTab({
         notes: payload.notes,
         tags: payload.tags,
         videoId,
+        rightsStatus: payload.rightsStatus,
+        sourceUrl: payload.sourceUrl,
+        license: payload.license,
       });
-      setAssets((prev) =>
-        prev.map((a) =>
+      setAssets((prev) => {
+        const next = prev.map((a) =>
           a.id === editingAsset.id
             ? {
                 ...a,
@@ -91,11 +103,16 @@ export function VideoAssetsTab({
                 notes: payload.notes,
                 tags: payload.tags,
                 videoId,
+                rightsStatus: payload.rightsStatus,
+                sourceUrl: payload.sourceUrl,
+                license: payload.license,
                 updatedAt: new Date().toISOString(),
               }
             : a
-        )
-      );
+        );
+        onAssetsChange?.(next);
+        return next;
+      });
       notify('Asset updated.', 'success');
     } else {
       const created = await assetRepo.create({
@@ -106,8 +123,15 @@ export function VideoAssetsTab({
         link: payload.link,
         notes: payload.notes,
         tags: payload.tags,
+        rightsStatus: payload.rightsStatus,
+        sourceUrl: payload.sourceUrl,
+        license: payload.license,
       });
-      setAssets((prev) => [created, ...prev]);
+      setAssets((prev) => {
+        const next = [created, ...prev];
+        onAssetsChange?.(next);
+        return next;
+      });
       notify('Asset added to this video.', 'success');
     }
   }
@@ -131,7 +155,11 @@ export function VideoAssetsTab({
     setDeleting(true);
     try {
       await assetRepo.remove(deleteTarget.id);
-      setAssets((prev) => prev.filter((a) => a.id !== deleteTarget.id));
+      setAssets((prev) => {
+        const next = prev.filter((a) => a.id !== deleteTarget.id);
+        onAssetsChange?.(next);
+        return next;
+      });
       notify(`Deleted "${deleteTarget.name}".`, 'info');
       setDeleteTarget(null);
     } catch (err: unknown) {
@@ -190,7 +218,26 @@ export function VideoAssetsTab({
                     <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {getAssetTypeLabel(asset.type)}
                     </span>
+                    <AssetRightsBadge status={asset.rightsStatus} />
                   </div>
+                  {asset.license && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
+                      License: {asset.license}
+                    </p>
+                  )}
+                  {asset.sourceUrl && isValidSafeUrl(asset.sourceUrl) && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Source:{' '}
+                      <a
+                        href={asset.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 dark:text-blue-400 hover:underline break-all"
+                      >
+                        {asset.sourceUrl}
+                      </a>
+                    </p>
+                  )}
                   {asset.notes && (
                     <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
                       {asset.notes}

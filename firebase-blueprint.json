@@ -307,6 +307,36 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "channelId", "title", "body", "tags", "createdAt", "updatedAt"]
+    },
+    "VideoReview": {
+      "title": "VideoReview",
+      "description": "Post-publish 48h, 7d, or 28d review snapshot for a video.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "window": { "type": "string", "enum": ["48h", "7d", "28d"] },
+        "reviewDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "views": { "type": "number" },
+        "impressions": { "type": "number" },
+        "ctr": { "type": "number" },
+        "avgViewDurationSec": { "type": "number" },
+        "avgPercentageViewed": { "type": "number" },
+        "watchTimeHours": { "type": "number" },
+        "subscribersGained": { "type": "number" },
+        "likes": { "type": "number" },
+        "comments": { "type": "number" },
+        "shares": { "type": "number" },
+        "trafficSourceMix": { "type": "string", "maxLength": 2000 },
+        "retentionObservations": { "type": "string", "maxLength": 4000 },
+        "hypothesis": { "type": "string", "maxLength": 2000 },
+        "improvementAction": { "type": "string", "maxLength": 2000 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelId", "videoId", "window", "reviewDate", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -357,6 +387,10 @@
     "/channelNotes/{noteId}": {
       "schema": { "$ref": "#/entities/ChannelNote" },
       "description": "Channel and video notes"
+    },
+    "/videoReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/VideoReview" },
+      "description": "Post-publish 48h, 7d, and 28d video review snapshots"
     }
   }
 }

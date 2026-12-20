@@ -43,6 +43,7 @@ import {
   formatDateShort,
   formatDateTime,
   formatSubscriberCount,
+  isLegacyVideo,
   toDateInputValue,
 } from '@/src/lib/utils';
 import type { Channel, ChannelSnapshot, PipelineStage, Video } from '@/src/types/models';
@@ -105,6 +106,7 @@ export function ChannelAnalyticsTab({
 }) {
   const { loading, refreshAll, updateChannel, notify } = useStudio();
 
+  const [excludeLegacy, setExcludeLegacy] = useState(true);
   const [growthMetric, setGrowthMetric] = useState<'subscribers' | 'totalViews'>('subscribers');
   const [takingSnapshot, setTakingSnapshot] = useState(false);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
@@ -112,7 +114,17 @@ export function ChannelAnalyticsTab({
   const [generatingReview, setGeneratingReview] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
 
-  const nowMs = useMemo(() => Date.now(), [videos.length, snapshots.length]);
+  const legacyCount = useMemo(
+    () => videos.filter((v) => isLegacyVideo(v)).length,
+    [videos]
+  );
+
+  const filteredVideos = useMemo(
+    () => (excludeLegacy ? videos.filter((v) => !isLegacyVideo(v)) : videos),
+    [videos, excludeLegacy]
+  );
+
+  const nowMs = useMemo(() => Date.now(), [filteredVideos.length, snapshots.length]);
 
   const sortedSnapshots = useMemo(
     () => [...snapshots].sort((a, b) => a.date.localeCompare(b.date)),
@@ -150,10 +162,10 @@ export function ChannelAnalyticsTab({
 
   const videosWithViews = useMemo(
     () =>
-      videos.filter(
+      filteredVideos.filter(
         (v) => v.performance && typeof v.performance.views === 'number' && Number.isFinite(v.performance.views) && v.performance.views >= 0
       ),
-    [videos]
+    [filteredVideos]
   );
 
   const avgViewsLast10 = useMemo(() => {
@@ -174,14 +186,14 @@ export function ChannelAnalyticsTab({
 
   const uploads30d = useMemo(() => {
     const cutoff = nowMs - 30 * DAY_MS;
-    const count = videos.filter((v) => {
+    const count = filteredVideos.filter((v) => {
       if (!isPublishedStage(v.stage)) return false;
       const t = Date.parse(v.publishedAt || '');
       return Number.isFinite(t) && t >= cutoff && t <= nowMs + DAY_MS;
     }).length;
     const target = Math.round(((channel.uploadsPerWeek || 0) * 30) / 7);
     return { count, target };
-  }, [videos, channel.uploadsPerWeek, nowMs]);
+  }, [filteredVideos, channel.uploadsPerWeek, nowMs]);
 
   // --- 3. Video Performance Computations ---
   const top10Videos = useMemo(
@@ -279,21 +291,21 @@ export function ChannelAnalyticsTab({
   const stageCounts = useMemo(() => {
     const map = new Map<PipelineStage, number>();
     for (const s of PIPELINE_STAGES) map.set(s, 0);
-    for (const v of videos) {
+    for (const v of filteredVideos) {
       map.set(v.stage, (map.get(v.stage) || 0) + 1);
     }
     return PIPELINE_STAGES.map((stage) => ({
       stage,
       count: map.get(stage) || 0,
     }));
-  }, [videos]);
+  }, [filteredVideos]);
 
   const stageDurationStats = useMemo(() => {
     const totals = new Map<PipelineStage, { sumDays: number; samples: number }>();
     for (const s of PIPELINE_STAGES) totals.set(s, { sumDays: 0, samples: 0 });
     let videosWithHistory = 0;
 
-    for (const v of videos) {
+    for (const v of filteredVideos) {
       const history = v.stageHistory?.length
         ? [...v.stageHistory].sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0))
         : [];
@@ -346,14 +358,14 @@ export function ChannelAnalyticsTab({
         };
       }),
     };
-  }, [videos, nowMs]);
+  }, [filteredVideos, nowMs]);
 
   const stuckVideos = useMemo(
     () =>
-      videos
+      filteredVideos
         .filter((v) => !isPublishedStage(v.stage) && daysSince(v.stageChangedAt || v.updatedAt) > 5)
         .sort((a, b) => daysSince(b.stageChangedAt || b.updatedAt) - daysSince(a.stageChangedAt || a.updatedAt)),
-    [videos]
+    [filteredVideos]
   );
 
   const monthlyPubVsPlanned = useMemo(() => {
@@ -371,7 +383,7 @@ export function ChannelAnalyticsTab({
     const byKey = new Map(months.map((m) => [m.key, m]));
 
     let totalPlotted = 0;
-    for (const v of videos) {
+    for (const v of filteredVideos) {
       if (isPublishedStage(v.stage)) {
         if (!v.publishedAt) continue;
         const d = new Date(v.publishedAt);
@@ -393,7 +405,7 @@ export function ChannelAnalyticsTab({
     }
 
     return { hasData: totalPlotted > 0, rows: months };
-  }, [videos, nowMs]);
+  }, [filteredVideos, nowMs]);
 
   // --- Actions ---
   async function handleTakeSnapshot() {
@@ -454,7 +466,7 @@ export function ChannelAnalyticsTab({
         `Uploads last 30 days vs target: ${uploads30d.count} / ${uploads30d.target > 0 ? uploads30d.target : 'No target set'}`,
         `Average views by format (approximate): Long=${formatComparison.longAvg.toLocaleString()} (n=${formatComparison.longCount}), Short=${formatComparison.shortAvg.toLocaleString()} (n=${formatComparison.shortCount})`,
         `Best publish weekday by avg views: ${bestWeekday ? `${bestWeekday.day} (${bestWeekday.avgViews.toLocaleString()} avg views, n=${bestWeekday.videos})` : 'N/A'}`,
-        `Total tracked videos: ${videos.length}`,
+        `Total tracked videos: ${filteredVideos.length}${excludeLegacy && legacyCount > 0 ? ` (${legacyCount} legacy excluded)` : ''}`,
         `Pipeline counts by stage: ${stageCountLine || 'None'}`,
         `Average days per stage: ${avgDaysLine || 'Insufficient history'}`,
         `Videos stuck > 5 days in same stage: ${stuckVideos.length}`,
@@ -498,6 +510,18 @@ export function ChannelAnalyticsTab({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <label className="inline-flex items-center gap-2 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#13161C] text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap">
+          <input
+            type="checkbox"
+            checked={excludeLegacy}
+            onChange={(e) => setExcludeLegacy(e.target.checked)}
+            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+          />
+          Exclude legacy{legacyCount > 0 ? ` (${legacyCount})` : ''}
+        </label>
+      </div>
+
       {/* 1. KPI Cards */}
       <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4">
@@ -899,7 +923,8 @@ export function ChannelAnalyticsTab({
             Pipeline analytics
           </h3>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            Computed from this channel&apos;s {videos.length} stored video{videos.length === 1 ? '' : 's'}
+            Computed from this channel&apos;s {filteredVideos.length} stored video{filteredVideos.length === 1 ? '' : 's'}
+            {excludeLegacy && legacyCount > 0 ? ` (${legacyCount} legacy excluded)` : ''}
           </span>
         </div>
 
@@ -907,7 +932,7 @@ export function ChannelAnalyticsTab({
           {/* Count of videos per stage */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
             <h4 className="font-display text-sm font-semibold">Videos per stage</h4>
-            {videos.length === 0 ? (
+            {filteredVideos.length === 0 ? (
               <EmptyState
                 title="No videos in pipeline"
                 description="Add ideas or sync published videos to see stage distribution."

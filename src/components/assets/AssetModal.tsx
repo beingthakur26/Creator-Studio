@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { ErrorBanner, Modal } from '@/src/components/ui/Primitives';
 import { ASSET_TYPES } from '@/src/lib/constants';
-import { isValidSafeUrl } from '@/src/lib/utils';
-import type { AssetItem, AssetType, Video } from '@/src/types/models';
+import { cn, isValidSafeUrl } from '@/src/lib/utils';
+import type { AssetItem, AssetRightsStatus, AssetType, Video } from '@/src/types/models';
 
 export interface AssetFormPayload {
   name: string;
@@ -11,6 +12,74 @@ export interface AssetFormPayload {
   notes: string;
   tags: string[];
   videoId: string | null;
+  rightsStatus: AssetRightsStatus;
+  sourceUrl: string;
+  license: string;
+}
+
+export const ASSET_RIGHTS_OPTIONS: {
+  value: AssetRightsStatus;
+  label: string;
+  badgeClass: string;
+}[] = [
+  {
+    value: 'needs_review',
+    label: 'Needs review',
+    badgeClass:
+      'bg-amber-100 text-amber-800 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
+  },
+  {
+    value: 'approved',
+    label: 'Approved',
+    badgeClass:
+      'bg-emerald-100 text-emerald-800 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60',
+  },
+  {
+    value: 'rejected',
+    label: 'Rejected',
+    badgeClass:
+      'bg-red-100 text-red-800 border-red-200/80 dark:bg-red-950/50 dark:text-red-300 dark:border-red-800/60',
+  },
+];
+
+export function normalizeAssetRightsStatus(status?: AssetRightsStatus): AssetRightsStatus {
+  if (status === 'approved' || status === 'rejected' || status === 'needs_review') {
+    return status;
+  }
+  return 'needs_review';
+}
+
+export function AssetRightsBadge({ status }: { status?: AssetRightsStatus }) {
+  const normalized = normalizeAssetRightsStatus(status);
+  const meta =
+    ASSET_RIGHTS_OPTIONS.find((o) => o.value === normalized) || ASSET_RIGHTS_OPTIONS[0];
+  return (
+    <span
+      className={cn(
+        'px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap',
+        meta.badgeClass
+      )}
+    >
+      {meta.label}
+    </span>
+  );
+}
+
+export function AssetRightsWarningBanner({ count }: { count: number }) {
+  if (count <= 0) return null;
+  const label =
+    count === 1
+      ? '1 asset still needs rights review'
+      : `${count} assets still need rights review`;
+  return (
+    <div
+      role="alert"
+      className="flex items-center gap-2 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200"
+    >
+      <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+      <span>{label}</span>
+    </div>
+  );
 }
 
 function parseTagsInput(raw: string): string[] {
@@ -54,6 +123,9 @@ export function AssetModal({
   const [name, setName] = useState('');
   const [type, setType] = useState<AssetType>('music');
   const [link, setLink] = useState('');
+  const [rightsStatus, setRightsStatus] = useState<AssetRightsStatus>('needs_review');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [license, setLicense] = useState('');
   const [tagsRaw, setTagsRaw] = useState('');
   const [notes, setNotes] = useState('');
   const [selectedVideoId, setSelectedVideoId] = useState<string>('');
@@ -68,6 +140,9 @@ export function AssetModal({
       setName(initialAsset.name || '');
       setType(initialAsset.type || 'other');
       setLink(initialAsset.link || '');
+      setRightsStatus(normalizeAssetRightsStatus(initialAsset.rightsStatus));
+      setSourceUrl(initialAsset.sourceUrl || '');
+      setLicense(initialAsset.license || '');
       setTagsRaw((initialAsset.tags || []).join(', '));
       setNotes(initialAsset.notes || '');
       setSelectedVideoId(initialAsset.videoId || '');
@@ -75,6 +150,9 @@ export function AssetModal({
       setName('');
       setType('music');
       setLink('');
+      setRightsStatus('needs_review');
+      setSourceUrl('');
+      setLicense('');
       setTagsRaw('');
       setNotes('');
       setSelectedVideoId(defaultVideoId || '');
@@ -92,6 +170,8 @@ export function AssetModal({
     e.preventDefault();
     const cleanName = name.trim().slice(0, 140);
     const cleanLink = link.trim().slice(0, 1000);
+    const cleanSourceUrl = sourceUrl.trim().slice(0, 1000);
+    const cleanLicense = license.trim().slice(0, 500);
     const cleanNotes = notes.trim().slice(0, 2000);
 
     if (!cleanName) {
@@ -100,6 +180,10 @@ export function AssetModal({
     }
     if (!cleanLink || !isValidSafeUrl(cleanLink)) {
       setError('Enter a valid https:// or http:// link. Links only — no file uploads.');
+      return;
+    }
+    if (cleanSourceUrl && !isValidSafeUrl(cleanSourceUrl)) {
+      setError('Source URL must start with https:// or http://.');
       return;
     }
 
@@ -116,6 +200,9 @@ export function AssetModal({
         notes: cleanNotes,
         tags: parsedTags,
         videoId,
+        rightsStatus,
+        sourceUrl: cleanSourceUrl,
+        license: cleanLicense,
       });
       onClose();
     } catch (err: unknown) {
@@ -166,28 +253,47 @@ export function AssetModal({
             </select>
           </div>
 
-          {showVideoSelect && (
-            <div className="space-y-1">
-              <label htmlFor="asset-video-select" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                Attach to video
-              </label>
-              <select
-                id="asset-video-select"
-                value={selectedVideoId}
-                onChange={(e) => setSelectedVideoId(e.target.value)}
-                disabled={saving}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Reusable (no video)</option>
-                {sortedVideos.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="space-y-1">
+            <label htmlFor="asset-rights-select" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Rights status
+            </label>
+            <select
+              id="asset-rights-select"
+              value={rightsStatus}
+              onChange={(e) => setRightsStatus(e.target.value as AssetRightsStatus)}
+              disabled={saving}
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {ASSET_RIGHTS_OPTIONS.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
+
+        {showVideoSelect && (
+          <div className="space-y-1">
+            <label htmlFor="asset-video-select" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Attach to video
+            </label>
+            <select
+              id="asset-video-select"
+              value={selectedVideoId}
+              onChange={(e) => setSelectedVideoId(e.target.value)}
+              disabled={saving}
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Reusable (no video)</option>
+              {sortedVideos.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div className="space-y-1">
           <label htmlFor="asset-url-input" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
@@ -207,6 +313,38 @@ export function AssetModal({
           <p className="text-[11px] text-slate-400 dark:text-slate-500">
             External links only — files are not uploaded to the app.
           </p>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="asset-source-url-input" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Source URL (optional)
+          </label>
+          <input
+            id="asset-source-url-input"
+            type="url"
+            value={sourceUrl}
+            onChange={(e) => setSourceUrl(e.target.value)}
+            placeholder="https://... (original license or download page)"
+            maxLength={1000}
+            disabled={saving}
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="asset-license-input" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            License or permission note (optional)
+          </label>
+          <textarea
+            id="asset-license-input"
+            value={license}
+            onChange={(e) => setLicense(e.target.value)}
+            rows={2}
+            maxLength={500}
+            placeholder="e.g. CC BY 4.0, Epidemic Sound active plan, written email permission"
+            disabled={saving}
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
         </div>
 
         <div className="space-y-1">
@@ -246,7 +384,7 @@ export function AssetModal({
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
             maxLength={2000}
-            placeholder="License details, timestamps, or usage instructions"
+            placeholder="Timestamps or usage instructions"
             disabled={saving}
             className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
           />

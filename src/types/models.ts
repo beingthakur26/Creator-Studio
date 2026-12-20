@@ -129,6 +129,29 @@ export interface VideoPerformance {
   capturedAt: string;
 }
 
+export type VideoReviewWindow = '48h' | '7d' | '28d';
+
+export interface VideoReview extends BaseEntity {
+  channelId: string;
+  videoId: string;
+  window: VideoReviewWindow;
+  reviewDate: string;
+  views?: number;
+  impressions?: number;
+  ctr?: number;
+  avgViewDurationSec?: number;
+  avgPercentageViewed?: number;
+  watchTimeHours?: number;
+  subscribersGained?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  trafficSourceMix?: string;
+  retentionObservations?: string;
+  hypothesis?: string;
+  improvementAction?: string;
+}
+
 export interface VideoEditSpecs {
   style: string;
   music: string;

@@ -10,6 +10,7 @@ import {
   formatDateShort,
   formatDateTime,
   formatSubscriberCount,
+  isLegacyVideo,
 } from '@/src/lib/utils';
 import { youtubeService } from '@/src/services/youtubeService';
 import type { AutoChannelLink, Channel, ChannelLinkPlatform, ManualChannelLink, Video } from '@/src/types/models';
@@ -186,15 +187,22 @@ export function ChannelOverviewPage({
   const descRef = useRef<HTMLParagraphElement>(null);
   const autoFetchedRef = useRef<Set<string>>(new Set());
 
+  const [excludeLegacy, setExcludeLegacy] = useState(true);
+
   const linkChips = useMemo(() => collectLinkChips(channel), [channel]);
+
+  const legacyVideosCount = useMemo(
+    () => channelVideos.filter((v) => Boolean(v.youtubeVideoId) && isLegacyVideo(v)).length,
+    [channelVideos]
+  );
 
   const latestVideos = useMemo(
     () =>
       channelVideos
-        .filter((v) => Boolean(v.youtubeVideoId))
+        .filter((v) => Boolean(v.youtubeVideoId) && (!excludeLegacy || !isLegacyVideo(v)))
         .sort((a, b) => (b.publishedAt || b.publishAt || '').localeCompare(a.publishedAt || a.publishAt || ''))
         .slice(0, 12),
-    [channelVideos]
+    [channelVideos, excludeLegacy]
   );
 
   // Reset per-channel UI state
@@ -425,17 +433,28 @@ export function ChannelOverviewPage({
 
       {/* 6. Latest videos */}
       <section className="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
             Latest videos
           </h2>
-          <Link
-            to={`/channel/${channel.id}/videos`}
-            className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
-          >
-            View all
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          <div className="flex items-center gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={excludeLegacy}
+                onChange={(e) => setExcludeLegacy(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              Exclude legacy{legacyVideosCount > 0 ? ` (${legacyVideosCount})` : ''}
+            </label>
+            <Link
+              to={`/channel/${channel.id}/videos`}
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
+            >
+              View all
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
 
         {(fetchingVideos || syncing) && latestVideos.length === 0 ? (

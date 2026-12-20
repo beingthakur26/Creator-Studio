@@ -10,7 +10,7 @@ import {
 import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { getUploadsCursorStatus, loadMoreChannelUploads } from '@/src/data/youtubeSync';
-import { cn, formatCompactNumber, formatDateShort } from '@/src/lib/utils';
+import { cn, formatCompactNumber, formatDateShort, isLegacyVideo } from '@/src/lib/utils';
 import type { Channel, Video } from '@/src/types/models';
 import {
   formatVideoDuration,
@@ -88,6 +88,7 @@ export function ChannelPublishedVideosPage({
 
   const [view, setView] = useState<ViewMode>(readInitialView);
   const [formatFilter, setFormatFilter] = useState<FormatFilter>('all');
+  const [excludeLegacy, setExcludeLegacy] = useState(true);
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -115,9 +116,15 @@ export function ChannelPublishedVideosPage({
     [channelVideos]
   );
 
+  const legacyCount = useMemo(
+    () => publishedVideos.filter((v) => isLegacyVideo(v)).length,
+    [publishedVideos]
+  );
+
   const visibleVideos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = publishedVideos.filter((v) => {
+      if (excludeLegacy && isLegacyVideo(v)) return false;
       if (formatFilter !== 'all') {
         const fmt = getVideoFormat(v.duration);
         if (fmt !== formatFilter) return false;
@@ -150,7 +157,7 @@ export function ChannelPublishedVideosPage({
       }
       return (getVideoEngagementPct(b) ?? -1) - (getVideoEngagementPct(a) ?? -1);
     });
-  }, [publishedVideos, formatFilter, searchQuery, sortBy]);
+  }, [publishedVideos, excludeLegacy, formatFilter, searchQuery, sortBy]);
 
   const canLoadFromYouTube = Boolean(
     channel.uploadsPlaylistId || channel.youtubeChannelId || channel.handle || channel.url
@@ -183,7 +190,7 @@ export function ChannelPublishedVideosPage({
     }
   }
 
-  const hasActiveFilters = formatFilter !== 'all' || Boolean(searchQuery.trim());
+  const hasActiveFilters = formatFilter !== 'all' || Boolean(searchQuery.trim()) || (excludeLegacy && legacyCount > 0);
 
   return (
     <div className="space-y-4">
@@ -256,6 +263,16 @@ export function ChannelPublishedVideosPage({
             <option value="highestEngagement">Highest engagement</option>
           </select>
 
+          <label className="inline-flex items-center gap-2 h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={excludeLegacy}
+              onChange={(e) => setExcludeLegacy(e.target.checked)}
+              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            />
+            Exclude legacy{legacyCount > 0 ? ` (${legacyCount})` : ''}
+          </label>
+
           {searchQuery.trim() && (
             <button
               type="button"
@@ -301,6 +318,7 @@ export function ChannelPublishedVideosPage({
             hasActiveFilters
               ? () => {
                   setFormatFilter('all');
+                  setExcludeLegacy(false);
                   setSearchQuery('');
                 }
               : undefined

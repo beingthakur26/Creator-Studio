@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ExternalLink, Save } from 'lucide-react';
+import { AssetRightsWarningBanner } from '@/src/components/assets/AssetModal';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { CHECKLIST_ITEMS } from '@/src/lib/constants';
 import { isValidSafeUrl, toDateTimeInputValue } from '@/src/lib/utils';
@@ -7,9 +8,11 @@ import type { Video, VideoChecklist } from '@/src/types/models';
 
 export function VideoPublishTab({
   video,
+  unapprovedAssetCount = 0,
   onUpdated,
 }: {
   video: Video;
+  unapprovedAssetCount?: number;
   onUpdated: (patch: Partial<Video>) => Promise<void>;
 }) {
   const { notify } = useStudio();
@@ -54,7 +57,9 @@ export function VideoPublishTab({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-4xl">
+    <div className="space-y-4 max-w-4xl">
+      <AssetRightsWarningBanner count={unapprovedAssetCount} />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <form
         onSubmit={(e) => void handleSave(e)}
         className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4"
@@ -131,6 +136,7 @@ export function VideoPublishTab({
 
       <aside className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3 h-fit">
         <h3 className="font-display text-sm font-semibold">Launch checklist</h3>
+        <AssetRightsWarningBanner count={unapprovedAssetCount} />
         <div className="space-y-2.5">
           {CHECKLIST_ITEMS.map(({ key, label }) => (
             <label key={key} className="flex items-center gap-2.5 text-sm cursor-pointer">
@@ -147,6 +153,7 @@ export function VideoPublishTab({
           ))}
         </div>
       </aside>
+      </div>
     </div>
   );
 }

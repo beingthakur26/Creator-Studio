@@ -15,13 +15,18 @@ import type {
   StudioTask,
   ThumbnailOption,
   Video,
+  VideoReview,
 } from '@/src/types/models';
+import { deleteField, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
+import { isPermissionDeniedError, logPermissionDenied } from './firestoreDebug';
 import {
   createOwnedDoc,
   deleteOwnedDoc,
   getOwnedDoc,
   listByUser,
   listByUserField,
+  requireUid,
   updateOwnedDoc,
 } from './firestoreHelpers';
 
@@ -318,4 +323,55 @@ export const channelNoteRepo = {
     patch: Partial<Omit<ChannelNote, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>
   ) => updateOwnedDoc('channelNotes', id, patch as Record<string, unknown>),
   remove: (id: string) => deleteOwnedDoc('channelNotes', id),
+};
+
+export const videoReviewRepo = {
+  listByVideo: (videoId: string) =>
+    listByUserField<VideoReview>('videoReviews', 'videoId', videoId, 20),
+  listByChannel: (channelId: string) =>
+    listByUserField<VideoReview>('videoReviews', 'channelId', channelId, 200),
+  create: (input: Omit<VideoReview, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => {
+    const safeId = `rev_${input.videoId}_${input.window}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+    return createOwnedDoc<VideoReview>('videoReviews', 'rev', input as Record<string, unknown>, safeId);
+  },
+  update: async (
+    id: string,
+    patch: Partial<Omit<VideoReview, 'id' | 'userId' | 'channelId' | 'videoId' | 'window' | 'createdAt' | 'updatedAt'>>,
+    clearKeys: string[] = []
+  ): Promise<void> => {
+    if (clearKeys.length === 0) {
+      return updateOwnedDoc('videoReviews', id, patch as Record<string, unknown>);
+    }
+    requireUid();
+    const firestorePatch: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    for (const [k, v] of Object.entries(patch)) {
+      if (v !== undefined) firestorePatch[k] = v;
+    }
+    for (const k of clearKeys) {
+      firestorePatch[k] = deleteField();
+    }
+    try {
+      await updateDoc(doc(db, 'videoReviews', id), firestorePatch);
+    } catch (error) {
+      let summary: string | undefined;
+      if (isPermissionDeniedError(error)) {
+        summary = logPermissionDenied({
+          collection: 'videoReviews',
+          documentId: id,
+          operation: 'update',
+          data: firestorePatch,
+        }).summary;
+      }
+      handleFirestoreError(
+        error,
+        OperationType.UPDATE,
+        `videoReviews/${id}`,
+        Object.keys(firestorePatch),
+        summary
+      );
+    }
+  },
+  remove: (id: string) => deleteOwnedDoc('videoReviews', id),
 };

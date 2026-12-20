@@ -13,8 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ASSET_RIGHTS_OPTIONS,
   AssetModal,
+  AssetRightsBadge,
   getAssetTypeLabel,
+  normalizeAssetRightsStatus,
   type AssetFormPayload,
 } from '@/src/components/assets/AssetModal';
 import { EmptyState, ErrorBanner, Modal } from '@/src/components/ui/Primitives';
@@ -22,7 +25,7 @@ import { assetRepo } from '@/src/data/repositories';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { ASSET_TYPES } from '@/src/lib/constants';
 import { cn, isValidSafeUrl } from '@/src/lib/utils';
-import type { AssetItem } from '@/src/types/models';
+import type { AssetItem, AssetRightsStatus } from '@/src/types/models';
 
 type AssetsViewMode = 'reusable' | 'by_video';
 
@@ -47,6 +50,7 @@ export function ChannelAssetsTab({ channelId }: { channelId: string }) {
 
   const [viewMode, setViewMode] = useState<AssetsViewMode>('reusable');
   const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [rightsFilter, setRightsFilter] = useState<'all' | AssetRightsStatus>('all');
   const [search, setSearch] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
@@ -93,12 +97,15 @@ export function ChannelAssetsTab({ channelId }: { channelId: string }) {
     const q = search.trim().toLowerCase();
     return assets.filter((a) => {
       if (typeFilter !== 'all' && a.type !== typeFilter) return false;
+      if (rightsFilter !== 'all' && normalizeAssetRightsStatus(a.rightsStatus) !== rightsFilter) {
+        return false;
+      }
       if (!q) return true;
       const inName = a.name.toLowerCase().includes(q);
       const inTags = (a.tags || []).some((t) => t.toLowerCase().includes(q));
       return inName || inTags;
     });
-  }, [assets, typeFilter, search]);
+  }, [assets, typeFilter, rightsFilter, search]);
 
   const reusableAssets = useMemo(
     () => filteredAssets.filter((a) => !a.videoId),
@@ -157,6 +164,9 @@ export function ChannelAssetsTab({ channelId }: { channelId: string }) {
         notes: payload.notes,
         tags: payload.tags,
         videoId: payload.videoId,
+        rightsStatus: payload.rightsStatus,
+        sourceUrl: payload.sourceUrl,
+        license: payload.license,
       });
       setAssets((prev) =>
         prev.map((a) =>
@@ -169,6 +179,9 @@ export function ChannelAssetsTab({ channelId }: { channelId: string }) {
                 notes: payload.notes,
                 tags: payload.tags,
                 videoId: payload.videoId,
+                rightsStatus: payload.rightsStatus,
+                sourceUrl: payload.sourceUrl,
+                license: payload.license,
                 updatedAt: new Date().toISOString(),
               }
             : a
@@ -184,6 +197,9 @@ export function ChannelAssetsTab({ channelId }: { channelId: string }) {
         link: payload.link,
         notes: payload.notes,
         tags: payload.tags,
+        rightsStatus: payload.rightsStatus,
+        sourceUrl: payload.sourceUrl,
+        license: payload.license,
       });
       setAssets((prev) => [created, ...prev]);
       notify('Asset added.', 'success');
@@ -234,7 +250,26 @@ export function ChannelAssetsTab({ channelId }: { channelId: string }) {
             <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
               {getAssetTypeLabel(asset.type)}
             </span>
+            <AssetRightsBadge status={asset.rightsStatus} />
           </div>
+          {asset.license && (
+            <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
+              License: {asset.license}
+            </p>
+          )}
+          {asset.sourceUrl && isValidSafeUrl(asset.sourceUrl) && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Source:{' '}
+              <a
+                href={asset.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-600 dark:text-blue-400 hover:underline break-all"
+              >
+                {asset.sourceUrl}
+              </a>
+            </p>
+          )}
           {asset.notes && (
             <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
               {asset.notes}
@@ -374,35 +409,71 @@ export function ChannelAssetsTab({ channelId }: { channelId: string }) {
         </button>
       </div>
 
-      {/* Type filter bar */}
-      <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70 w-fit max-w-full">
-        <button
-          type="button"
-          onClick={() => setTypeFilter('all')}
-          className={cn(
-            'px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap',
-            typeFilter === 'all'
-              ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
-              : 'text-slate-600 dark:text-slate-400'
-          )}
-        >
-          All
-        </button>
-        {ASSET_TYPES.map((t) => (
+      {/* Type and Rights status filter bars */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70 w-fit max-w-full">
           <button
-            key={t.value}
             type="button"
-            onClick={() => setTypeFilter(t.value)}
+            onClick={() => setTypeFilter('all')}
             className={cn(
               'px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap',
-              typeFilter === t.value
+              typeFilter === 'all'
                 ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
                 : 'text-slate-600 dark:text-slate-400'
             )}
           >
-            {t.label}
+            All
           </button>
-        ))}
+          {ASSET_TYPES.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              onClick={() => setTypeFilter(t.value)}
+              className={cn(
+                'px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap',
+                typeFilter === t.value
+                  ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
+                  : 'text-slate-600 dark:text-slate-400'
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div
+          className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70 w-fit max-w-full"
+          role="group"
+          aria-label="Filter by rights status"
+        >
+          <button
+            type="button"
+            onClick={() => setRightsFilter('all')}
+            className={cn(
+              'px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap',
+              rightsFilter === 'all'
+                ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
+                : 'text-slate-600 dark:text-slate-400'
+            )}
+          >
+            All rights
+          </button>
+          {ASSET_RIGHTS_OPTIONS.map((r) => (
+            <button
+              key={r.value}
+              type="button"
+              onClick={() => setRightsFilter(r.value)}
+              className={cn(
+                'px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap',
+                rightsFilter === r.value
+                  ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
+                  : 'text-slate-600 dark:text-slate-400'
+              )}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loadError && <ErrorBanner message={loadError} />}
@@ -414,17 +485,17 @@ export function ChannelAssetsTab({ channelId }: { channelId: string }) {
         reusableAssets.length === 0 ? (
           <EmptyState
             title={
-              search || typeFilter !== 'all'
+              search || typeFilter !== 'all' || rightsFilter !== 'all'
                 ? 'No matching reusable assets'
                 : 'No reusable assets yet'
             }
             description={
-              search || typeFilter !== 'all'
-                ? 'Try clearing your search or switching the type filter.'
+              search || typeFilter !== 'all' || rightsFilter !== 'all'
+                ? 'Try clearing your search or switching the type or rights status filter.'
                 : 'Save links to shared music stems, fonts, logos, intro/outro packs, and editing templates for this channel.'
             }
-            actionLabel={search || typeFilter !== 'all' ? undefined : 'Add asset'}
-            onAction={search || typeFilter !== 'all' ? undefined : openAdd}
+            actionLabel={search || typeFilter !== 'all' || rightsFilter !== 'all' ? undefined : 'Add asset'}
+            onAction={search || typeFilter !== 'all' || rightsFilter !== 'all' ? undefined : openAdd}
           />
         ) : (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -434,17 +505,17 @@ export function ChannelAssetsTab({ channelId }: { channelId: string }) {
       ) : groupedByVideo.length === 0 ? (
         <EmptyState
           title={
-            search || typeFilter !== 'all'
+            search || typeFilter !== 'all' || rightsFilter !== 'all'
               ? 'No matching assets'
               : 'No assets yet'
           }
           description={
-            search || typeFilter !== 'all'
-              ? 'Try clearing your search or switching the type filter.'
+            search || typeFilter !== 'all' || rightsFilter !== 'all'
+              ? 'Try clearing your search or switching the type or rights status filter.'
               : 'Add reusable channel assets or attach links directly to specific videos.'
           }
-          actionLabel={search || typeFilter !== 'all' ? undefined : 'Add asset'}
-          onAction={search || typeFilter !== 'all' ? undefined : openAdd}
+          actionLabel={search || typeFilter !== 'all' || rightsFilter !== 'all' ? undefined : 'Add asset'}
+          onAction={search || typeFilter !== 'all' || rightsFilter !== 'all' ? undefined : openAdd}
         />
       ) : (
         <div className="space-y-3">

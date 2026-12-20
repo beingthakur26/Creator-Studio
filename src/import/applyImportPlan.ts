@@ -15,8 +15,12 @@ import {
 import {
   attachPermissionSummary,
   createTrackedWriteBatch,
+  diagnoseChannelUpdateFailure,
+  diagnoseScriptVersionCreateFailure,
+  diagnoseVideoCreateFailure,
   isPermissionDeniedError,
   logPermissionDenied,
+  type TrackedBatchEntry,
   type TrackedWriteBatch,
 } from '@/src/data/firestoreDebug';
 import { hydrateEntity, requireUid, stripUndefined } from '@/src/data/firestoreHelpers';
@@ -319,15 +323,46 @@ function recordCount(counts: Record<string, number>, key: string, delta = 1) {
   counts[key] = (counts[key] || 0) + delta;
 }
 
+async function diagnoseAndLogSingleEntry(
+  entry: TrackedBatchEntry,
+  uid: string
+): Promise<string> {
+  let existingKeys: string[] | undefined;
+  let ruleChecksFailed: string[] | undefined;
+
+  if (entry.collection === 'channels' && entry.operation === 'update' && entry.data) {
+    const diag = await diagnoseChannelUpdateFailure(db, entry.id, entry.data, uid);
+    existingKeys = diag.existingKeys;
+    ruleChecksFailed = diag.ruleChecksFailed;
+  } else if (entry.collection === 'videos' && entry.operation === 'create' && entry.data) {
+    ruleChecksFailed = diagnoseVideoCreateFailure(entry.id, entry.data, uid);
+  } else if (entry.collection === 'scriptVersions' && entry.operation === 'create' && entry.data) {
+    ruleChecksFailed = diagnoseScriptVersionCreateFailure(entry.id, entry.data, uid);
+  }
+
+  const { summary } = logPermissionDenied({
+    collection: entry.collection,
+    documentId: entry.id,
+    operation: entry.operation,
+    data: entry.data,
+    existingKeys,
+    ruleChecksFailed,
+  });
+  return summary;
+}
+
 /**
  * Commits parent-grouped write operations using batches capped at maxParents distinct
  * parent groups and MAX_WRITES_PER_BATCH writes. On Firestore document-access limit
- * errors, automatically halves maxParents and retries remaining groups.
+ * or permission errors, automatically halves maxParents, then isolates a failing
+ * parent group's ops sequentially (e.g. video before scriptVersions) so valid writes
+ * still succeed and exact rule-check diagnostics are logged for the failing document.
  */
 async function commitGroupsWithAutoShrink(
   groups: ParentWriteGroup[],
   totalItems: number,
   startingCompleted: number,
+  uid: string,
   onProgress?: (progress: ApplyProgress) => void
 ): Promise<{
   created: number;
@@ -345,6 +380,17 @@ async function commitGroupsWithAutoShrink(
   const failed: FailedApplyItem[] = [];
   const countsByDestination: Record<string, number> = {};
   const mergedBefore: ImportBatchMergeRecord[] = [];
+
+  const pushOpFailures = (op: WriteOp, reason: string) => {
+    for (let i = 0; i < op.itemIds.length; i++) {
+      failed.push({
+        itemId: op.itemIds[i],
+        title: op.titles[i] || op.itemIds[i],
+        destination: op.destinations[i] || 'videos',
+        reason,
+      });
+    }
+  };
 
   while (index < groups.length) {
     const chunkGroups: ParentWriteGroup[] = [];
@@ -377,8 +423,9 @@ async function commitGroupsWithAutoShrink(
       batchSize: maxParents,
     });
 
+    const willRetryOrSplit = chunkGroups.length > 1 || chunkOps.length > 1;
     try {
-      await batch.commit();
+      await batch.commit({ silent: true });
       for (const op of chunkOps) {
         if (op.kind === 'created') created += 1;
         else merged += 1;
@@ -413,17 +460,64 @@ async function commitGroupsWithAutoShrink(
         continue;
       }
 
-      // Single parent group failed — record its items as failed and continue with the rest
-      const reason = formatErrorMessage(err);
-      for (const op of chunkOps) {
-        for (let i = 0; i < op.itemIds.length; i++) {
-          failed.push({
-            itemId: op.itemIds[i],
-            title: op.titles[i] || op.itemIds[i],
-            destination: op.destinations[i] || 'videos',
-            reason,
-          });
+      if (willRetryOrSplit && chunkOps.length > 1) {
+        // Single parent group with multiple ops (e.g. video + scriptVersions) failed.
+        // Retry sequentially so the parent doc is written before dependent child ops
+        // and any permission-denied error identifies the exact collection & document.
+        let parentFailedReason: string | null = null;
+        for (let oi = 0; oi < chunkOps.length; oi++) {
+          const op = chunkOps[oi];
+          if (parentFailedReason && op.destBucket === 'scripts') {
+            pushOpFailures(op, `Parent video write failed: ${parentFailedReason}`);
+            continue;
+          }
+          const singleBatch = createTrackedWriteBatch(db);
+          op.execute(singleBatch);
+          try {
+            await singleBatch.commit({ silent: true });
+            if (op.kind === 'created') created += 1;
+            else merged += 1;
+            recordCount(countsByDestination, op.destBucket, 1);
+            if (op.mergeRecord) mergedBefore.push(op.mergeRecord);
+          } catch (singleErr) {
+            let reason = formatErrorMessage(singleErr);
+            if (isPermissionDeniedError(singleErr)) {
+              const entry = singleBatch.getEntries()[0];
+              if (entry) {
+                const summary = await diagnoseAndLogSingleEntry(entry, uid);
+                reason = formatErrorMessage(attachPermissionSummary(singleErr, summary));
+              }
+            }
+            pushOpFailures(op, reason);
+            if (oi === 0 && op.destBucket === 'videos') {
+              parentFailedReason = reason;
+            }
+          }
         }
+        index += 1;
+        completedItems += itemCountInChunk;
+        continue;
+      }
+
+      // Single isolated op failed — diagnose and record its items as failed
+      let reason = formatErrorMessage(err);
+      if (isPermissionDeniedError(err)) {
+        const entries = batch.getEntries();
+        if (entries.length === 1) {
+          const summary = await diagnoseAndLogSingleEntry(entries[0], uid);
+          reason = formatErrorMessage(attachPermissionSummary(err, summary));
+        } else {
+          const { payload, summary } = logPermissionDenied({
+            collection: entries[0]?.collection || 'unknown',
+            documentId: entries.length === 1 ? entries[0].id : null,
+            operation: 'batch_commit',
+            entries: [...entries],
+          });
+          reason = formatErrorMessage(attachPermissionSummary(err, summary, payload.fields));
+        }
+      }
+      for (const op of chunkOps) {
+        pushOpFailures(op, reason);
       }
       index += 1;
       completedItems += itemCountInChunk;
@@ -787,6 +881,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
       channelGroups,
       totalItems,
       completedItems,
+      uid,
       onProgress
     );
     totalCreated += res.created;
@@ -1268,6 +1363,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
       videoAndScriptGroups,
       totalItems,
       completedItems,
+      uid,
       onProgress
     );
     totalCreated += res.created;
@@ -1341,6 +1437,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
       competitorGroups,
       totalItems,
       completedItems,
+      uid,
       onProgress
     );
     totalCreated += res.created;
@@ -1406,6 +1503,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
       noteGroups,
       totalItems,
       completedItems,
+      uid,
       onProgress
     );
     totalCreated += res.created;

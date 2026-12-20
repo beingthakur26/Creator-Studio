@@ -15,6 +15,7 @@ const COLLECTION_LABELS: Record<CleanupProgress['collection'], string> = {
   activityLogs: 'activity logs',
   scriptVersions: 'script versions',
   thumbnails: 'thumbnails',
+  videoReviews: 'video reviews',
   competitorVideos: 'competitor videos',
   channelSnapshots: 'channel snapshots',
   tasks: 'tasks',

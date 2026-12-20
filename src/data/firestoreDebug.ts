@@ -381,6 +381,241 @@ export async function diagnoseChannelUpdateFailure(
   return { existingKeys, ruleChecksFailed: failed };
 }
 
+const VIDEO_STAGES = new Set([
+  'Idea', 'Approved', 'Researching', 'Scripting', 'Script Done',
+  'Production', 'Editing', 'Ready', 'Scheduled', 'Published', 'Analyzed',
+]);
+const VIDEO_PRIORITIES = new Set(['low', 'med', 'high']);
+const VIDEO_FORMATS = new Set(['long', 'short']);
+const SCRIPT_SOURCES = new Set(['manual', 'ai', 'import', 'notion']);
+const CHECKLIST_KEYS = [
+  'scriptDone', 'thumbnailDone', 'videoFileLinked', 'titleFinal',
+  'descriptionDone', 'tagsDone', 'uploadScheduled',
+];
+const VIDEO_CREATE_REQUIRED = [
+  'userId', 'channelId', 'title', 'titleOptions', 'stage',
+  'priority', 'tags', 'checklist', 'createdAt', 'updatedAt',
+];
+const VIDEO_CREATE_ALLOWED = new Set([
+  'userId', 'channelId', 'title', 'titleOptions', 'hook', 'summary', 'cta',
+  'angle', 'targetLength', 'format', 'keywords', 'referenceUrl', 'score',
+  'researchLinks', 'stage', 'stageChangedAt', 'stageHistory', 'priority',
+  'publishAt', 'publishedAt', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl',
+  'duration', 'tags', 'description', 'editNotes', 'editSpecs', 'checklist',
+  'driveLink', 'batchTag', 'notes', 'performance', 'performanceHistory',
+  'pillar', 'source', 'importBatchId', 'notionHash', 'isDemo',
+  'createdAt', 'updatedAt',
+]);
+const SCRIPT_CREATE_REQUIRED = [
+  'userId', 'videoId', 'body', 'version', 'source', 'createdAt', 'updatedAt',
+];
+const SCRIPT_CREATE_ALLOWED = new Set([
+  'userId', 'videoId', 'body', 'version', 'source', 'aiPrompt', 'label',
+  'importBatchId', 'notionHash', 'isDemo', 'createdAt', 'updatedAt',
+]);
+
+function checkOptId(data: Record<string, unknown>, key: string, failed: string[]) {
+  if (!(key in data)) return;
+  const v = data[key];
+  if (typeof v !== 'string') {
+    failed.push(`${key}: expected string, got ${v === null ? 'null' : typeof v}`);
+  } else if (v.length > 0 && (v.length > 128 || !VALID_ID_RE.test(v))) {
+    failed.push(`${key}: invalid id (len ${v.length})`);
+  }
+}
+
+function checkBoundedStrList(
+  data: Record<string, unknown>,
+  key: string,
+  maxLen: number,
+  failed: string[]
+) {
+  const v = data[key];
+  if (!Array.isArray(v) || v.length > maxLen) {
+    failed.push(`${key}: invalid list (${Array.isArray(v) ? `len ${v.length}` : typeof v})`);
+  } else if (v.length > 0 && typeof v[0] !== 'string') {
+    failed.push(`${key}[0]: expected string, got ${typeof v[0]}`);
+  }
+}
+
+/**
+ * Checks a proposed `videos` create payload against `firestore.rules` `isValidVideo`
+ * and `allow create` constraints without ever logging string contents.
+ */
+export function diagnoseVideoCreateFailure(
+  videoId: string,
+  data: Record<string, unknown>,
+  uid: string
+): string[] {
+  const failed: string[] = [];
+  if (!VALID_ID_RE.test(videoId) || videoId.length > 128) failed.push('videoId: invalid id');
+  for (const key of VIDEO_CREATE_REQUIRED) {
+    if (!(key in data)) failed.push(`${key}: missing required field`);
+  }
+  for (const key of Object.keys(data)) {
+    if (!VIDEO_CREATE_ALLOWED.has(key)) failed.push(`${key}: not in create hasOnly`);
+  }
+  if (data.userId !== uid) failed.push('userId != auth.uid');
+  if (typeof data.channelId !== 'string' || !VALID_ID_RE.test(data.channelId) || data.channelId.length > 128) {
+    failed.push(`channelId: invalid id (${typeof data.channelId})`);
+  }
+  if (typeof data.title !== 'string' || data.title.length < 1 || data.title.length > 200) {
+    failed.push(`title: invalid (${typeof data.title}${typeof data.title === 'string' ? ` len ${data.title.length}` : ''})`);
+  }
+  if ('titleOptions' in data) checkBoundedStrList(data, 'titleOptions', 50, failed);
+  checkOptStr(data, 'hook', 2000, failed);
+  checkOptStr(data, 'summary', 2000, failed);
+  checkOptStr(data, 'cta', 500, failed);
+  checkOptStr(data, 'angle', 500, failed);
+  if ('targetLength' in data) {
+    const tl = data.targetLength;
+    if (typeof tl !== 'number' || !Number.isFinite(tl) || tl < 0 || tl > 1440) {
+      failed.push(`targetLength: invalid (${typeof tl})`);
+    }
+  }
+  if ('format' in data && (typeof data.format !== 'string' || !VIDEO_FORMATS.has(data.format))) {
+    failed.push(`format: invalid enum (${typeof data.format})`);
+  }
+  if ('keywords' in data) checkBoundedStrList(data, 'keywords', 50, failed);
+  checkOptStr(data, 'referenceUrl', 500, failed);
+  if ('score' in data) {
+    const sc = data.score;
+    if (typeof sc !== 'number' || !Number.isFinite(sc) || sc < 1 || sc > 5) {
+      failed.push(`score: invalid (${typeof sc})`);
+    }
+  }
+  if ('researchLinks' in data) {
+    const rl = data.researchLinks;
+    if (!Array.isArray(rl) || rl.length > 100) {
+      failed.push(`researchLinks: invalid list (${Array.isArray(rl) ? `len ${rl.length}` : typeof rl})`);
+    } else if (rl.length > 0) {
+      const first = rl[0] as Record<string, unknown>;
+      if (!first || typeof first !== 'object' || Array.isArray(first)) {
+        failed.push('researchLinks[0]: expected map');
+      } else {
+        const keys = Object.keys(first);
+        for (const req of ['id', 'label', 'url']) {
+          if (!(req in first)) failed.push(`researchLinks[0].${req}: missing`);
+        }
+        for (const k of keys) {
+          if (!['id', 'label', 'url', 'note'].includes(k)) failed.push(`researchLinks[0].${k}: unexpected key`);
+        }
+        if (typeof first.id !== 'string' || first.id.length < 1 || first.id.length > 128) failed.push('researchLinks[0].id: invalid');
+        checkOptStr(first, 'label', 160, failed);
+        checkOptStr(first, 'url', 1000, failed);
+        checkOptStr(first, 'note', 1000, failed);
+      }
+    }
+  }
+  if (typeof data.stage !== 'string' || !VIDEO_STAGES.has(data.stage)) {
+    failed.push(`stage: invalid enum (${typeof data.stage}${typeof data.stage === 'string' ? ` len ${data.stage.length}` : ''})`);
+  }
+  checkOptStr(data, 'stageChangedAt', 64, failed);
+  if ('stageHistory' in data) {
+    const sh = data.stageHistory;
+    if (!Array.isArray(sh) || sh.length > 100) {
+      failed.push(`stageHistory: invalid list (${Array.isArray(sh) ? `len ${sh.length}` : typeof sh})`);
+    } else if (sh.length > 0) {
+      const first = sh[0] as Record<string, unknown>;
+      if (!first || typeof first !== 'object' || Array.isArray(first)) {
+        failed.push('stageHistory[0]: expected map');
+      } else {
+        const keys = Object.keys(first);
+        if (keys.length !== 2 || !keys.includes('stage') || !keys.includes('at')) {
+          failed.push(`stageHistory[0]: bad keys (${keys.join(',')})`);
+        }
+        if (typeof first.stage !== 'string' || !VIDEO_STAGES.has(first.stage)) {
+          failed.push('stageHistory[0].stage: invalid enum');
+        }
+        if (typeof first.at !== 'string' || first.at.length > 64) {
+          failed.push('stageHistory[0].at: invalid');
+        }
+      }
+    }
+  }
+  if (typeof data.priority !== 'string' || !VIDEO_PRIORITIES.has(data.priority)) {
+    failed.push(`priority: invalid enum (${typeof data.priority})`);
+  }
+  checkOptStr(data, 'publishAt', 64, failed);
+  checkOptStr(data, 'publishedAt', 64, failed);
+  checkOptStr(data, 'youtubeVideoId', 64, failed);
+  checkOptStr(data, 'youtubeUrl', 300, failed);
+  checkOptStr(data, 'thumbnailUrl', 1000, failed);
+  checkOptStr(data, 'duration', 32, failed);
+  if ('tags' in data) checkBoundedStrList(data, 'tags', 50, failed);
+  checkOptStr(data, 'description', 8000, failed);
+  checkOptStr(data, 'editNotes', 10000, failed);
+  if ('editSpecs' in data && (!data.editSpecs || typeof data.editSpecs !== 'object' || Array.isArray(data.editSpecs))) {
+    failed.push('editSpecs: expected map');
+  }
+  if (!data.checklist || typeof data.checklist !== 'object' || Array.isArray(data.checklist)) {
+    failed.push('checklist: expected map');
+  } else {
+    const c = data.checklist as Record<string, unknown>;
+    const keys = Object.keys(c);
+    for (const req of CHECKLIST_KEYS) {
+      if (!(req in c)) failed.push(`checklist.${req}: missing`);
+      else if (typeof c[req] !== 'boolean') failed.push(`checklist.${req}: expected bool`);
+    }
+    for (const k of keys) {
+      if (!CHECKLIST_KEYS.includes(k)) failed.push(`checklist.${k}: unexpected key`);
+    }
+  }
+  checkOptStr(data, 'driveLink', 500, failed);
+  checkOptStr(data, 'batchTag', 64, failed);
+  checkOptStr(data, 'notes', 10000, failed);
+  if ('performance' in data && (!data.performance || typeof data.performance !== 'object' || Array.isArray(data.performance))) {
+    failed.push('performance: expected map');
+  }
+  if ('performanceHistory' in data && (!Array.isArray(data.performanceHistory) || data.performanceHistory.length > 50)) {
+    failed.push('performanceHistory: invalid list');
+  }
+  checkOptStr(data, 'pillar', 60, failed);
+  checkOptStr(data, 'source', 20, failed);
+  checkOptId(data, 'importBatchId', failed);
+  checkOptStr(data, 'notionHash', 64, failed);
+  checkOptBool(data, 'isDemo', failed);
+  return failed;
+}
+
+/**
+ * Checks a proposed `scriptVersions` create payload against `firestore.rules`
+ * `isValidScriptVersion` and `allow create` constraints without ever logging body text.
+ */
+export function diagnoseScriptVersionCreateFailure(
+  versionId: string,
+  data: Record<string, unknown>,
+  uid: string
+): string[] {
+  const failed: string[] = [];
+  if (!VALID_ID_RE.test(versionId) || versionId.length > 128) failed.push('versionId: invalid id');
+  for (const key of SCRIPT_CREATE_REQUIRED) {
+    if (!(key in data)) failed.push(`${key}: missing required field`);
+  }
+  for (const key of Object.keys(data)) {
+    if (!SCRIPT_CREATE_ALLOWED.has(key)) failed.push(`${key}: not in create hasOnly`);
+  }
+  if (data.userId !== uid) failed.push('userId != auth.uid');
+  if (typeof data.videoId !== 'string' || !VALID_ID_RE.test(data.videoId) || data.videoId.length > 128) {
+    failed.push(`videoId: invalid id (${typeof data.videoId})`);
+  }
+  if (typeof data.body !== 'string' || data.body.length > 80000) {
+    failed.push(`body: invalid (${typeof data.body}${typeof data.body === 'string' ? ` len ${data.body.length}` : ''})`);
+  }
+  if (typeof data.version !== 'number' || !Number.isFinite(data.version) || data.version < 1) {
+    failed.push(`version: invalid (${typeof data.version})`);
+  }
+  if (typeof data.source !== 'string' || !SCRIPT_SOURCES.has(data.source)) {
+    failed.push(`source: invalid enum (${typeof data.source})`);
+  }
+  checkOptStr(data, 'aiPrompt', 2000, failed);
+  checkOptStr(data, 'label', 120, failed);
+  checkOptId(data, 'importBatchId', failed);
+  checkOptStr(data, 'notionHash', 64, failed);
+  checkOptBool(data, 'isDemo', failed);
+  return failed;
+}
+
 /**
  * Attaches the short summary onto a thrown error while preserving its Firestore error code.
  */
@@ -433,6 +668,10 @@ export class TrackedWriteBatch {
     this.batch = writeBatch(firestore);
   }
 
+  getEntries(): readonly TrackedBatchEntry[] {
+    return this.entries;
+  }
+
   set(ref: DocumentReference, data: Record<string, unknown>): this {
     this.entries.push({
       collection: ref.parent.id,
@@ -465,11 +704,11 @@ export class TrackedWriteBatch {
     return this;
   }
 
-  async commit(): Promise<void> {
+  async commit(opts?: { silent?: boolean }): Promise<void> {
     try {
       await this.batch.commit();
     } catch (error) {
-      if (isPermissionDeniedError(error)) {
+      if (isPermissionDeniedError(error) && !opts?.silent) {
         const { payload, summary } = logPermissionDenied({
           collection: this.entries[0]?.collection || 'unknown',
           documentId: this.entries.length === 1 ? this.entries[0].id : null,

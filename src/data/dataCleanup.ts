@@ -29,6 +29,7 @@ export const ALL_COLLECTIONS_DELETE_ORDER = [
   'activityLogs',
   'scriptVersions',
   'thumbnails',
+  'videoReviews',
   'competitorVideos',
   'channelSnapshots',
   'tasks',
@@ -68,6 +69,7 @@ function emptyCounts(): Record<StudioCollectionName, number> {
     activityLogs: 0,
     scriptVersions: 0,
     thumbnails: 0,
+    videoReviews: 0,
     competitorVideos: 0,
     channelSnapshots: 0,
     tasks: 0,
@@ -340,11 +342,12 @@ export async function deleteChannelWithRelatedData(
   const videoIds = videoRefs.map((r) => r.id);
   const competitorIds = competitorRefs.map((r) => r.id);
 
-  const [activityRefs, scriptRefs, thumbnailRefs, videoAssetRefs, compVideoRefs] =
+  const [activityRefs, scriptRefs, thumbnailRefs, reviewRefs, videoAssetRefs, compVideoRefs] =
     await Promise.all([
       queryRefsByInField('activityLogs', uid, 'videoId', videoIds),
       queryRefsByInField('scriptVersions', uid, 'videoId', videoIds),
       queryRefsByInField('thumbnails', uid, 'videoId', videoIds),
+      queryRefsByInField('videoReviews', uid, 'videoId', videoIds),
       queryRefsByInField('assets', uid, 'videoId', videoIds),
       queryRefsByInField('competitorVideos', uid, 'competitorId', competitorIds),
     ]);
@@ -358,6 +361,7 @@ export async function deleteChannelWithRelatedData(
   await commitGroup('activityLogs', activityRefs);
   await commitGroup('scriptVersions', scriptRefs);
   await commitGroup('thumbnails', thumbnailRefs);
+  await commitGroup('videoReviews', reviewRefs);
   await commitGroup('competitorVideos', compVideoRefs);
   await commitGroup('channelSnapshots', snapshotRefs);
   await commitGroup('tasks', taskRefs);

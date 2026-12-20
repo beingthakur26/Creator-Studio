@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteField, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Check, Loader2, Trash2 } from 'lucide-react';
+import { AssetRightsWarningBanner, normalizeAssetRightsStatus } from '@/src/components/assets/AssetModal';
 import { ChannelAvatar, EmptyState, LoadingRows, Modal } from '@/src/components/ui/Primitives';
 import { VideoAssetsTab } from '@/src/components/video/VideoAssetsTab';
 import { VideoBriefTab, type VideoBriefDraft } from '@/src/components/video/VideoBriefTab';
@@ -9,11 +10,12 @@ import { VideoEditNotesTab } from '@/src/components/video/VideoEditNotesTab';
 import { VideoMetricsTab } from '@/src/components/video/VideoMetricsTab';
 import { VideoPublishTab } from '@/src/components/video/VideoPublishTab';
 import { VideoResearchTab } from '@/src/components/video/VideoResearchTab';
+import { VideoReviewsTab } from '@/src/components/video/VideoReviewsTab';
 import { VideoScriptTab } from '@/src/components/video/VideoScriptTab';
 import { VideoThumbnailTab } from '@/src/components/video/VideoThumbnailTab';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { isPermissionDeniedError, logPermissionDenied } from '@/src/data/firestoreDebug';
-import { activityRepo } from '@/src/data/repositories';
+import { activityRepo, assetRepo } from '@/src/data/repositories';
 import { PIPELINE_STAGES, PRIORITY_OPTIONS } from '@/src/lib/constants';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
@@ -23,6 +25,7 @@ import {
   toDateInputValue,
 } from '@/src/lib/utils';
 import type {
+  AssetItem,
   PipelineStage,
   PriorityLevel,
   Video,
@@ -38,6 +41,7 @@ type VideoSection =
   | 'edit'
   | 'publish'
   | 'metrics'
+  | 'reviews'
   | 'assets';
 
 type SaveStatus = 'saved' | 'saving' | 'error';
@@ -52,6 +56,7 @@ const VIDEO_SECTIONS: { key: VideoSection; label: string }[] = [
   { key: 'edit', label: 'Edit notes' },
   { key: 'publish', label: 'Publish' },
   { key: 'metrics', label: 'Metrics' },
+  { key: 'reviews', label: 'Reviews' },
   { key: 'assets', label: 'Assets' },
 ];
 
@@ -132,6 +137,8 @@ export function VideoDetailPage() {
   const activeVideoIdRef = useRef<string | null>(null);
   const loadedVideoRef = useRef<Video | null>(null);
 
+  const [linkedAssets, setLinkedAssets] = useState<AssetItem[]>([]);
+
   const video = useMemo(
     () => videos.find((v) => v.id === resolvedVideoId),
     [videos, resolvedVideoId]
@@ -140,6 +147,45 @@ export function VideoDetailPage() {
     () => channels.find((c) => c.id === video?.channelId),
     [channels, video?.channelId]
   );
+
+  const canShowReviews = Boolean(
+    video && (video.stage === 'Published' || video.stage === 'Analyzed')
+  );
+
+  const visibleSections = useMemo(
+    () => (canShowReviews ? VIDEO_SECTIONS : VIDEO_SECTIONS.filter((s) => s.key !== 'reviews')),
+    [canShowReviews]
+  );
+
+  const unapprovedAssetCount = useMemo(
+    () => linkedAssets.filter((a) => normalizeAssetRightsStatus(a.rightsStatus) !== 'approved').length,
+    [linkedAssets]
+  );
+
+  useEffect(() => {
+    if (!video?.id) {
+      setLinkedAssets([]);
+      return;
+    }
+    let active = true;
+    assetRepo
+      .listByVideo(video.id)
+      .then((rows) => {
+        if (active) setLinkedAssets(rows);
+      })
+      .catch(() => {
+        // Non-blocking warning check
+      });
+    return () => {
+      active = false;
+    };
+  }, [video?.id]);
+
+  useEffect(() => {
+    if (video && !canShowReviews && section === 'reviews') {
+      setSection('brief');
+    }
+  }, [video, canShowReviews, section]);
 
   loadedVideoRef.current = video || null;
 
@@ -597,16 +643,19 @@ export function VideoDetailPage() {
         </div>
 
         {/* Checklist progress bar */}
-        <div className="flex items-center gap-3">
-          <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-200"
-              style={{ width: `${progress.pct}%`, backgroundColor: channel.color }}
-            />
+        <div className="space-y-2">
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-200"
+                style={{ width: `${progress.pct}%`, backgroundColor: channel.color }}
+              />
+            </div>
+            <span className="font-mono tabular-nums text-[11px] text-slate-500 whitespace-nowrap">
+              {progress.done}/{progress.total} checklist
+            </span>
           </div>
-          <span className="font-mono tabular-nums text-[11px] text-slate-500 whitespace-nowrap">
-            {progress.done}/{progress.total} checklist
-          </span>
+          <AssetRightsWarningBanner count={unapprovedAssetCount} />
         </div>
 
         {/* Section navigation tabs (scroll-snap on mobile) */}
@@ -615,7 +664,7 @@ export function VideoDetailPage() {
           role="tablist"
           aria-label="Idea sections"
         >
-          {VIDEO_SECTIONS.map((t) => (
+          {visibleSections.map((t) => (
             <button
               key={t.key}
               type="button"
@@ -656,10 +705,23 @@ export function VideoDetailPage() {
           />
         )}
         {section === 'edit' && <VideoEditNotesTab video={video} onUpdated={handleChildPatch} />}
-        {section === 'publish' && <VideoPublishTab video={video} onUpdated={handleChildPatch} />}
+        {section === 'publish' && (
+          <VideoPublishTab
+            video={video}
+            unapprovedAssetCount={unapprovedAssetCount}
+            onUpdated={handleChildPatch}
+          />
+        )}
         {section === 'metrics' && <VideoMetricsTab video={video} onUpdated={handleChildPatch} />}
+        {section === 'reviews' && canShowReviews && (
+          <VideoReviewsTab channelId={video.channelId} videoId={video.id} />
+        )}
         {section === 'assets' && (
-          <VideoAssetsTab channelId={video.channelId} videoId={video.id} />
+          <VideoAssetsTab
+            channelId={video.channelId}
+            videoId={video.id}
+            onAssetsChange={setLinkedAssets}
+          />
         )}
       </div>
 
