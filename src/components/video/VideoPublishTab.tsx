@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ExternalLink, Save } from 'lucide-react';
 import { AssetRightsWarningBanner } from '@/src/components/assets/AssetModal';
 import { SeoPackGenerator } from '@/src/components/video/SeoPackGenerator';
+import { YouTubeDraftPushCard } from '@/src/components/video/YouTubeDraftPushCard';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { CHECKLIST_ITEMS } from '@/src/lib/constants';
 import { isValidSafeUrl, toDateTimeInputValue } from '@/src/lib/utils';
@@ -165,6 +166,21 @@ export function VideoPublishTab({
         currentTagsText={tagsText}
         onApplyDescription={setDescription}
         onApplyTags={setTagsText}
+      />
+
+      <YouTubeDraftPushCard
+        video={video}
+        description={description}
+        tagsText={tagsText}
+        youtubeUrl={youtubeUrl}
+        onUploaded={async (nextUrl, nextVideoId) => {
+          setYoutubeUrl(nextUrl);
+          await onUpdated({
+            youtubeUrl: nextUrl,
+            youtubeVideoId: nextVideoId,
+            checklist: { ...checklist, uploadScheduled: true },
+          });
+        }}
       />
     </div>
   );

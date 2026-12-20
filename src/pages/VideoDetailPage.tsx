@@ -716,7 +716,13 @@ export function VideoDetailPage() {
             onNotesChange={(next) => updateDraft({ notes: next })}
           />
         )}
-        {section === 'edit' && <VideoEditNotesTab video={video} onUpdated={handleChildPatch} />}
+        {section === 'edit' && (
+          <VideoEditNotesTab
+            video={video}
+            channelName={channel.name}
+            onUpdated={handleChildPatch}
+          />
+        )}
         {section === 'publish' && (
           <VideoPublishTab
             video={video}

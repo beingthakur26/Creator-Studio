@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, ExternalLink, HardDrive, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   AssetModal,
   AssetRightsBadge,
@@ -7,10 +7,11 @@ import {
   type AssetFormPayload,
 } from '@/src/components/assets/AssetModal';
 import { EmptyState, ErrorBanner, Modal } from '@/src/components/ui/Primitives';
+import { DrivePickerModal } from '@/src/components/video/DrivePickerModal';
 import { assetRepo } from '@/src/data/repositories';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { isValidSafeUrl } from '@/src/lib/utils';
-import type { AssetItem } from '@/src/types/models';
+import type { AssetItem, AssetType } from '@/src/types/models';
 
 function VideoAssetsSkeleton() {
   return (
@@ -44,6 +45,7 @@ export function VideoAssetsTab({
   const [deleteTarget, setDeleteTarget] = useState<AssetItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [driveOpen, setDriveOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -180,14 +182,24 @@ export function VideoAssetsTab({
             Links to music, fonts, B-roll, templates, thumbnail sources, and references for this idea.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openAdd}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 whitespace-nowrap"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Add asset
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDriveOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+          >
+            <HardDrive className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            Attach from Drive
+          </button>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add asset
+          </button>
+        </div>
       </div>
 
       {loadError && <ErrorBanner message={loadError} />}
@@ -348,6 +360,44 @@ export function VideoAssetsTab({
           </div>
         </div>
       </Modal>
+
+      <DrivePickerModal
+        open={driveOpen}
+        title="Attach asset from Google Drive"
+        onClose={() => setDriveOpen(false)}
+        onSelect={(file) => {
+          const inferredType: AssetType = file.mimeType.startsWith('audio/')
+            ? 'music'
+            : file.mimeType.startsWith('image/')
+            ? 'thumbnail_source'
+            : file.mimeType.startsWith('video/')
+            ? 'b_roll'
+            : 'other';
+
+          void assetRepo
+            .create({
+              channelId,
+              videoId,
+              name: file.name.slice(0, 120),
+              type: inferredType,
+              link: file.webViewLink,
+              notes: 'Attached from Google Drive.',
+              rightsStatus: 'needs_review',
+              source: 'drive',
+            })
+            .then((created) => {
+              setAssets((prev) => {
+                const next = [created, ...prev];
+                onAssetsChange?.(next);
+                return next;
+              });
+              notify(`Attached "${file.name}" from Drive.`, 'success');
+            })
+            .catch((err: unknown) => {
+              notify(err instanceof Error ? err.message : 'Failed to attach Drive asset.', 'error');
+            });
+        }}
+      />
     </div>
   );
 }

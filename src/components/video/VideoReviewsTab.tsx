@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Calendar, Download, Link2, Loader2, Pencil, Plus, Upload } from 'lucide-react';
 import { ErrorBanner, Modal } from '@/src/components/ui/Primitives';
+import { CommentMiningPanel } from '@/src/components/video/CommentMiningPanel';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { videoReviewRepo } from '@/src/data/repositories';
@@ -612,6 +613,8 @@ export function VideoReviewsTab({
           </table>
         </div>
       </section>
+
+      {video && <CommentMiningPanel video={video} />}
 
       {/* Add / Edit Review Modal */}
       <Modal
