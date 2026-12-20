@@ -300,7 +300,7 @@ service cloud.firestore {
         && isValidId(data.videoId)
         && data.body is string && data.body.size() <= 80000
         && data.version is number && data.version >= 1
-        && data.source in ['manual', 'ai', 'import']
+        && data.source in ['manual', 'ai', 'import', 'notion']
         && optStr(data, 'aiPrompt', 2000)
         && optStr(data, 'label', 120)
         && optId(data, 'importBatchId')
@@ -365,6 +365,7 @@ service cloud.firestore {
         && optBool(data, 'watchlist')
         && optStr(data, 'source', 20)
         && optId(data, 'importBatchId')
+        && optStr(data, 'notionHash', 64)
         && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -457,6 +458,7 @@ service cloud.firestore {
         && isBoundedStrList(data, 'tags', 20)
         && optStr(data, 'source', 20)
         && optId(data, 'importBatchId')
+        && optStr(data, 'notionHash', 64)
         && optBool(data, 'isDemo')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -601,7 +603,7 @@ service cloud.firestore {
       allow create: if isAllowedEmail()
         && isValidId(competitorId)
         && incoming().keys().hasAll(['userId', 'channelId', 'name', 'url', 'subscriberCount', 'medianViews', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'youtubeChannelId', 'handle', 'name', 'url', 'avatarUrl', 'uploadsPlaylistId', 'subscriberCount', 'hiddenSubscriberCount', 'totalViews', 'medianViews', 'lastCheckedAt', 'notes', 'watchlist', 'source', 'importBatchId', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'youtubeChannelId', 'handle', 'name', 'url', 'avatarUrl', 'uploadsPlaylistId', 'subscriberCount', 'hiddenSubscriberCount', 'totalViews', 'medianViews', 'lastCheckedAt', 'notes', 'watchlist', 'source', 'importBatchId', 'notionHash', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidCompetitor(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -614,7 +616,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (incoming().channelId == existing().channelId || ownsChannelAfter(incoming().channelId))
-        && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'youtubeChannelId', 'handle', 'name', 'url', 'avatarUrl', 'uploadsPlaylistId', 'subscriberCount', 'hiddenSubscriberCount', 'totalViews', 'medianViews', 'lastCheckedAt', 'notes', 'watchlist', 'source', 'importBatchId', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'youtubeChannelId', 'handle', 'name', 'url', 'avatarUrl', 'uploadsPlaylistId', 'subscriberCount', 'hiddenSubscriberCount', 'totalViews', 'medianViews', 'lastCheckedAt', 'notes', 'watchlist', 'source', 'importBatchId', 'notionHash', 'updatedAt']);
       allow delete: if isAllowedEmail() && isValidId(competitorId) && isOwnerResource();
     }
 
@@ -735,7 +737,7 @@ service cloud.firestore {
       allow create: if isAllowedEmail()
         && isValidId(noteId)
         && incoming().keys().hasAll(['userId', 'channelId', 'title', 'body', 'tags', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['userId', 'channelId', 'videoId', 'title', 'body', 'tags', 'source', 'importBatchId', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'channelId', 'videoId', 'title', 'body', 'tags', 'source', 'importBatchId', 'notionHash', 'isDemo', 'createdAt', 'updatedAt'])
         && isValidChannelNote(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -748,7 +750,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (incoming().channelId == existing().channelId || ownsChannelAfter(incoming().channelId))
-        && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'videoId', 'title', 'body', 'tags', 'source', 'importBatchId', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'videoId', 'title', 'body', 'tags', 'source', 'importBatchId', 'notionHash', 'updatedAt']);
       allow delete: if isAllowedEmail() && isValidId(noteId) && isOwnerResource();
     }
   }

@@ -107,7 +107,7 @@
         "videoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "body": { "type": "string", "maxLength": 80000 },
         "version": { "type": "number" },
-        "source": { "type": "string", "enum": ["manual", "ai", "import"] },
+        "source": { "type": "string", "enum": ["manual", "ai", "import", "notion"] },
         "aiPrompt": { "type": "string", "maxLength": 2000 },
         "label": { "type": "string", "maxLength": 120 },
         "importBatchId": { "type": "string", "maxLength": 128 },
@@ -184,6 +184,7 @@
         "watchlist": { "type": "boolean" },
         "source": { "type": "string", "maxLength": 20 },
         "importBatchId": { "type": "string", "maxLength": 128 },
+        "notionHash": { "type": "string", "maxLength": 64 },
         "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -300,6 +301,7 @@
         "tags": { "type": "array" },
         "source": { "type": "string", "maxLength": 20 },
         "importBatchId": { "type": "string", "maxLength": 128 },
+        "notionHash": { "type": "string", "maxLength": 64 },
         "isDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

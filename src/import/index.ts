@@ -64,3 +64,16 @@ export {
   type UnmappedColumnsEntry,
   type UnrecognizedCsvInfo,
 } from './notionTemplateV1';
+
+export {
+  applyImportPlan,
+  listImportBatchesForChannel,
+  undoImportBatch,
+  type ApplyImportOptions,
+  type ApplyImportResult,
+  type ApplyProgress,
+  type FailedApplyItem,
+  type UndoProgress,
+  type UndoResult,
+} from './applyImportPlan';
+

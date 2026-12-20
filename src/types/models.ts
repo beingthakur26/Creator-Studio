@@ -23,7 +23,7 @@ export type AssetType =
   | 'thumbnail_source'
   | 'reference'
   | 'other';
-export type ScriptSource = 'manual' | 'ai' | 'import';
+export type ScriptSource = 'manual' | 'ai' | 'import' | 'notion';
 export type AssetRightsStatus = 'needs_review' | 'approved' | 'rejected';
 export type ImportBatchStatus = 'applied' | 'undone';
 export type ActivityType = 'stage' | 'ai' | 'edit' | 'publish' | 'metric';
@@ -245,6 +245,7 @@ export interface Competitor extends BaseEntity {
   watchlist?: boolean;
   source?: string;
   importBatchId?: string;
+  notionHash?: string;
 }
 
 export interface CompetitorVideo extends BaseEntity {
@@ -313,6 +314,7 @@ export interface ChannelNote extends BaseEntity {
   tags: string[];
   source?: string;
   importBatchId?: string;
+  notionHash?: string;
 }
 
 export interface QueuedIdea {

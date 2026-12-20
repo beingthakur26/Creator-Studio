@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -9,13 +9,16 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  History,
   Loader2,
+  RotateCcw,
   Search,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
+import { useStudio } from '@/src/contexts/StudioContext';
 import { videoRepo } from '@/src/data/repositories';
 import {
   DEFAULT_PLANNED_DATE_MODE,
@@ -23,10 +26,16 @@ import {
   DEFAULT_PLAN_WINDOW_START,
   DEFAULT_STAGE_MAPPING,
   analyzeNotionExport,
+  applyImportPlan,
+  listImportBatchesForChannel,
+  undoImportBatch,
+  type ApplyImportResult,
+  type ApplyProgress,
   type ImportAction,
   type PlannedDateMode,
   type StageMappingConfig,
   type TemplateDatabaseKey,
+  type UndoProgress,
 } from '@/src/import';
 import {
   DATABASE_PREVIEW_ROWS,
@@ -41,7 +50,7 @@ import {
   type NotionWarningKind,
 } from '@/src/lib/notionImportParser';
 import { cn } from '@/src/lib/utils';
-import type { Channel, Video } from '@/src/types/models';
+import type { Channel, ImportBatch, Video } from '@/src/types/models';
 import { NotionImportReview } from './NotionImportReview';
 
 const WARNING_LABELS: Record<NotionWarningKind, string> = {
@@ -396,7 +405,266 @@ function TreeNodeRow({
   );
 }
 
+function formatBatchDate(iso: string | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function ImportHistoryPanel({
+  batches,
+  loading,
+  error,
+  undoingBatchId,
+  undoProgress,
+  onConfirmUndo,
+}: {
+  batches: ImportBatch[];
+  loading: boolean;
+  error: string | null;
+  undoingBatchId: string | null;
+  undoProgress: UndoProgress | null;
+  onConfirmUndo: (batch: ImportBatch) => Promise<void>;
+}) {
+  const [confirmingBatch, setConfirmingBatch] = useState<ImportBatch | null>(null);
+  const [confirmText, setConfirmText] = useState('');
+
+  const canConfirm = confirmText.trim().toUpperCase() === 'UNDO';
+
+  async function handleSubmitUndo() {
+    if (!confirmingBatch || !canConfirm) return;
+    const target = confirmingBatch;
+    setConfirmingBatch(null);
+    setConfirmText('');
+    await onConfirmUndo(target);
+  }
+
+  return (
+    <section
+      aria-label="Import history"
+      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden"
+    >
+      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <History className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+          <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Import history
+          </h2>
+        </div>
+        <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          {batches.length} batch{batches.length === 1 ? '' : 'es'}
+        </span>
+      </div>
+
+      {error && (
+        <div className="p-4">
+          <ErrorBanner message={error} />
+        </div>
+      )}
+
+      {undoingBatchId && undoProgress && (
+        <div
+          aria-live="polite"
+          className="px-4 py-3 border-b border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-2 font-medium text-amber-900 dark:text-amber-200">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+              {undoProgress.label}
+            </span>
+            <span className="font-mono tabular-nums text-amber-800 dark:text-amber-300">
+              {undoProgress.done} / {Math.max(1, undoProgress.total)}
+            </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-amber-200/70 dark:bg-amber-900/40 overflow-hidden">
+            <div
+              className="h-full bg-amber-600 dark:bg-amber-500 transition-all duration-150"
+              style={{
+                width: `${
+                  undoProgress.total > 0
+                    ? Math.max(5, Math.min(100, Math.round((undoProgress.done / undoProgress.total) * 100)))
+                    : 15
+                }%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="px-4 py-6 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+          Loading import history…
+        </div>
+      ) : batches.length === 0 ? (
+        <p className="px-4 py-6 text-xs text-slate-500 dark:text-slate-400">
+          No Notion imports have been applied to this channel yet.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+                <th scope="col" className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  Date
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-300">
+                  File name
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  Counts
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  Status
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-300 text-right whitespace-nowrap">
+                  Action
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {batches.map((b) => {
+                const counts = b.counts || {};
+                const created = counts.created ?? 0;
+                const merged = counts.merged ?? 0;
+                const skipped = counts.skipped ?? 0;
+                const failed = counts.failed ?? 0;
+                const isUndoing = undoingBatchId === b.id;
+
+                return (
+                  <tr key={b.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+                    <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      {formatBatchDate(b.appliedAt || b.createdAt)}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-900 dark:text-slate-100 max-w-[260px] truncate" title={b.fileName}>
+                      {b.fileName}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono tabular-nums text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      {created} created · {merged} merged · {skipped} skipped
+                      {failed > 0 && (
+                        <span className="text-red-600 dark:text-red-400"> · {failed} failed</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <span
+                        className={cn(
+                          'inline-flex rounded px-2 py-0.5 text-[11px] font-medium',
+                          b.status === 'applied'
+                            ? 'bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
+                            : 'bg-slate-500/12 text-slate-600 dark:text-slate-400'
+                        )}
+                      >
+                        {b.status === 'applied' ? 'Applied' : 'Undone'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      {b.status === 'applied' ? (
+                        <button
+                          type="button"
+                          disabled={Boolean(undoingBatchId)}
+                          onClick={() => {
+                            setConfirmingBatch(b);
+                            setConfirmText('');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50"
+                        >
+                          {isUndoing ? (
+                            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                          )}
+                          Undo
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                          {b.undoneAt ? formatBatchDate(b.undoneAt) : '—'}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Typed confirmation modal for Undo */}
+      {confirmingBatch && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="undo-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 shadow-xl space-y-4">
+            <div className="space-y-1">
+              <h3 id="undo-dialog-title" className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Undo Notion import?
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                This will permanently delete every document created by{' '}
+                <strong className="font-medium text-slate-900 dark:text-slate-100">
+                  {confirmingBatch.fileName}
+                </strong>{' '}
+                ({formatBatchDate(confirmingBatch.appliedAt || confirmingBatch.createdAt)}) across videos, scripts, competitors, notes, thumbnails, and assets, and restore fields saved from before any merges.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="undo-confirm-input"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                Type <code className="font-mono font-semibold">UNDO</code> to confirm
+              </label>
+              <input
+                id="undo-confirm-input"
+                type="text"
+                autoFocus
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                placeholder="UNDO"
+                className="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-red-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmingBatch(null);
+                  setConfirmText('');
+                }}
+                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!canConfirm}
+                onClick={() => void handleSubmitUndo()}
+                className="px-3.5 py-2 text-xs font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Confirm undo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ChannelImportPage({ channel }: { channel: Channel }) {
+  const { refreshAll, notify } = useStudio();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -433,6 +701,37 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectionInitialized, setSelectionInitialized] = useState(false);
   const [actionOverrides, setActionOverrides] = useState<Record<string, ImportAction>>({});
+
+  // Apply & Undo state
+  const [applying, setApplying] = useState(false);
+  const [applyProgress, setApplyProgress] = useState<ApplyProgress | null>(null);
+  const [applyResult, setApplyResult] = useState<ApplyImportResult | null>(null);
+  const [applyError, setApplyError] = useState<string | null>(null);
+
+  const [importBatches, setImportBatches] = useState<ImportBatch[]>([]);
+  const [loadingBatches, setLoadingBatches] = useState(true);
+  const [batchesError, setBatchesError] = useState<string | null>(null);
+  const [undoingBatchId, setUndoingBatchId] = useState<string | null>(null);
+  const [undoProgress, setUndoProgress] = useState<UndoProgress | null>(null);
+
+  const loadImportBatches = useCallback(async () => {
+    setLoadingBatches(true);
+    setBatchesError(null);
+    try {
+      const rows = await listImportBatchesForChannel(channel.id);
+      setImportBatches(rows);
+    } catch (err: unknown) {
+      setBatchesError(
+        err instanceof Error ? err.message : 'Failed to load import history.'
+      );
+    } finally {
+      setLoadingBatches(false);
+    }
+  }, [channel.id]);
+
+  useEffect(() => {
+    void loadImportBatches();
+  }, [loadImportBatches]);
 
   const importPlan = useMemo(() => {
     if (step !== 'review' || !result || !existingVideos) return null;
@@ -525,6 +824,9 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
       setActionOverrides({});
       setExtraNotePageIds(new Set());
       setChosenScriptByGroup({});
+      setApplyResult(null);
+      setApplyError(null);
+      setApplyProgress(null);
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         setParseError(null);
@@ -588,6 +890,87 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
     setActionOverrides({});
     setExtraNotePageIds(new Set());
     setChosenScriptByGroup({});
+    setApplyResult(null);
+    setApplyError(null);
+    setApplyProgress(null);
+  }
+
+  async function runApply(onlyItemIds?: Set<string>, existingBatchId?: string) {
+    if (!importPlan || !result || applying) return;
+    setApplying(true);
+    setApplyError(null);
+    setApplyProgress({
+      phase: 'preparing',
+      label: 'Preparing Notion import…',
+      completedItems: 0,
+      totalItems: onlyItemIds ? onlyItemIds.size : selectedIds.size,
+      batchSize: 8,
+    });
+    try {
+      const fileName = result.sourceFiles.join(', ') || 'Notion export';
+      const res = await applyImportPlan({
+        channel,
+        plan: importPlan,
+        selectedIds,
+        actionOverrides,
+        applyNotionLanguage,
+        fileName,
+        onlyItemIds,
+        existingBatchId,
+        onProgress: setApplyProgress,
+      });
+      setApplyResult(res);
+      const [freshVideos] = await Promise.all([
+        videoRepo.listByChannel(channel.id),
+        loadImportBatches(),
+        refreshAll(),
+      ]);
+      setExistingVideos(freshVideos);
+      if (res.failed.length > 0) {
+        notify(`Import finished: ${res.created} created, ${res.merged} merged, ${res.failed.length} failed.`, 'error');
+      } else {
+        notify(`Import applied: ${res.created} created, ${res.merged} merged, ${res.skipped} skipped.`, 'success');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to apply Notion import.';
+      setApplyError(msg);
+      notify(msg, 'error');
+      await loadImportBatches();
+    } finally {
+      setApplying(false);
+      setApplyProgress(null);
+    }
+  }
+
+  async function handleConfirmUndo(batch: ImportBatch) {
+    if (undoingBatchId) return;
+    setUndoingBatchId(batch.id);
+    setUndoProgress({
+      phase: 'scanning',
+      label: 'Starting undo…',
+      done: 0,
+      total: 6,
+    });
+    try {
+      const res = await undoImportBatch(batch, setUndoProgress);
+      const [freshVideos] = await Promise.all([
+        videoRepo.listByChannel(channel.id),
+        loadImportBatches(),
+        refreshAll(),
+      ]);
+      setExistingVideos(freshVideos);
+      notify(
+        `Undo complete: ${res.deletedCount} deleted, ${res.restoredCount} restored.`,
+        'success'
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to undo import batch.';
+      setBatchesError(msg);
+      notify(msg, 'error');
+    } finally {
+      setUndoingBatchId(null);
+      setUndoProgress(null);
+    }
   }
 
   async function handleContinueToAnalysis() {
@@ -749,8 +1132,8 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
             Import from Notion
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 max-w-2xl">
-            Upload a Notion &ldquo;Markdown &amp; CSV&rdquo; export (.zip) or loose .md and .csv files to inspect them locally for{' '}
-            <span className="font-medium text-slate-700 dark:text-slate-300">{channel.name}</span>. Nothing is sent to AI or written to Firestore in this step.
+            Upload a Notion &ldquo;Markdown &amp; CSV&rdquo; export (.zip) or loose .md and .csv files to review and import them into{' '}
+            <span className="font-medium text-slate-700 dark:text-slate-300">{channel.name}</span>. All mapping and writing use plain code (no AI).
           </p>
         </div>
 
@@ -793,6 +1176,7 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
 
       {step === 'review' && importPlan && (
         <NotionImportReview
+          channelId={channel.id}
           plan={importPlan}
           plannedDateMode={plannedDateMode}
           onPlannedDateModeChange={setPlannedDateMode}
@@ -854,6 +1238,18 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
             setActionOverrides((prev) => ({ ...prev, [itemId]: action }))
           }
           onBackToPreview={() => setStep('preview')}
+          applying={applying}
+          applyProgress={applyProgress}
+          applyResult={applyResult}
+          applyError={applyError}
+          onApplyImport={() => void runApply()}
+          onRetryFailed={() => {
+            if (!applyResult || applyResult.failed.length === 0) return;
+            void runApply(
+              new Set(applyResult.failed.map((f) => f.itemId)),
+              applyResult.batchId
+            );
+          }}
         />
       )}
 
@@ -1172,6 +1568,16 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
       )}
         </>
       )}
+
+      {/* Import History (always visible on preview and review) */}
+      <ImportHistoryPanel
+        batches={importBatches}
+        loading={loadingBatches}
+        error={batchesError}
+        undoingBatchId={undoingBatchId}
+        undoProgress={undoProgress}
+        onConfirmUndo={handleConfirmUndo}
+      />
     </div>
   );
 }
