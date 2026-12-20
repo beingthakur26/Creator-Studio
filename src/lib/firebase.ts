@@ -44,6 +44,7 @@ export interface FirestoreErrorInfo {
   operationType: OperationType;
   path: string | null;
   fields?: string[];
+  permissionSummary?: string;
   authInfo: {
     userId?: string | null;
     email?: string | null;
@@ -61,7 +62,8 @@ export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null,
-  fields?: string[]
+  fields?: string[],
+  permissionSummary?: string
 ): never {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -80,6 +82,7 @@ export function handleFirestoreError(
     operationType,
     path,
     ...(fields && fields.length > 0 ? { fields } : {}),
+    ...(permissionSummary ? { permissionSummary } : {}),
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));

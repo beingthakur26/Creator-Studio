@@ -10,9 +10,15 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
+import {
+  attachPermissionSummary,
+  createTrackedWriteBatch,
+  isPermissionDeniedError,
+  logPermissionDenied,
+  type TrackedWriteBatch,
+} from '@/src/data/firestoreDebug';
 import { hydrateEntity, requireUid, stripUndefined } from '@/src/data/firestoreHelpers';
 import { EMPTY_CHECKLIST } from '@/src/lib/constants';
 import { db } from '@/src/lib/firebase';
@@ -119,7 +125,7 @@ interface WriteOp {
   kind: 'created' | 'merged';
   destBucket: string;
   mergeRecord?: ImportBatchMergeRecord;
-  execute: (batch: ReturnType<typeof writeBatch>) => void;
+  execute: (batch: TrackedWriteBatch) => void;
 }
 
 interface ParentWriteGroup {
@@ -353,7 +359,7 @@ async function commitGroupsWithAutoShrink(
       writeCount += candidate.ops.length;
     }
 
-    const batch = writeBatch(db);
+    const batch = createTrackedWriteBatch(db);
     const chunkOps: WriteOp[] = [];
     for (const grp of chunkGroups) {
       for (const op of grp.ops) {
@@ -573,7 +579,7 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
           : {};
     }
   } else {
-    await setDoc(doc(db, 'importBatches', batchId), {
+    const batchPayload: Record<string, unknown> = {
       userId: uid,
       channelId: freshChannel.id,
       fileName: safeFileName,
@@ -583,7 +589,21 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
       mergedBefore: [],
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+    try {
+      await setDoc(doc(db, 'importBatches', batchId), batchPayload);
+    } catch (error) {
+      if (isPermissionDeniedError(error)) {
+        const { payload, summary } = logPermissionDenied({
+          collection: 'importBatches',
+          documentId: batchId,
+          operation: 'create',
+          data: batchPayload,
+        });
+        throw attachPermissionSummary(error, summary, payload.fields);
+      }
+      throw error;
+    }
   }
 
   let skipped = 0;
@@ -611,7 +631,20 @@ export async function applyImportPlan(options: ApplyImportOptions): Promise<Appl
     if (finalStatusDate) {
       updatePayload.appliedAt = finalStatusDate;
     }
-    await updateDoc(doc(db, 'importBatches', batchId), updatePayload);
+    try {
+      await updateDoc(doc(db, 'importBatches', batchId), updatePayload);
+    } catch (error) {
+      if (isPermissionDeniedError(error)) {
+        const { payload, summary } = logPermissionDenied({
+          collection: 'importBatches',
+          documentId: batchId,
+          operation: 'update',
+          data: updatePayload,
+        });
+        throw attachPermissionSummary(error, summary, payload.fields);
+      }
+      throw error;
+    }
   };
 
   try {
@@ -1473,7 +1506,7 @@ export async function undoImportBatch(
   let deletedCount = 0;
   for (let i = 0; i < docsToDelete.length; i += UNDO_DELETE_BATCH_SIZE) {
     const chunk = docsToDelete.slice(i, i + UNDO_DELETE_BATCH_SIZE);
-    const wb = writeBatch(db);
+    const wb = createTrackedWriteBatch(db);
     for (const entry of chunk) {
       wb.delete(doc(db, entry.collectionName, entry.id));
     }
@@ -1524,7 +1557,20 @@ export async function undoImportBatch(
     for (const [key, val] of Object.entries(rec.before)) {
       restorePatch[key] = val === null ? deleteField() : val;
     }
-    await updateDoc(ref, restorePatch);
+    try {
+      await updateDoc(ref, restorePatch);
+    } catch (error) {
+      if (isPermissionDeniedError(error)) {
+        const { payload, summary } = logPermissionDenied({
+          collection: rec.collection,
+          documentId: rec.id,
+          operation: 'update',
+          data: restorePatch,
+        });
+        throw attachPermissionSummary(error, summary, payload.fields);
+      }
+      throw error;
+    }
     restoredCount += 1;
   }
 
@@ -1535,11 +1581,25 @@ export async function undoImportBatch(
     total: 1,
   });
 
-  await updateDoc(doc(db, 'importBatches', batch.id), {
+  const undoPayload: Record<string, unknown> = {
     status: 'undone',
     undoneAt: new Date().toISOString(),
     updatedAt: serverTimestamp(),
-  });
+  };
+  try {
+    await updateDoc(doc(db, 'importBatches', batch.id), undoPayload);
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      const { payload, summary } = logPermissionDenied({
+        collection: 'importBatches',
+        documentId: batch.id,
+        operation: 'update',
+        data: undoPayload,
+      });
+      throw attachPermissionSummary(error, summary, payload.fields);
+    }
+    throw error;
+  }
 
   return {
     batchId: batch.id,

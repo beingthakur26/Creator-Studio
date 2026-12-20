@@ -12,6 +12,7 @@ import { VideoResearchTab } from '@/src/components/video/VideoResearchTab';
 import { VideoScriptTab } from '@/src/components/video/VideoScriptTab';
 import { VideoThumbnailTab } from '@/src/components/video/VideoThumbnailTab';
 import { useStudio } from '@/src/contexts/StudioContext';
+import { isPermissionDeniedError, logPermissionDenied } from '@/src/data/firestoreDebug';
 import { activityRepo } from '@/src/data/repositories';
 import { PIPELINE_STAGES, PRIORITY_OPTIONS } from '@/src/lib/constants';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
@@ -230,7 +231,22 @@ export function VideoDetailPage() {
         try {
           await updateDoc(doc(db, 'videos', vidId), firestorePatch);
         } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `videos/${vidId}`);
+          let summary: string | undefined;
+          if (isPermissionDeniedError(error)) {
+            summary = logPermissionDenied({
+              collection: 'videos',
+              documentId: vidId,
+              operation: 'update',
+              data: firestorePatch,
+            }).summary;
+          }
+          handleFirestoreError(
+            error,
+            OperationType.UPDATE,
+            `videos/${vidId}`,
+            Object.keys(firestorePatch),
+            summary
+          );
         }
         await refreshAll();
       } else if (Object.keys(patchSnapshot).length > 0) {

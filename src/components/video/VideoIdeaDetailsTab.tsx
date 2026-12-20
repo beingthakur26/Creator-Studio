@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { deleteField, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { ExternalLink, Save, Star } from 'lucide-react';
 import { useStudio } from '@/src/contexts/StudioContext';
+import { isPermissionDeniedError, logPermissionDenied } from '@/src/data/firestoreDebug';
 import { PRIORITY_OPTIONS } from '@/src/lib/constants';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import { cn, isValidSafeUrl, toDateInputValue } from '@/src/lib/utils';
@@ -117,7 +118,22 @@ export function VideoIdeaDetailsTab({
         try {
           await updateDoc(doc(db, 'videos', video.id), firestorePatch);
         } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `videos/${video.id}`);
+          let summary: string | undefined;
+          if (isPermissionDeniedError(error)) {
+            summary = logPermissionDenied({
+              collection: 'videos',
+              documentId: video.id,
+              operation: 'update',
+              data: firestorePatch,
+            }).summary;
+          }
+          handleFirestoreError(
+            error,
+            OperationType.UPDATE,
+            `videos/${video.id}`,
+            Object.keys(firestorePatch),
+            summary
+          );
         }
         await refreshAll();
       } else {

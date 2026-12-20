@@ -12,8 +12,9 @@ import {
   thumbnailRepo,
   videoRepo,
 } from './repositories';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/src/lib/firebase';
+import { createTrackedWriteBatch } from './firestoreDebug';
 import { requireUid, stripUndefined } from './firestoreHelpers';
 
 export interface StudioExportBundle {
@@ -88,7 +89,7 @@ export async function importDataFromJson(bundle: Partial<StudioExportBundle>): P
     if (!Array.isArray(items) || items.length === 0) return;
     // Chunk into batches of 400 to respect Firestore batch limit (500)
     for (let i = 0; i < items.length; i += 400) {
-      const batch = writeBatch(db);
+      const batch = createTrackedWriteBatch(db);
       const chunk = items.slice(i, i + 400);
       for (const raw of chunk) {
         if (!raw || typeof raw !== 'object') continue;

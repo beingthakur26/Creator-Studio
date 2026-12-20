@@ -6,7 +6,6 @@ import {
   query,
   startAfter,
   where,
-  writeBatch,
   type DocumentData,
   type DocumentReference,
   type Query,
@@ -14,6 +13,11 @@ import {
   type QuerySnapshot,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
+import {
+  createTrackedWriteBatch,
+  extractPermissionFields,
+  extractPermissionSummary,
+} from './firestoreDebug';
 import { requireUid } from './firestoreHelpers';
 import { clearQueuedIdeas } from './offlineQueue';
 
@@ -83,14 +87,20 @@ async function commitRefDeletes(
 ): Promise<void> {
   for (let i = 0; i < refs.length; i += BATCH_SIZE) {
     const chunk = refs.slice(i, i + BATCH_SIZE);
-    const batch = writeBatch(db);
+    const batch = createTrackedWriteBatch(db);
     for (const ref of chunk) {
       batch.delete(ref);
     }
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, colName);
+      handleFirestoreError(
+        error,
+        OperationType.DELETE,
+        colName,
+        extractPermissionFields(error),
+        extractPermissionSummary(error)
+      );
     }
     onChunk?.(chunk.length);
   }
@@ -116,14 +126,20 @@ export async function deleteAllUserData(
 
       if (snap.empty) break;
 
-      const batch = writeBatch(db);
+      const batch = createTrackedWriteBatch(db);
       for (const docSnap of snap.docs) {
         batch.delete(docSnap.ref);
       }
       try {
         await batch.commit();
       } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, colName);
+        handleFirestoreError(
+          error,
+          OperationType.DELETE,
+          colName,
+          extractPermissionFields(error),
+          extractPermissionSummary(error)
+        );
       }
 
       counts[colName] += snap.size;

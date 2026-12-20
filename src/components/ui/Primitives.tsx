@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { AlertCircle, X } from 'lucide-react';
+import { PERMISSION_SUMMARY_MARKER } from '@/src/data/firestoreDebug';
 import { cn } from '@/src/lib/utils';
 
 export function ChannelAvatar({
@@ -95,6 +96,28 @@ export function EmptyState({
   );
 }
 
+function parseBannerMessage(message: string): { text: string; permissionSummary?: string } {
+  const trimmed = message.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { permissionSummary?: unknown };
+      if (typeof parsed?.permissionSummary === 'string' && parsed.permissionSummary.trim()) {
+        return { text: message, permissionSummary: parsed.permissionSummary.trim() };
+      }
+    } catch {
+      // Not JSON — fall through to marker check
+    }
+  }
+  const idx = message.indexOf(PERMISSION_SUMMARY_MARKER);
+  if (idx !== -1) {
+    return {
+      text: message.slice(0, idx).trimEnd(),
+      permissionSummary: message.slice(idx + PERMISSION_SUMMARY_MARKER.length).trim(),
+    };
+  }
+  return { text: message };
+}
+
 export function ErrorBanner({
   message,
   onRetry,
@@ -102,14 +125,23 @@ export function ErrorBanner({
   message: string;
   onRetry?: () => void;
 }) {
+  const { text, permissionSummary } = parseBannerMessage(message);
+
   return (
     <div
       role="alert"
       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-sm text-red-800 dark:text-red-200"
     >
-      <div className="flex items-center gap-2 min-w-0">
-        <AlertCircle className="w-4 h-4 shrink-0" />
-        <span className="break-words">{message}</span>
+      <div className="flex items-start gap-2 min-w-0">
+        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+        <div className="min-w-0">
+          <span className="break-words">{text}</span>
+          {permissionSummary && (
+            <div className="mt-1 text-xs font-mono opacity-90 break-words">
+              {permissionSummary}
+            </div>
+          )}
+        </div>
       </div>
       {onRetry && (
         <button

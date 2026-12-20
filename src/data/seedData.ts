@@ -1,6 +1,7 @@
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp } from 'firebase/firestore';
 import { EMPTY_CHECKLIST, EMPTY_EDIT_SPECS } from '@/src/lib/constants';
 import { db } from '@/src/lib/firebase';
+import { createTrackedWriteBatch } from './firestoreDebug';
 import { requireUid } from './firestoreHelpers';
 
 function daysFromNow(offset: number): string {
@@ -108,7 +109,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
   const uid = requireUid();
 
   // Batch 1: Channels (so getAfter ownership rules pass cleanly for child entities)
-  const chBatch = writeBatch(db);
+  const chBatch = createTrackedWriteBatch(db);
   for (const ch of DEMO_CHANNELS) {
     chBatch.set(doc(db, 'channels', ch.id), {
       ...ch,
@@ -140,7 +141,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
     { id: 'demo_v15', channelId: 'demo_ch_code', title: 'Tracing One HTTP/3 Packet Through Linux eBPF', stage: 'Idea', priority: 'med', publishAt: '', stageChangedAt: daysFromNow(-1), batchTag: 'Networking', hook: 'From browser click to NIC ring buffer in under 300 microseconds.', checklist: { ...EMPTY_CHECKLIST } },
   ];
 
-  const vidBatch = writeBatch(db);
+  const vidBatch = createTrackedWriteBatch(db);
   for (const v of videos) {
     vidBatch.set(doc(db, 'videos', v.id), {
       userId: uid,
@@ -170,7 +171,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
   await vidBatch.commit();
 
   // Batch 3: Scripts, thumbnails, competitors, assets, snapshots, tasks
-  const extraBatch = writeBatch(db);
+  const extraBatch = createTrackedWriteBatch(db);
 
   extraBatch.set(doc(db, 'scriptVersions', 'demo_scr_01'), {
     userId: uid,
@@ -270,7 +271,7 @@ export async function loadDemoData(): Promise<{ channels: number; videos: number
   await extraBatch.commit();
 
   // Batch 4: Competitor videos (needs competitors committed first for ownsCompetitorAfter)
-  const cvBatch = writeBatch(db);
+  const cvBatch = createTrackedWriteBatch(db);
   const compVideos = [
     { id: 'demo_cv_01', competitorId: 'demo_cmp_01', title: 'I Liquid-Cooled a Phone Until the Battery Froze', views: 462000, publishedAt: daysFromNow(-12), outlierScore: 5.5, saved: true },
     { id: 'demo_cv_02', competitorId: 'demo_cmp_03', title: 'The Boring Trucking Company That Owns America', views: 598000, publishedAt: daysFromNow(-18), outlierScore: 4.6, saved: false },

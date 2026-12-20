@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import { generateId } from '@/src/lib/utils';
+import { isPermissionDeniedError, logPermissionDenied } from './firestoreDebug';
 
 export function requireUid(): string {
   const uid = auth.currentUser?.uid;
@@ -120,13 +121,14 @@ export async function createOwnedDoc<T>(
   const path = `${collectionName}/${id}`;
   const clean = stripUndefined(data);
   const nowIso = new Date().toISOString();
+  const payload: Record<string, unknown> = {
+    ...clean,
+    userId: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
   try {
-    await setDoc(doc(db, collectionName, id), {
-      ...clean,
-      userId: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, collectionName, id), payload);
     return {
       ...clean,
       id,
@@ -135,7 +137,16 @@ export async function createOwnedDoc<T>(
       updatedAt: nowIso,
     } as T;
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    let summary: string | undefined;
+    if (isPermissionDeniedError(error)) {
+      summary = logPermissionDenied({
+        collection: collectionName,
+        documentId: id,
+        operation: 'create',
+        data: payload,
+      }).summary;
+    }
+    handleFirestoreError(error, OperationType.CREATE, path, Object.keys(payload), summary);
   }
 }
 
@@ -147,13 +158,23 @@ export async function updateOwnedDoc(
   requireUid();
   const path = `${collectionName}/${id}`;
   const clean = stripUndefined(patch);
+  const payload: Record<string, unknown> = {
+    ...clean,
+    updatedAt: serverTimestamp(),
+  };
   try {
-    await updateDoc(doc(db, collectionName, id), {
-      ...clean,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, collectionName, id), payload);
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path, Object.keys(clean));
+    let summary: string | undefined;
+    if (isPermissionDeniedError(error)) {
+      summary = logPermissionDenied({
+        collection: collectionName,
+        documentId: id,
+        operation: 'update',
+        data: payload,
+      }).summary;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path, Object.keys(payload), summary);
   }
 }
 
@@ -163,6 +184,14 @@ export async function deleteOwnedDoc(collectionName: string, id: string): Promis
   try {
     await deleteDoc(doc(db, collectionName, id));
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+    let summary: string | undefined;
+    if (isPermissionDeniedError(error)) {
+      summary = logPermissionDenied({
+        collection: collectionName,
+        documentId: id,
+        operation: 'delete',
+      }).summary;
+    }
+    handleFirestoreError(error, OperationType.DELETE, path, undefined, summary);
   }
 }

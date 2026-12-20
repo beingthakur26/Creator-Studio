@@ -1,9 +1,14 @@
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp } from 'firebase/firestore';
 import { EMPTY_EDIT_SPECS } from '@/src/lib/constants';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import { generateId } from '@/src/lib/utils';
 import { youtubeService, type ResolvedYouTubeChannel, type YouTubeVideoStat } from '@/src/services/youtubeService';
 import type { Channel, VideoPerformance } from '@/src/types/models';
+import {
+  createTrackedWriteBatch,
+  extractPermissionFields,
+  extractPermissionSummary,
+} from './firestoreDebug';
 import { requireUid } from './firestoreHelpers';
 import { channelRepo, snapshotRepo, videoRepo } from './repositories';
 
@@ -150,7 +155,7 @@ async function persistUploadsArray(
       .map((v) => [v.youtubeVideoId as string, v])
   );
 
-  const batch = writeBatch(db);
+  const batch = createTrackedWriteBatch(db);
   let pendingOps = 0;
 
   for (const upload of uploads) {
@@ -227,7 +232,13 @@ async function persistUploadsArray(
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'videos');
+      handleFirestoreError(
+        error,
+        OperationType.WRITE,
+        'videos',
+        extractPermissionFields(error),
+        extractPermissionSummary(error)
+      );
     }
   }
 
