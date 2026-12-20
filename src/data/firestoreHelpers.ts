@@ -16,7 +16,11 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import { generateId } from '@/src/lib/utils';
-import { isPermissionDeniedError, logPermissionDenied } from './firestoreDebug';
+import {
+  diagnoseChannelUpdateFailure,
+  isPermissionDeniedError,
+  logPermissionDenied,
+} from './firestoreDebug';
 
 export function requireUid(): string {
   const uid = auth.currentUser?.uid;
@@ -155,7 +159,7 @@ export async function updateOwnedDoc(
   id: string,
   patch: Record<string, unknown>
 ): Promise<void> {
-  requireUid();
+  const uid = requireUid();
   const path = `${collectionName}/${id}`;
   const clean = stripUndefined(patch);
   const payload: Record<string, unknown> = {
@@ -167,11 +171,17 @@ export async function updateOwnedDoc(
   } catch (error) {
     let summary: string | undefined;
     if (isPermissionDeniedError(error)) {
+      const diag =
+        collectionName === 'channels'
+          ? await diagnoseChannelUpdateFailure(db, id, payload, uid)
+          : undefined;
       summary = logPermissionDenied({
         collection: collectionName,
         documentId: id,
         operation: 'update',
         data: payload,
+        existingKeys: diag?.existingKeys,
+        ruleChecksFailed: diag?.ruleChecksFailed,
       }).summary;
     }
     handleFirestoreError(error, OperationType.UPDATE, path, Object.keys(payload), summary);
