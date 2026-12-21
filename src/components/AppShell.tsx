@@ -127,14 +127,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [profileOpen]);
 
-  // Close mobile drawer on Escape
+  // Close mobile drawer on Escape and prevent background scrolling
   useEffect(() => {
     if (!drawerOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setDrawerOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [drawerOpen]);
 
   // Global keyboard shortcuts: N = new idea, / = search, G then D = dashboard
@@ -260,19 +265,30 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const navItemClass = (isActive: boolean, collapsed: boolean) =>
     cn(
-      'relative flex items-center rounded-[var(--cs-radius-button)] text-sm font-medium transition-colors duration-[var(--cs-duration-fast)] whitespace-nowrap',
-      collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
+      'group relative flex items-center rounded-[var(--cs-radius-button)] text-[13.5px] font-medium transition-[background-color,color] duration-[var(--cs-duration-normal)] ease-[var(--cs-ease)] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cs-focus-ring)]',
+      collapsed ? 'justify-center h-9 w-9 mx-auto' : 'gap-2.5 h-9 px-3',
       isActive
         ? 'bg-surface-secondary text-fg'
         : 'text-fg-secondary hover:bg-surface-hover hover:text-fg'
     );
 
+  const renderActiveBar = (isActive: boolean, collapsed: boolean) =>
+    isActive ? (
+      <span
+        aria-hidden="true"
+        className={cn(
+          'absolute top-2 bottom-2 w-[2.5px] rounded-full bg-accent transition-opacity duration-[var(--cs-duration-fast)]',
+          collapsed ? '-left-1.5' : 'left-0'
+        )}
+      />
+    ) : null;
+
   const renderSidebarContent = (collapsed: boolean, isMobileDrawer: boolean) => (
     <div className="flex flex-col h-full bg-surface border-r border-line">
-      {/* Sidebar brand row */}
+      {/* Sidebar brand header (matches topbar height exactly) */}
       <div
         className={cn(
-          'h-[60px] flex items-center border-b border-line-subtle shrink-0',
+          'h-[var(--cs-topbar-height)] flex items-center border-b border-line-subtle shrink-0',
           collapsed ? 'justify-center px-2' : 'justify-between px-4'
         )}
       >
@@ -280,11 +296,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           to="/"
           title="Channel Studio"
           className={cn(
-            'flex items-center gap-2.5 font-display text-[15px] font-semibold tracking-tight text-fg whitespace-nowrap min-w-0',
+            'flex items-center gap-2.5 font-display text-[15px] font-semibold tracking-tight text-fg whitespace-nowrap min-w-0 rounded-[var(--cs-radius-sm)] transition-opacity hover:opacity-90',
             collapsed && 'justify-center'
           )}
         >
-          <img src="/icon.svg" alt="" className="w-6 h-6 rounded-[6px] shrink-0" />
+          <img
+            src="/icon.svg"
+            alt=""
+            className="w-7 h-7 rounded-[7px] shrink-0 border border-line-subtle"
+          />
           {!collapsed && <span className="truncate">Channel Studio</span>}
         </Link>
         {isMobileDrawer && (
@@ -301,7 +321,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Scrollable navigation */}
       <nav
         aria-label={activeChannelId ? 'Channel navigation' : 'Workspace navigation'}
-        className={cn('flex-1 overflow-y-auto py-4 space-y-5', collapsed ? 'px-2' : 'px-3')}
+        className={cn(
+          'flex-1 min-h-0 overflow-y-auto py-4 space-y-5',
+          collapsed ? 'px-2' : 'px-3'
+        )}
       >
         {activeChannelId ? (
           <div className="space-y-4">
@@ -311,7 +334,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 title={collapsed ? 'All channels' : undefined}
                 className={cn(
                   'flex items-center rounded-[var(--cs-radius-button)] text-xs font-medium text-fg-secondary hover:bg-surface-hover hover:text-fg transition-colors whitespace-nowrap',
-                  collapsed ? 'justify-center h-9 w-9 mx-auto' : 'gap-2 px-3 py-1.5'
+                  collapsed ? 'justify-center h-9 w-9 mx-auto' : 'gap-2 h-8 px-3'
                 )}
               >
                 <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -322,7 +345,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 title={collapsed ? activeChannel?.name || 'Channel' : undefined}
                 className={cn(
                   'flex items-center rounded-[var(--cs-radius-button)] bg-surface-secondary border border-line-subtle',
-                  collapsed ? 'justify-center p-1.5 mx-auto w-fit' : 'gap-2.5 px-3 py-2'
+                  collapsed ? 'justify-center p-1.5 mx-auto w-fit' : 'gap-2.5 px-3 py-2.5'
                 )}
               >
                 <ChannelAvatar
@@ -333,11 +356,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 />
                 {!collapsed && (
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-fg truncate">
+                    <p className="text-[13.5px] font-semibold text-fg truncate leading-snug">
                       {activeChannel?.name || 'Channel'}
                     </p>
                     {activeChannel?.handle && (
-                      <p className="font-mono text-[11px] text-fg-secondary truncate">
+                      <p className="font-mono text-[11px] text-fg-secondary truncate mt-0.5">
                         {activeChannel.handle}
                       </p>
                     )}
@@ -346,7 +369,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             </div>
 
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {channelNavItems.map(({ to, label, Icon }) => (
                 <NavLink
                   key={to}
@@ -356,14 +379,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   {({ isActive }) => (
                     <>
-                      {isActive && !collapsed && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent"
-                        />
-                      )}
+                      {renderActiveBar(isActive, collapsed)}
                       <Icon
-                        className={cn('w-4 h-4 shrink-0', isActive && 'text-accent')}
+                        className={cn(
+                          'w-4 h-4 shrink-0 transition-colors duration-[var(--cs-duration-fast)]',
+                          isActive ? 'text-accent' : 'text-fg-secondary group-hover:text-fg'
+                        )}
                         aria-hidden="true"
                       />
                       {!collapsed && <span>{label}</span>}
@@ -375,9 +396,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         ) : (
           <>
-            <div className="space-y-0.5">
+            {/* Workspace navigation */}
+            <div className="space-y-1">
               {!collapsed && (
-                <p className="px-3 mb-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-fg-muted">
+                <p className="px-3 mb-2 font-mono text-[11px] font-medium uppercase tracking-wider text-fg-muted">
                   Workspace
                 </p>
               )}
@@ -391,14 +413,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   {({ isActive }) => (
                     <>
-                      {isActive && !collapsed && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent"
-                        />
-                      )}
+                      {renderActiveBar(isActive, collapsed)}
                       <Icon
-                        className={cn('w-4 h-4 shrink-0', isActive && 'text-accent')}
+                        className={cn(
+                          'w-4 h-4 shrink-0 transition-colors duration-[var(--cs-duration-fast)]',
+                          isActive ? 'text-accent' : 'text-fg-secondary group-hover:text-fg'
+                        )}
                         aria-hidden="true"
                       />
                       {!collapsed && <span>{label}</span>}
@@ -408,25 +428,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               ))}
             </div>
 
-            <div>
+            <div className="border-t border-line-subtle pt-4">
               {!collapsed && (
-                <div className="flex items-center justify-between px-3 mb-1.5">
+                <div className="flex items-center justify-between px-3 mb-2">
                   <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-fg-muted">
                     My Channels
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setAddChannelOpen(true)}
-                    aria-label="Add channel"
-                    title="Add channel"
-                    className="p-0.5 rounded-[var(--cs-radius-xs)] text-fg-muted hover:text-fg hover:bg-surface-hover transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
+                  <span className="font-mono text-[11px] tabular-nums text-fg-muted">
+                    {channels.length}
+                  </span>
                 </div>
               )}
 
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {channels.map((ch) => (
                   <NavLink
                     key={ch.id}
@@ -434,21 +448,29 @@ export function AppShell({ children }: { children: ReactNode }) {
                     title={collapsed ? ch.name : undefined}
                     className={({ isActive }) => navItemClass(isActive, collapsed)}
                   >
-                    <ChannelAvatar src={ch.avatarUrl} name={ch.name} color={ch.color} size="xs" />
-                    {!collapsed && <span className="truncate flex-1">{ch.name}</span>}
+                    {({ isActive }) => (
+                      <>
+                        {renderActiveBar(isActive, collapsed)}
+                        <ChannelAvatar src={ch.avatarUrl} name={ch.name} color={ch.color} size="xs" />
+                        {!collapsed && <span className="truncate flex-1">{ch.name}</span>}
+                      </>
+                    )}
                   </NavLink>
                 ))}
 
                 <button
                   type="button"
-                  onClick={() => setAddChannelOpen(true)}
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    setAddChannelOpen(true);
+                  }}
                   title={collapsed ? 'Add Channel' : undefined}
                   className={cn(
-                    'w-full flex items-center rounded-[var(--cs-radius-button)] text-[13px] font-medium text-fg-secondary hover:text-fg hover:bg-surface-hover transition-colors whitespace-nowrap',
-                    collapsed ? 'justify-center h-9 w-9 mx-auto mt-1' : 'gap-2.5 px-3 py-2 mt-1'
+                    'w-full flex items-center rounded-[var(--cs-radius-button)] text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface-hover transition-colors whitespace-nowrap mt-1.5',
+                    collapsed ? 'justify-center h-9 w-9 mx-auto' : 'gap-2.5 h-8 px-3'
                   )}
                 >
-                  <Plus className="w-4 h-4 shrink-0 text-fg-muted" aria-hidden="true" />
+                  <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   {!collapsed && <span>Add Channel</span>}
                 </button>
               </div>
@@ -457,10 +479,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       </nav>
 
-      {/* Pinned footer */}
+      {/* Pinned bottom section */}
       <div
         className={cn(
-          'border-t border-line-subtle shrink-0 space-y-2',
+          'border-t border-line-subtle bg-surface shrink-0 space-y-2',
           collapsed ? 'p-2' : 'p-3'
         )}
       >
@@ -471,8 +493,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           {({ isActive }) => (
             <>
+              {renderActiveBar(isActive, collapsed)}
               <Settings
-                className={cn('w-4 h-4 shrink-0', isActive && 'text-accent')}
+                className={cn(
+                  'w-4 h-4 shrink-0 transition-colors duration-[var(--cs-duration-fast)]',
+                  isActive ? 'text-accent' : 'text-fg-secondary group-hover:text-fg'
+                )}
                 aria-hidden="true"
               />
               {!collapsed && <span>Settings</span>}
@@ -484,8 +510,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div
           className={cn(
-            'flex items-center rounded-[var(--cs-radius-button)] bg-surface-secondary/70',
-            collapsed ? 'justify-center p-1.5' : 'gap-2.5 px-2.5 py-2'
+            'flex items-center rounded-[var(--cs-radius-button)] bg-surface-secondary/80 border border-line-subtle',
+            collapsed ? 'justify-center p-1.5 mx-auto w-fit' : 'gap-2.5 px-2.5 py-2'
           )}
           title={user?.email || undefined}
         >
@@ -504,10 +530,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-fg truncate">
+              <p className="text-xs font-medium text-fg truncate leading-snug">
                 {user?.displayName || 'Creator'}
               </p>
-              <p className="font-mono text-[11px] text-fg-muted truncate">
+              <p className="font-mono text-[11px] text-fg-muted truncate leading-tight">
                 {user?.email || 'Workspace'}
               </p>
             </div>
@@ -522,8 +548,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop persistent collapsible sidebar */}
       <aside
         className={cn(
-          'hidden md:block shrink-0 sticky top-0 h-screen transition-[width] duration-[var(--cs-duration-normal)] ease-[var(--cs-ease)] z-20',
-          sidebarCollapsed ? 'w-[72px]' : 'w-[240px]'
+          'hidden md:block shrink-0 sticky top-0 h-screen transition-[width] duration-[220ms] ease-[var(--cs-ease)] z-[var(--cs-z-sticky)]',
+          sidebarCollapsed ? 'w-[var(--cs-sidebar-collapsed)]' : 'w-[var(--cs-sidebar-width)]'
         )}
       >
         {renderSidebarContent(sidebarCollapsed, false)}
@@ -531,14 +557,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Mobile slide-in drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-[var(--cs-z-overlay)] md:hidden flex">
-          <div className="w-[268px] max-w-[84vw] h-full shadow-[var(--cs-shadow-lg)]">
+        <div className="fixed inset-0 z-[var(--cs-z-drawer)] md:hidden flex">
+          <div className="w-[272px] max-w-[84vw] h-full shadow-[var(--cs-shadow-lg)] cs-drawer-in">
             {renderSidebarContent(false, true)}
           </div>
           <button
             type="button"
             aria-label="Close navigation menu"
-            className="flex-1 bg-[var(--cs-overlay)]"
+            className="flex-1 bg-[var(--cs-overlay)] backdrop-blur-[2px] cs-backdrop-in"
             onClick={() => setDrawerOpen(false)}
           />
         </div>
@@ -546,16 +572,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main content column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Docked sticky topbar */}
+        {/* Docked sticky global command topbar */}
         <header
           aria-label="Workspace top bar"
-          className="sticky top-0 z-30 h-[60px] bg-surface/95 backdrop-blur-sm border-b border-line px-3 md:px-6 flex items-center gap-2 sm:gap-3 shrink-0"
+          className="sticky top-0 z-[var(--cs-z-header)] h-[var(--cs-topbar-height)] bg-surface/95 backdrop-blur-sm border-b border-line px-3 md:px-6 flex items-center gap-2 sm:gap-3 shrink-0"
         >
           <IconButton
-            label={sidebarCollapsed ? 'Expand sidebar' : 'Toggle sidebar'}
+            label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             variant="ghost"
             size="sm"
             onClick={handleSidebarToggle}
+            className="h-9 w-9"
             icon={
               <>
                 <Menu className="w-4 h-4 md:hidden" aria-hidden="true" />
@@ -577,7 +604,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
 
           {/* Global search */}
-          <div className="relative flex-1 min-w-0 max-w-md">
+          <div className="relative flex-1 min-w-0 max-w-lg">
             <Search
               className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
@@ -600,7 +627,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               }}
               placeholder={searchPlaceholder}
               aria-label={searchPlaceholder}
-              className="w-full h-9 pl-9 pr-10 rounded-[var(--cs-radius-input)] border border-line bg-surface-secondary/70 text-sm text-fg placeholder:text-fg-muted hover:border-line-strong focus:bg-surface focus:border-[var(--cs-focus-ring)] focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--cs-focus-ring)] transition-colors"
+              className="w-full h-9 pl-9 pr-10 rounded-[var(--cs-radius-input)] border border-line bg-surface-secondary/75 text-sm text-fg placeholder:text-fg-muted hover:border-line-strong focus:bg-surface focus:border-[var(--cs-focus-ring)] focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--cs-focus-ring)] transition-[background-color,border-color] duration-[var(--cs-duration-fast)]"
             />
             <kbd
               aria-hidden="true"
@@ -613,7 +640,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div
                 role="listbox"
                 aria-label="Search results"
-                className="absolute left-0 right-0 mt-2 rounded-[var(--cs-radius-card)] border border-line bg-surface shadow-[var(--cs-shadow-lg)] overflow-hidden z-[var(--cs-z-popover)] max-h-[70vh] overflow-y-auto"
+                className="absolute left-0 right-0 mt-2 rounded-[var(--cs-radius-card)] border border-line bg-surface shadow-[var(--cs-shadow-lg)] overflow-hidden z-[var(--cs-z-dropdown)] max-h-[70vh] overflow-y-auto cs-panel-in"
               >
                 {!hasSearchResults ? (
                   <p className="px-4 py-4 text-xs text-fg-secondary text-center">
@@ -729,14 +756,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
 
-          {/* Right action cluster */}
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Right global action cluster */}
+          <div className="ml-auto flex items-center gap-2 shrink-0">
             <Button
               variant="outline"
               size="sm"
               leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
               onClick={() => setAddChannelOpen(true)}
-              className="hidden lg:inline-flex"
+              className="hidden lg:inline-flex h-9 px-3.5"
             >
               Add Channel
             </Button>
@@ -747,7 +774,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               title="Quick Add Idea (N)"
               leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
               onClick={() => openQuickAdd(activeChannelId)}
-              className="hidden sm:inline-flex"
+              className="hidden sm:inline-flex h-9 px-3.5"
             >
               <span className="hidden md:inline">Quick Add Idea</span>
               <span className="md:hidden">Idea</span>
@@ -794,7 +821,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {profileOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-2 w-64 rounded-[var(--cs-radius-card)] border border-line bg-surface shadow-[var(--cs-shadow-lg)] overflow-hidden z-[var(--cs-z-popover)]"
+                  className="absolute right-0 mt-2 w-64 rounded-[var(--cs-radius-card)] border border-line bg-surface shadow-[var(--cs-shadow-lg)] overflow-hidden z-[var(--cs-z-dropdown)] cs-panel-in"
                 >
                   <div className="px-4 py-3 border-b border-line-subtle">
                     <p className="text-sm font-semibold text-fg truncate">
@@ -839,17 +866,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      {/* Mobile bottom navigation bar */}
+      {/* Mobile bottom navigation bar (5 slots preserved) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-surface/95 backdrop-blur-sm border-t border-line grid grid-cols-5 px-1"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-[var(--cs-z-header)] h-16 bg-surface/95 backdrop-blur-sm border-t border-line grid grid-cols-5 px-1"
       >
         <NavLink
           to="/"
           end
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium',
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors',
               isActive ? 'text-accent' : 'text-fg-secondary'
             )
           }
@@ -861,7 +888,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           to="/tasks"
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium',
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors',
               isActive ? 'text-accent' : 'text-fg-secondary'
             )
           }
@@ -875,7 +902,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label="Quick Add Idea"
           className="flex flex-col items-center justify-center"
         >
-          <span className="w-9 h-9 rounded-[var(--cs-radius-button)] bg-accent text-accent-fg flex items-center justify-center shadow-[var(--cs-shadow-xs)]">
+          <span className="w-9 h-9 rounded-[var(--cs-radius-button)] bg-accent text-accent-fg flex items-center justify-center shadow-[var(--cs-shadow-xs)] active:scale-95 transition-transform">
             <Plus className="w-4 h-4" aria-hidden="true" />
           </span>
         </button>
@@ -883,7 +910,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           to="/calendar"
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium',
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors',
               isActive ? 'text-accent' : 'text-fg-secondary'
             )
           }
@@ -895,7 +922,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           type="button"
           onClick={() => setDrawerOpen(true)}
           className={cn(
-            'flex flex-col items-center justify-center gap-1 text-[10px] font-medium',
+            'flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors',
             drawerOpen || activeChannelId ? 'text-accent' : 'text-fg-secondary'
           )}
         >
@@ -920,7 +947,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={t.id}
               role={t.tone === 'error' ? 'alert' : 'status'}
               className={cn(
-                'pointer-events-auto flex items-center justify-between gap-2 rounded-[var(--cs-radius-button)] px-3.5 py-2.5 text-xs font-medium shadow-[var(--cs-shadow-md)] border',
+                'pointer-events-auto flex items-center justify-between gap-2 rounded-[var(--cs-radius-button)] px-3.5 py-2.5 text-xs font-medium shadow-[var(--cs-shadow-md)] border cs-panel-in',
                 t.tone === 'error'
                   ? 'bg-danger text-white border-danger'
                   : t.tone === 'success'

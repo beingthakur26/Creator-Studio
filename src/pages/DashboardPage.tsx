@@ -12,7 +12,6 @@ import { OnboardingWizard } from '@/src/components/OnboardingWizard';
 import { ChannelCard, type ChannelCardMetrics } from '@/src/components/dashboard/ChannelCard';
 import {
   Badge,
-  Button,
   Card,
   CardContent,
   CardHeader,
@@ -91,7 +90,6 @@ export function DashboardPage() {
     loading,
     error,
     refreshAll,
-    openQuickAdd,
     toggleTask,
     notify,
   } = useStudio();
@@ -197,32 +195,15 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <SectionHeader
-        size="page"
-        kicker={formatTodayHeading()}
-        title={greetingTitle}
-        description="Manage your YouTube channels, upcoming publishing schedule, and production tasks from one workspace."
-        actions={
-          <>
-            <Button
-              variant="outline"
-              size="md"
-              leftIcon={<Plus className="w-4 h-4" aria-hidden="true" />}
-              onClick={() => setAddChannelOpen(true)}
-            >
-              Add Channel
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              leftIcon={<Plus className="w-4 h-4" aria-hidden="true" />}
-              onClick={() => openQuickAdd()}
-            >
-              Quick Add Idea
-            </Button>
-          </>
-        }
-      />
+      <div className="pb-1 border-b border-line-subtle">
+        <SectionHeader
+          size="page"
+          kicker={formatTodayHeading()}
+          title={greetingTitle}
+          description="Monitor your channels, upcoming uploads, and active production tasks from one workspace."
+          className="pb-5"
+        />
+      </div>
 
       {error && <ErrorBanner message={error} onRetry={() => void refreshAll()} />}
 

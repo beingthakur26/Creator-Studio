@@ -525,7 +525,7 @@ export function ChannelCalendarView({
                             <div
                               onClick={(e) => e.stopPropagation()}
                               className={cn(
-                                'absolute z-[var(--cs-z-popover)] w-64 rounded-[var(--cs-radius-card)] border border-line bg-surface shadow-[var(--cs-shadow-lg)] p-2.5 space-y-2',
+                                'absolute z-[var(--cs-z-dropdown)] w-64 rounded-[var(--cs-radius-card)] border border-line bg-surface shadow-[var(--cs-shadow-lg)] p-2.5 space-y-2',
                                 openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
                                 alignRight ? 'right-0' : 'left-0'
                               )}

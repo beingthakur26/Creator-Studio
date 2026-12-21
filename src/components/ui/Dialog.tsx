@@ -111,7 +111,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-[var(--cs-z-modal)] flex items-center justify-center bg-[var(--cs-overlay)] p-4"
+      className="fixed inset-0 z-[var(--cs-z-modal)] flex items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-[2px] p-4 cs-backdrop-in"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -124,7 +124,7 @@ export function Modal({
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cn(
-          'w-full rounded-[var(--cs-radius-modal)] border border-line bg-surface text-fg shadow-[var(--cs-shadow-lg)] max-h-[90vh] flex flex-col focus:outline-none',
+          'w-full rounded-[var(--cs-radius-modal)] border border-line bg-surface text-fg shadow-[var(--cs-shadow-lg)] max-h-[90vh] flex flex-col focus:outline-none cs-panel-in',
           maxWidth
         )}
       >

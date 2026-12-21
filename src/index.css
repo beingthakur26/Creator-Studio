@@ -278,6 +278,64 @@
   }
 }
 
+/* Subtle overlay, modal & drawer motion */
+@keyframes cs-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cs-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes cs-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cs-panel-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+
+@keyframes cs-drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+.cs-backdrop-in {
+  animation: cs-fade-in 200ms var(--cs-ease) both;
+}
+
+.cs-backdrop-out {
+  animation: cs-fade-out 180ms var(--cs-ease) both;
+}
+
+.cs-panel-in {
+  animation: cs-panel-in 220ms var(--cs-ease) both;
+}
+
+.cs-panel-out {
+  animation: cs-panel-out 180ms var(--cs-ease) both;
+}
+
+.cs-drawer-in {
+  animation: cs-drawer-in 220ms var(--cs-ease) both;
+}
+
 /* Reusable Typography & Layout Helpers */
 .cs-page-title {
   font-family: var(--cs-font-display);
