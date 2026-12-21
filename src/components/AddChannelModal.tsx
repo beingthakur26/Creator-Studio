@@ -4,10 +4,18 @@ import { Search } from 'lucide-react';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { buildChannelMetadataPatch, syncChannelFromYouTube } from '@/src/data/youtubeSync';
 import { CHANNEL_COLOR_PRESETS, WEEKDAYS } from '@/src/lib/constants';
-import { formatCompactNumber, formatSubscriberCount } from '@/src/lib/utils';
+import { cn, formatCompactNumber, formatSubscriberCount } from '@/src/lib/utils';
 import { youtubeService, type ResolvedYouTubeChannel } from '@/src/services/youtubeService';
 import type { ChannelStatus } from '@/src/types/models';
-import { ChannelAvatar, ErrorBanner, Modal } from './ui/Primitives';
+import {
+  Button,
+  ChannelAvatar,
+  ErrorBanner,
+  Input,
+  Modal,
+  Select,
+  Textarea,
+} from './ui/Primitives';
 
 export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { createChannel, refreshAll, notify } = useStudio();
@@ -162,14 +170,17 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
   }
 
   return (
-    <Modal open={open} title="Add channel" onClose={onClose} maxWidth="max-w-xl">
+    <Modal open={open} title="Add Channel" onClose={onClose} maxWidth="max-w-xl">
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0D11] p-3.5 space-y-2.5">
-          <label htmlFor="yt-lookup" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-            Import from YouTube <span className="font-normal text-slate-400">(@handle, URL, or UC… ID)</span>
-          </label>
+        <div className="rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/50 p-3.5 space-y-2.5">
+          <p className="text-[13px] font-medium text-fg">
+            Import from YouTube{' '}
+            <span className="font-normal text-xs text-fg-secondary">
+              (@handle, URL, or UC… ID)
+            </span>
+          </p>
           <div className="flex gap-2">
-            <input
+            <Input
               id="yt-lookup"
               type="text"
               value={lookupInput}
@@ -180,47 +191,53 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
                   void handleLookup();
                 }
               }}
-              placeholder="@mkbhd, youtube.com/@..., or UCBJycsmduvYEL83R_U4JriQ"
-              className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              aria-label="YouTube channel handle, URL, or ID"
+              placeholder="@mkbhd, youtube.com/@..., or UC..."
+              wrapperClassName="flex-1 min-w-0"
             />
-            <button
-              type="button"
-              disabled={lookingUp || !lookupInput.trim()}
+            <Button
+              variant="secondary"
+              size="md"
+              loading={lookingUp}
+              disabled={!lookupInput.trim()}
               onClick={() => void handleLookup()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 disabled:opacity-50 whitespace-nowrap shrink-0"
+              leftIcon={<Search className="w-3.5 h-3.5" aria-hidden="true" />}
+              className="bg-fg text-canvas hover:opacity-90 hover:bg-fg"
             >
-              <Search className="w-3.5 h-3.5" />
               {lookingUp ? 'Fetching…' : 'Fetch'}
-            </button>
+            </Button>
           </div>
 
           {lookupError && <ErrorBanner message={lookupError} />}
 
           {resolved && (
             <div className="space-y-2.5 pt-1">
-              <div className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-2.5">
+              <div className="flex items-center gap-3 rounded-[var(--cs-radius-button)] border border-line bg-surface p-2.5">
                 <ChannelAvatar src={resolved.avatarUrl} name={resolved.title} color={color} size="md" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{resolved.title}</p>
-                  <p className="text-xs text-slate-500 truncate">{resolved.handle}</p>
+                  <p className="text-sm font-semibold text-fg truncate">{resolved.title}</p>
+                  <p className="font-mono text-[11px] text-fg-secondary truncate">
+                    {resolved.handle}
+                  </p>
                 </div>
-                <div className="text-right font-mono tabular-nums text-[11px] text-slate-600 dark:text-slate-300 shrink-0">
-                  <p>
+                <div className="text-right font-mono tabular-nums text-[11px] text-fg-secondary shrink-0">
+                  <p className="text-fg">
                     {resolved.hiddenSubscriberCount
                       ? 'Hidden'
                       : `${formatSubscriberCount(resolved.subscriberCount, resolved.hiddenSubscriberCount)} subs`}
                   </p>
-                  <p className="text-slate-400">
-                    {formatCompactNumber(resolved.totalViews)} views · {resolved.videoCount.toLocaleString()} vids
+                  <p className="text-fg-muted">
+                    {formatCompactNumber(resolved.totalViews)} views ·{' '}
+                    {resolved.videoCount.toLocaleString()} vids
                   </p>
                 </div>
               </div>
-              <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-fg-secondary cursor-pointer">
                 <input
                   type="checkbox"
                   checked={importUploads}
                   onChange={(e) => setImportUploads(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded-[4px] border-line accent-[var(--cs-accent)]"
                 />
                 Import latest 50 uploads as Published videos (with views, likes &amp; comments)
               </label>
@@ -229,122 +246,96 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="ch-name" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Channel name
-            </label>
-            <input
-              id="ch-name"
+          <Input
+            id="ch-name"
+            label="Channel name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={100}
+            required
+            placeholder="e.g., Company Equation"
+          />
+          <Input
+            id="ch-handle"
+            label="Handle"
+            type="text"
+            mono
+            value={handle}
+            onChange={(e) => setHandle(e.target.value)}
+            maxLength={80}
+            placeholder="@companyequation"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Input
+            id="ch-niche"
+            label="Niche"
+            type="text"
+            value={niche}
+            onChange={(e) => setNiche(e.target.value)}
+            maxLength={120}
+            placeholder="Business case studies & history"
+          />
+          <div className="grid grid-cols-2 gap-2.5">
+            <Input
+              id="ch-lang"
+              label="Language"
               type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={100}
-              required
-              placeholder="e.g., Circuit & Silicon"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              maxLength={40}
             />
-          </div>
-          <div>
-            <label htmlFor="ch-handle" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Handle
-            </label>
-            <input
-              id="ch-handle"
-              type="text"
-              value={handle}
-              onChange={(e) => setHandle(e.target.value)}
-              maxLength={80}
-              placeholder="@circuitandsilicon"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            <Select
+              id="ch-status"
+              label="Status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as ChannelStatus)}
+              options={[
+                { value: 'active', label: 'Active' },
+                { value: 'planned', label: 'Planned' },
+                { value: 'paused', label: 'Paused' },
+              ]}
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="ch-niche" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Niche
-            </label>
-            <input
-              id="ch-niche"
-              type="text"
-              value={niche}
-              onChange={(e) => setNiche(e.target.value)}
-              maxLength={120}
-              placeholder="Hardware teardowns & silicon"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label htmlFor="ch-lang" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Language
-              </label>
-              <input
-                id="ch-lang"
-                type="text"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                maxLength={40}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="ch-status" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Status
-              </label>
-              <select
-                id="ch-status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value as ChannelStatus)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="active">Active</option>
-                <option value="planned">Planned</option>
-                <option value="paused">Paused</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Accent color
-            </span>
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="space-y-1.5">
+            <span className="block text-[13px] font-medium text-fg">Accent color</span>
+            <div className="flex items-center gap-2 flex-wrap pt-1">
               {CHANNEL_COLOR_PRESETS.map((hex) => (
                 <button
                   key={hex}
                   type="button"
                   onClick={() => setColor(hex)}
                   aria-label={`Color ${hex}`}
-                  className={`w-7 h-7 rounded-lg transition-transform ${color === hex ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#13161C] scale-105' : 'opacity-80 hover:opacity-100'}`}
+                  className={cn(
+                    'w-7 h-7 rounded-[var(--cs-radius-sm)] transition-transform',
+                    color === hex
+                      ? 'ring-2 ring-offset-2 ring-fg ring-offset-[var(--cs-surface)] scale-105'
+                      : 'opacity-80 hover:opacity-100'
+                  )}
                   style={{ backgroundColor: hex }}
                 />
               ))}
             </div>
           </div>
-          <div>
-            <label htmlFor="ch-upw" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Uploads per week
-            </label>
-            <input
-              id="ch-upw"
-              type="number"
-              min={0}
-              max={28}
-              value={uploadsPerWeek}
-              onChange={(e) => setUploadsPerWeek(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+          <Input
+            id="ch-upw"
+            label="Uploads per week"
+            type="number"
+            mono
+            min={0}
+            max={28}
+            value={uploadsPerWeek}
+            onChange={(e) => setUploadsPerWeek(Number(e.target.value))}
+          />
         </div>
 
-        <div>
-          <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-            Upload days
-          </span>
+        <div className="space-y-1.5">
+          <span className="block text-[13px] font-medium text-fg">Upload days</span>
           <div className="flex flex-wrap gap-1.5">
             {WEEKDAYS.map((day) => {
               const active = uploadDays.includes(day);
@@ -353,11 +344,12 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
                   key={day}
                   type="button"
                   onClick={() => toggleDay(day)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                  className={cn(
+                    'px-3 py-1.5 text-xs font-medium rounded-[var(--cs-radius-sm)] border transition-colors',
                     active
-                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
-                      : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
+                      ? 'bg-fg text-canvas border-fg'
+                      : 'border-line text-fg-secondary hover:bg-surface-hover hover:text-fg'
+                  )}
                 >
                   {day}
                 </button>
@@ -366,50 +358,33 @@ export function AddChannelModal({ open, onClose }: { open: boolean; onClose: () 
           </div>
         </div>
 
-        <div>
-          <label htmlFor="ch-desc" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-            Description
-          </label>
-          <textarea
-            id="ch-desc"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={2}
-            maxLength={5000}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-          />
-        </div>
+        <Textarea
+          id="ch-desc"
+          label="Description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={2}
+          maxLength={5000}
+        />
 
-        <div>
-          <label htmlFor="ch-bible" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-            Channel bible <span className="font-normal text-slate-400">(tone, script rules, banned topics, title style)</span>
-          </label>
-          <textarea
-            id="ch-bible"
-            value={bible}
-            onChange={(e) => setBible(e.target.value)}
-            rows={3}
-            maxLength={15000}
-            placeholder="Passed into every AI prompt for this channel..."
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
+        <Textarea
+          id="ch-bible"
+          label="Channel bible"
+          hint="Tone, script rules, banned topics, title style — passed into every AI prompt for this channel."
+          value={bible}
+          onChange={(e) => setBible(e.target.value)}
+          rows={3}
+          maxLength={15000}
+          placeholder="Passed into every AI prompt for this channel…"
+        />
 
         <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-medium rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
+          <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving || !name.trim()}
-            className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-          >
+          </Button>
+          <Button type="submit" variant="primary" loading={saving} disabled={!name.trim()}>
             {saving ? 'Creating…' : 'Create channel'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

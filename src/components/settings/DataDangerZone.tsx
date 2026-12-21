@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
-import { Modal } from '@/src/components/ui/Primitives';
+import { Button, Card, Input, Modal } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import {
   deleteAllUserData,
@@ -141,65 +141,65 @@ export function DataDangerZone() {
 
   return (
     <>
-      <section className="rounded-xl border border-red-200 dark:border-red-900/50 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      <Card padding="md" className="border-[var(--cs-error-border)] space-y-4">
         <div className="flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 text-danger-text shrink-0 mt-0.5" aria-hidden="true" />
           <div>
-            <h2 className="font-display text-sm font-semibold text-red-700 dark:text-red-400">
-              Danger zone
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Permanently remove seeded demo records or wipe every document you own across all collections.
+            <h2 className="cs-card-title text-danger-text">Danger zone</h2>
+            <p className="mt-1 text-xs text-fg-secondary leading-relaxed">
+              Permanently remove seeded demo records or wipe every document you own across all 14 collections.
             </p>
           </div>
         </div>
 
-        <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="divide-y divide-line-subtle rounded-[var(--cs-radius-button)] border border-line">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                Delete demo data only
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-sm font-medium text-fg">Delete demo data only</p>
+              <p className="mt-0.5 text-xs text-fg-secondary">
                 {loadedDemoCounts.total > 0
                   ? `Detected ${loadedDemoCounts.ch} demo channel${loadedDemoCounts.ch === 1 ? '' : 's'}, ${loadedDemoCounts.vid} video${loadedDemoCounts.vid === 1 ? '' : 's'}, and ${loadedDemoCounts.cmp} competitor${loadedDemoCounts.cmp === 1 ? '' : 's'} (plus linked scripts, assets, and snapshots).`
                   : 'Scans all collections for documents marked as demo (isDemo: true or demo_ IDs). Your own data is kept.'}
               </p>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={deleting}
               onClick={() => openDialog('demo')}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="border-[var(--cs-error-border)] text-danger-text hover:bg-danger-soft"
+              leftIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
             >
-              <Trash2 className="w-4 h-4" />
               Delete demo data only
-            </button>
+            </Button>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                Delete all my data
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-sm font-medium text-fg">Delete all my data</p>
+              <p className="mt-0.5 text-xs text-fg-secondary">
                 Deletes every document you own across all 14 collections
-                {queuedCount > 0 ? ` and ${queuedCount} offline queued idea${queuedCount === 1 ? '' : 's'}` : ''}.
-                {totalLoadedRecords === 0 ? ' Export a backup first if needed.' : ' This cannot be undone.'}
+                {queuedCount > 0
+                  ? ` and ${queuedCount} offline queued idea${queuedCount === 1 ? '' : 's'}`
+                  : ''}
+                .
+                {totalLoadedRecords === 0
+                  ? ' Export a backup first if needed.'
+                  : ' This cannot be undone.'}
               </p>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="destructive"
+              size="sm"
               disabled={deleting}
               onClick={() => openDialog('all')}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 whitespace-nowrap shrink-0"
+              leftIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
             >
-              <Trash2 className="w-4 h-4" />
               Delete all my data
-            </button>
+            </Button>
           </div>
         </div>
-      </section>
+      </Card>
 
       <Modal
         open={dialog === 'demo'}
@@ -208,34 +208,33 @@ export function DataDangerZone() {
         maxWidth="max-w-md"
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            This will remove all seeded demo records (tagged <span className="font-mono text-xs">isDemo: true</span> or using a <span className="font-mono text-xs">demo_</span> ID) across all collections. Any channels, videos, scripts, thumbnails, or notes you created yourself will not be touched.
+          <p className="text-sm text-fg-secondary leading-relaxed">
+            This will remove all seeded demo records (tagged{' '}
+            <span className="font-mono text-xs text-fg">isDemo: true</span> or using a{' '}
+            <span className="font-mono text-xs text-fg">demo_</span> ID) across all collections. Any
+            channels, videos, scripts, thumbnails, or notes you created yourself will not be
+            touched.
           </p>
           {progressText && (
-            <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{progressText}</p>
+            <p className="text-xs font-mono text-fg-secondary">{progressText}</p>
           )}
           {inlineError && (
-            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+            <p role="alert" className="text-xs text-danger-text">
               {inlineError}
             </p>
           )}
           <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={closeDialog}
-              className="px-3.5 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
+            <Button variant="outline" size="sm" disabled={deleting} onClick={closeDialog}>
               Cancel
-            </button>
-            <button
-              type="button"
-              disabled={deleting}
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              loading={deleting}
               onClick={() => void handleConfirmDemoDelete()}
-              className="px-3.5 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
             >
               {deleting ? 'Deleting…' : 'Delete demo data'}
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>
@@ -247,56 +246,50 @@ export function DataDangerZone() {
         maxWidth="max-w-md"
       >
         <form onSubmit={(e) => void handleConfirmDeleteAll(e)} className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            This permanently deletes <strong className="font-semibold text-slate-900 dark:text-slate-100">every document you own</strong> across channels, videos, scripts, thumbnails, video reviews, assets, channel notes, import batches, competitors, competitor videos, snapshots, tasks, activity logs, and shared links, along with any offline queued ideas. Consider exporting a JSON backup first.
+          <p className="text-sm text-fg-secondary leading-relaxed">
+            This permanently deletes{' '}
+            <strong className="font-semibold text-fg">every document you own</strong> across
+            channels, videos, scripts, thumbnails, video reviews, assets, channel notes, import
+            batches, competitors, competitor videos, snapshots, tasks, activity logs, and shared
+            links, along with any offline queued ideas. Consider exporting a JSON backup first.
           </p>
 
-          <div>
-            <label
-              htmlFor="delete-all-confirm"
-              className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
-            >
-              Type <span className="font-mono font-semibold text-red-600 dark:text-red-400">DELETE</span> to confirm
-            </label>
-            <input
-              id="delete-all-confirm"
-              type="text"
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              disabled={deleting}
-              value={confirmText}
-              onChange={(e) => setConfirmText(e.target.value)}
-              placeholder="DELETE"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:border-red-500"
-            />
-          </div>
+          <Input
+            id="delete-all-confirm"
+            label='Type "DELETE" to confirm'
+            type="text"
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            mono
+            disabled={deleting}
+            value={confirmText}
+            onChange={(e) => setConfirmText(e.target.value)}
+            placeholder="DELETE"
+          />
 
           {progressText && (
-            <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{progressText}</p>
+            <p className="text-xs font-mono text-fg-secondary">{progressText}</p>
           )}
           {inlineError && (
-            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+            <p role="alert" className="text-xs text-danger-text">
               {inlineError}
             </p>
           )}
 
           <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={closeDialog}
-              className="px-3.5 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
+            <Button variant="outline" size="sm" disabled={deleting} onClick={closeDialog}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
+              variant="destructive"
+              size="sm"
+              loading={deleting}
               disabled={confirmText !== 'DELETE' || deleting}
-              className="px-3.5 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {deleting ? 'Deleting…' : 'Permanently delete all'}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>

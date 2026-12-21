@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Clock, Globe, Mail } from 'lucide-react';
-import { ChannelAvatar } from '@/src/components/ui/Primitives';
+import { AlertTriangle, Clock, Globe, Mail, RefreshCw } from 'lucide-react';
+import { Badge, ChannelAvatar } from '@/src/components/ui/Primitives';
 import { formatCompactNumber, formatDateShort, formatSubscriberCount } from '@/src/lib/utils';
 import type { AutoChannelLink, Channel, ChannelLinkPlatform, ManualChannelLink } from '@/src/types/models';
 
@@ -31,13 +31,28 @@ function formatLastUpload(iso?: string): string {
   const days = Math.floor((Date.now() - ts) / 86_400_000);
   if (days < 0) return formatDateShort(iso);
   if (days === 0) return 'Today';
-  if (days === 1) return '1 day ago';
-  if (days < 30) return `${days} days ago`;
+  if (days === 1) return '1d ago';
+  if (days < 30) return `${days}d ago`;
   const months = Math.floor(days / 30);
-  if (months === 1) return '1 month ago';
-  if (months < 12) return `${months} months ago`;
+  if (months === 1) return '1mo ago';
+  if (months < 12) return `${months}mo ago`;
   const years = Math.floor(months / 12);
-  return years === 1 ? '1 year ago' : `${years} years ago`;
+  return years === 1 ? '1y ago' : `${years}y ago`;
+}
+
+function formatSyncStatus(iso?: string): string {
+  if (!iso) return 'Not synced';
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return 'Not synced';
+  const mins = Math.floor((Date.now() - ts) / 60_000);
+  if (mins < 1) return 'Synced just now';
+  if (mins < 60) return `Synced ${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Synced ${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'Synced 1d ago';
+  if (days < 30) return `Synced ${days}d ago`;
+  return `Synced ${formatDateShort(iso)}`;
 }
 
 function PlatformIcon({ type }: { type: ChannelLinkPlatform }) {
@@ -164,12 +179,12 @@ export function ChannelCard({
       onClick={openChannel}
       onKeyDown={handleKeyDown}
       aria-label={`Open ${channel.name}`}
-      className="group rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm transition-all overflow-hidden flex flex-col cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
+      className="group rounded-[var(--cs-radius-card)] border border-line bg-surface hover:border-line-strong hover:bg-surface-elevated transition-[background-color,border-color] duration-[var(--cs-duration-fast)] ease-[var(--cs-ease)] overflow-hidden flex flex-col cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cs-focus-ring)]"
     >
       {/* Banner strip */}
       <div
-        className="h-16 w-full shrink-0 bg-slate-200 dark:bg-slate-800 overflow-hidden"
-        style={!channel.bannerUrl || bannerFailed ? { backgroundColor: channel.color || '#2563EB' } : undefined}
+        className="h-20 w-full shrink-0 bg-surface-secondary overflow-hidden"
+        style={!channel.bannerUrl || bannerFailed ? { backgroundColor: channel.color || '#242424' } : undefined}
       >
         {channel.bannerUrl && !bannerFailed && (
           <img
@@ -183,46 +198,46 @@ export function ChannelCard({
       </div>
 
       {/* Body */}
-      <div className="px-4 pb-4 flex-1 flex flex-col gap-3">
+      <div className="px-4 pb-4 flex-1 flex flex-col gap-3.5">
         {/* Identity */}
         <div className="flex items-end gap-3 -mt-6">
-          <div className="rounded-lg ring-2 ring-white dark:ring-[#13161C] shrink-0 bg-white dark:bg-[#13161C]">
+          <div className="rounded-[var(--cs-radius-button)] ring-2 ring-surface shrink-0 bg-surface">
             <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="md" />
           </div>
           <div className="min-w-0 flex-1 pt-7">
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+            <h2 className="font-display text-[15px] font-semibold text-fg truncate group-hover:text-accent transition-colors">
               {channel.name}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+            <p className="font-mono text-[11px] text-fg-secondary truncate mt-0.5">
               {channel.handle}
               {channel.country ? ` · ${channel.country}` : ''}
             </p>
           </div>
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-3 gap-2 py-2.5 border-y border-slate-100 dark:border-slate-800/80">
+        {/* 3-col numeric stats */}
+        <div className="grid grid-cols-3 gap-2 py-2.5 border-y border-line-subtle">
           <div className="min-w-0">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Subscribers</p>
-            <p className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <p className="text-[11px] text-fg-secondary">Subscribers</p>
+            <p className="font-mono tabular-nums text-sm font-medium text-fg truncate mt-0.5">
               {subsText}
             </p>
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Views</p>
-            <p className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <p className="text-[11px] text-fg-secondary">Views</p>
+            <p className="font-mono tabular-nums text-sm font-medium text-fg truncate mt-0.5">
               {viewsText}
             </p>
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Videos</p>
-            <p className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <p className="text-[11px] text-fg-secondary">Videos</p>
+            <p className="font-mono tabular-nums text-sm font-medium text-fg truncate mt-0.5">
               {videosCount.toLocaleString()}
             </p>
           </div>
         </div>
 
-        {/* Links */}
+        {/* Safe external links */}
         {links.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             {links.map((link) => (
@@ -235,7 +250,7 @@ export function ChannelCard({
                 aria-label={`${link.label} for ${channel.name}`}
                 onClick={stopBubble}
                 onKeyDown={stopBubble}
-                className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-600 flex items-center justify-center transition-colors"
+                className="w-7 h-7 rounded-[var(--cs-radius-sm)] border border-line bg-surface-secondary/70 text-fg-secondary hover:text-fg hover:border-line-strong hover:bg-surface-hover flex items-center justify-center transition-colors"
               >
                 <PlatformIcon type={link.type} />
               </a>
@@ -243,31 +258,54 @@ export function ChannelCard({
           </div>
         )}
 
-        {/* Schedule + health badges */}
+        {/* Footer: schedule + sync + health badges */}
         <div className="mt-auto space-y-2.5 pt-1">
-          <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span className="truncate">Last: {formatLastUpload(metrics.lastUploadIso)}</span>
-            <span className="truncate shrink-0">
-              Next: {metrics.nextScheduledIso ? formatDateShort(metrics.nextScheduledIso) : 'None'}
-            </span>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="min-w-0">
+              <p className="text-[11px] text-fg-muted">Last upload</p>
+              <p className="font-mono text-[11px] text-fg-secondary truncate mt-0.5">
+                {formatLastUpload(metrics.lastUploadIso)}
+              </p>
+            </div>
+            <div className="min-w-0 text-right">
+              <p className="text-[11px] text-fg-muted">Next planned</p>
+              <p className="font-mono text-[11px] text-fg-secondary truncate mt-0.5">
+                {metrics.nextScheduledIso ? formatDateShort(metrics.nextScheduledIso) : 'None'}
+              </p>
+            </div>
           </div>
 
-          {(metrics.stuckCount > 0 || metrics.overdueCount > 0) && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {metrics.stuckCount > 0 && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/12 text-amber-700 dark:text-amber-300 text-[11px] font-medium font-mono tabular-nums">
-                  <Clock className="w-3 h-3 shrink-0" />
-                  {metrics.stuckCount} stuck
-                </span>
-              )}
-              {metrics.overdueCount > 0 && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-500/12 text-red-700 dark:text-red-300 text-[11px] font-medium font-mono tabular-nums">
-                  <AlertTriangle className="w-3 h-3 shrink-0" />
-                  {metrics.overdueCount} overdue
-                </span>
-              )}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line-subtle">
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-fg-muted truncate">
+              <RefreshCw className="w-3 h-3 shrink-0" aria-hidden="true" />
+              {formatSyncStatus(channel.lastSyncedAt)}
+            </span>
+
+            {(metrics.stuckCount > 0 || metrics.overdueCount > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {metrics.stuckCount > 0 && (
+                  <Badge
+                    variant="warning"
+                    size="sm"
+                    mono
+                    icon={<Clock className="w-3 h-3" />}
+                  >
+                    {metrics.stuckCount} stuck
+                  </Badge>
+                )}
+                {metrics.overdueCount > 0 && (
+                  <Badge
+                    variant="error"
+                    size="sm"
+                    mono
+                    icon={<AlertTriangle className="w-3 h-3" />}
+                  >
+                    {metrics.overdueCount} overdue
+                  </Badge>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </article>

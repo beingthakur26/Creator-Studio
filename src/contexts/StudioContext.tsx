@@ -67,6 +67,10 @@ interface StudioContextValue {
   deleteVideo: (id: string) => Promise<void>;
   toggleTask: (task: StudioTask) => Promise<void>;
   createTask: (title: string, channelId?: string, videoId?: string, dueDate?: string) => Promise<void>;
+  updateTask: (
+    id: string,
+    patch: Partial<Pick<StudioTask, 'title' | 'channelId' | 'videoId' | 'dueDate' | 'done'>>
+  ) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
 }
 
@@ -262,6 +266,27 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const updateTask = useCallback(
+    async (
+      id: string,
+      patch: Partial<Pick<StudioTask, 'title' | 'channelId' | 'videoId' | 'dueDate' | 'done'>>
+    ) => {
+      const safePatch: Partial<Pick<StudioTask, 'title' | 'channelId' | 'videoId' | 'dueDate' | 'done'>> = {};
+      if (patch.title !== undefined) safePatch.title = patch.title.trim().slice(0, 200);
+      if (patch.channelId !== undefined) safePatch.channelId = patch.channelId;
+      if (patch.videoId !== undefined) safePatch.videoId = patch.videoId;
+      if (patch.dueDate !== undefined) safePatch.dueDate = patch.dueDate;
+      if (patch.done !== undefined) safePatch.done = patch.done;
+
+      await taskRepo.update(id, safePatch);
+      const now = new Date().toISOString();
+      setTasks((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, ...safePatch, updatedAt: now } : t))
+      );
+    },
+    []
+  );
+
   const deleteTask = useCallback(async (id: string) => {
     await taskRepo.remove(id);
     setTasks((prev) => prev.filter((t) => t.id !== id));
@@ -298,13 +323,14 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       deleteVideo,
       toggleTask,
       createTask,
+      updateTask,
       deleteTask,
     }),
     [
       channels, videos, tasks, snapshots, competitors, competitorVideos, loading, error,
       queuedCount, quickAddOpen, quickAddDefaultChannelId, openQuickAdd, searchQuery,
       toasts, notify, dismissToast, refreshAll, createChannel, updateChannel, deleteChannel,
-      createVideo, updateVideo, moveVideoStage, deleteVideo, toggleTask, createTask, deleteTask,
+      createVideo, updateVideo, moveVideoStage, deleteVideo, toggleTask, createTask, updateTask, deleteTask,
     ]
   );
 

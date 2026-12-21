@@ -10,9 +10,9 @@
 
 :root {
   /* Typography */
-  --font-display: 'Onest', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-sans: 'Onest', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --cs-font-display: 'Onest', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --cs-font-sans: 'Onest', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --cs-font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Core Brand Accent (shared across light & dark) */
   --cs-accent: #FF0033;
@@ -185,9 +185,9 @@
 
 /* Tailwind CSS v4 theme bridge (maps semantic CSS vars to utility classes) */
 @theme inline {
-  --font-display: var(--font-display);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
+  --font-display: var(--cs-font-display);
+  --font-sans: var(--cs-font-sans);
+  --font-mono: var(--cs-font-mono);
 
   --color-canvas: var(--cs-bg);
   --color-surface: var(--cs-surface);
@@ -234,7 +234,7 @@
 
 @layer base {
   html {
-    font-family: var(--font-sans);
+    font-family: var(--cs-font-sans);
     background-color: var(--cs-bg);
     color: var(--cs-text-primary);
     scroll-behavior: smooth;
@@ -242,16 +242,21 @@
   }
 
   body {
+    font-family: var(--cs-font-sans);
     background-color: var(--cs-bg);
     color: var(--cs-text-primary);
   }
 
+  button, input, select, textarea {
+    font-family: inherit;
+  }
+
   h1, h2, h3, h4, .font-display {
-    font-family: var(--font-display);
+    font-family: var(--cs-font-display);
   }
 
   .font-mono {
-    font-family: var(--font-mono);
+    font-family: var(--cs-font-mono);
   }
 
   button, [role="button"] {
@@ -275,7 +280,7 @@
 
 /* Reusable Typography & Layout Helpers */
 .cs-page-title {
-  font-family: var(--font-display);
+  font-family: var(--cs-font-display);
   font-size: var(--cs-text-page-size);
   line-height: var(--cs-text-page-line);
   font-weight: 600;
@@ -285,7 +290,7 @@
 }
 
 .cs-section-title {
-  font-family: var(--font-display);
+  font-family: var(--cs-font-display);
   font-size: var(--cs-text-section-size);
   line-height: var(--cs-text-section-line);
   font-weight: 600;
@@ -294,7 +299,7 @@
 }
 
 .cs-card-title {
-  font-family: var(--font-display);
+  font-family: var(--cs-font-display);
   font-size: var(--cs-text-card-size);
   line-height: var(--cs-text-card-line);
   font-weight: 600;
@@ -351,11 +356,11 @@
 
 /* Minimal markdown prose styling for script preview */
 .script-prose {
-  font-family: var(--font-sans);
+  font-family: var(--cs-font-sans);
   color: var(--cs-text-primary);
 }
 .script-prose h1 {
-  font-family: var(--font-display);
+  font-family: var(--cs-font-display);
   font-size: 1.5rem;
   font-weight: 700;
   margin-top: 1.25rem;
@@ -363,7 +368,7 @@
   letter-spacing: -0.02em;
 }
 .script-prose h2 {
-  font-family: var(--font-display);
+  font-family: var(--cs-font-display);
   font-size: 1.2rem;
   font-weight: 600;
   margin-top: 1.1rem;
@@ -371,7 +376,7 @@
   letter-spacing: -0.015em;
 }
 .script-prose h3 {
-  font-family: var(--font-display);
+  font-family: var(--cs-font-display);
   font-size: 1.05rem;
   font-weight: 600;
   margin-top: 0.9rem;
@@ -403,7 +408,7 @@
   font-style: italic;
 }
 .script-prose code {
-  font-family: var(--font-mono);
+  font-family: var(--cs-font-mono);
   font-size: 0.85em;
   background: var(--cs-surface-secondary);
   border: 1px solid var(--cs-border-subtle);

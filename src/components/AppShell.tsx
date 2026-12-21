@@ -3,12 +3,12 @@ import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router
 import {
   ArrowLeft,
   BarChart3,
-  Bell,
   CalendarDays,
   CheckSquare,
   FolderOpen,
   Handshake,
   LayoutDashboard,
+  Library,
   Lightbulb,
   LogOut,
   Menu,
@@ -32,7 +32,7 @@ import { NotificationBell } from './NotificationBell';
 import { OfflineIndicator } from './OfflineIndicator';
 import { PWAInstallButton } from './PWAInstallButton';
 import { QuickAddModal } from './QuickAddModal';
-import { ChannelAvatar } from './ui/Primitives';
+import { Button, ChannelAvatar, IconButton } from './ui/Primitives';
 
 const SIDEBAR_STORAGE_KEY = 'cs_sidebar_collapsed';
 
@@ -56,6 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const {
     channels,
     videos,
+    tasks,
     openQuickAdd,
     searchQuery,
     setSearchQuery,
@@ -83,6 +84,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     [channels, activeChannelId]
   );
 
+  const channelMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
+
   // Close transient menus on route change
   useEffect(() => {
     setDrawerOpen(false);
@@ -90,7 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     setProfileOpen(false);
   }, [location.pathname]);
 
-  // Clear search text when switching between dashboard and a channel (or between channels)
+  // Clear search text when switching between workspace and a channel (or between channels)
   const prevChannelIdRef = useRef<string | undefined>(activeChannelId);
   useEffect(() => {
     if (prevChannelIdRef.current !== activeChannelId) {
@@ -123,6 +126,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [profileOpen]);
+
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen]);
 
   // Global keyboard shortcuts: N = new idea, / = search, G then D = dashboard
   useEffect(() => {
@@ -180,35 +193,56 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
-  // Context-aware search
+  // Global search across channels, videos/ideas, and tasks (channel-scoped when inside a channel)
   const trimmedQuery = searchQuery.trim().toLowerCase();
+
   const channelSearchResults = useMemo(() => {
-    if (activeChannelId || !trimmedQuery) return [];
+    if (!trimmedQuery || activeChannelId) return [];
     return channels
       .filter(
         (c) =>
           c.name.toLowerCase().includes(trimmedQuery) ||
           c.handle.toLowerCase().includes(trimmedQuery)
       )
-      .slice(0, 6);
+      .slice(0, 4);
   }, [activeChannelId, trimmedQuery, channels]);
 
   const videoSearchResults = useMemo(() => {
-    if (!activeChannelId || !trimmedQuery) return [];
+    if (!trimmedQuery) return [];
     return videos
-      .filter(
-        (v) =>
-          v.channelId === activeChannelId &&
-          (v.title.toLowerCase().includes(trimmedQuery) ||
-            (v.hook || '').toLowerCase().includes(trimmedQuery))
-      )
-      .slice(0, 6);
+      .filter((v) => {
+        if (activeChannelId && v.channelId !== activeChannelId) return false;
+        return (
+          v.title.toLowerCase().includes(trimmedQuery) ||
+          (v.hook || '').toLowerCase().includes(trimmedQuery)
+        );
+      })
+      .slice(0, activeChannelId ? 8 : 5);
   }, [activeChannelId, trimmedQuery, videos]);
 
-  const searchPlaceholder = activeChannelId ? 'Search videos & ideas…' : 'Search channels…';
-  const hasSearchResults = activeChannelId
-    ? videoSearchResults.length > 0
-    : channelSearchResults.length > 0;
+  const taskSearchResults = useMemo(() => {
+    if (!trimmedQuery) return [];
+    return tasks
+      .filter((t) => {
+        if (activeChannelId && t.channelId !== activeChannelId) return false;
+        return t.title.toLowerCase().includes(trimmedQuery);
+      })
+      .slice(0, 4);
+  }, [activeChannelId, trimmedQuery, tasks]);
+
+  const searchPlaceholder = activeChannelId
+    ? `Search ${activeChannel?.name || 'channel'} videos & tasks…`
+    : 'Search channels, videos, tasks…';
+
+  const hasSearchResults =
+    channelSearchResults.length > 0 || videoSearchResults.length > 0 || taskSearchResults.length > 0;
+
+  const workspaceNavItems = [
+    { to: '/', label: 'Dashboard', Icon: LayoutDashboard, end: true },
+    { to: '/tasks', label: 'My Tasks', Icon: CheckSquare, end: false },
+    { to: '/calendar', label: 'Global Calendar', Icon: CalendarDays, end: false },
+    { to: '/resources', label: 'Resource Library', Icon: Library, end: false },
+  ];
 
   const channelNavItems = activeChannelId
     ? [
@@ -224,69 +258,86 @@ export function AppShell({ children }: { children: ReactNode }) {
       ]
     : [];
 
-  const renderSidebarContent = (collapsed: boolean, isMobileDrawer: boolean) => (
-    <div className="flex flex-col h-full bg-white dark:bg-[#101318] border-r border-slate-200 dark:border-slate-800/80">
-      {isMobileDrawer && (
-        <div className="flex items-center justify-between px-4 h-14 border-b border-slate-200 dark:border-slate-800/80 shrink-0">
-          <Link
-            to="/"
-            className="flex items-center gap-2.5 font-display text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap"
-          >
-            <img src="/icon.svg" alt="" className="w-6 h-6 rounded-md shrink-0" />
-            Channel Studio
-          </Link>
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(false)}
-            aria-label="Close navigation"
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+  const navItemClass = (isActive: boolean, collapsed: boolean) =>
+    cn(
+      'relative flex items-center rounded-[var(--cs-radius-button)] text-sm font-medium transition-colors duration-[var(--cs-duration-fast)] whitespace-nowrap',
+      collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
+      isActive
+        ? 'bg-surface-secondary text-fg'
+        : 'text-fg-secondary hover:bg-surface-hover hover:text-fg'
+    );
 
-      <nav
+  const renderSidebarContent = (collapsed: boolean, isMobileDrawer: boolean) => (
+    <div className="flex flex-col h-full bg-surface border-r border-line">
+      {/* Sidebar brand row */}
+      <div
         className={cn(
-          'flex-1 overflow-y-auto py-3 space-y-5',
-          isMobileDrawer ? 'px-3' : cn('pt-[76px]', collapsed ? 'px-2' : 'px-3')
+          'h-[60px] flex items-center border-b border-line-subtle shrink-0',
+          collapsed ? 'justify-center px-2' : 'justify-between px-4'
         )}
+      >
+        <Link
+          to="/"
+          title="Channel Studio"
+          className={cn(
+            'flex items-center gap-2.5 font-display text-[15px] font-semibold tracking-tight text-fg whitespace-nowrap min-w-0',
+            collapsed && 'justify-center'
+          )}
+        >
+          <img src="/icon.svg" alt="" className="w-6 h-6 rounded-[6px] shrink-0" />
+          {!collapsed && <span className="truncate">Channel Studio</span>}
+        </Link>
+        {isMobileDrawer && (
+          <IconButton
+            label="Close navigation"
+            variant="ghost"
+            size="sm"
+            onClick={() => setDrawerOpen(false)}
+            icon={<X className="w-4 h-4" aria-hidden="true" />}
+          />
+        )}
+      </div>
+
+      {/* Scrollable navigation */}
+      <nav
+        aria-label={activeChannelId ? 'Channel navigation' : 'Workspace navigation'}
+        className={cn('flex-1 overflow-y-auto py-4 space-y-5', collapsed ? 'px-2' : 'px-3')}
       >
         {activeChannelId ? (
           <div className="space-y-4">
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <Link
                 to="/"
                 title={collapsed ? 'All channels' : undefined}
                 className={cn(
-                  'flex items-center rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap',
+                  'flex items-center rounded-[var(--cs-radius-button)] text-xs font-medium text-fg-secondary hover:bg-surface-hover hover:text-fg transition-colors whitespace-nowrap',
                   collapsed ? 'justify-center h-9 w-9 mx-auto' : 'gap-2 px-3 py-1.5'
                 )}
               >
-                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 {!collapsed && <span>All channels</span>}
               </Link>
 
               <div
                 title={collapsed ? activeChannel?.name || 'Channel' : undefined}
                 className={cn(
-                  'flex items-center rounded-lg bg-slate-50 dark:bg-slate-800/50',
+                  'flex items-center rounded-[var(--cs-radius-button)] bg-surface-secondary border border-line-subtle',
                   collapsed ? 'justify-center p-1.5 mx-auto w-fit' : 'gap-2.5 px-3 py-2'
                 )}
               >
                 <ChannelAvatar
                   src={activeChannel?.avatarUrl}
                   name={activeChannel?.name || 'Channel'}
-                  color={activeChannel?.color || '#3B82F6'}
+                  color={activeChannel?.color || '#FF0033'}
                   size="sm"
                 />
                 {!collapsed && (
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                    <p className="text-sm font-semibold text-fg truncate">
                       {activeChannel?.name || 'Channel'}
                     </p>
                     {activeChannel?.handle && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      <p className="font-mono text-[11px] text-fg-secondary truncate">
                         {activeChannel.handle}
                       </p>
                     )}
@@ -301,18 +352,23 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={to}
                   to={to}
                   title={collapsed ? label : undefined}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
-                      collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
-                      isActive
-                        ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/90 dark:text-white'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
-                    )
-                  }
+                  className={({ isActive }) => navItemClass(isActive, collapsed)}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  {!collapsed && <span>{label}</span>}
+                  {({ isActive }) => (
+                    <>
+                      {isActive && !collapsed && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent"
+                        />
+                      )}
+                      <Icon
+                        className={cn('w-4 h-4 shrink-0', isActive && 'text-accent')}
+                        aria-hidden="true"
+                      />
+                      {!collapsed && <span>{label}</span>}
+                    </>
+                  )}
                 </NavLink>
               ))}
             </div>
@@ -320,281 +376,120 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : (
           <>
             <div className="space-y-0.5">
-              <NavLink
-                to="/"
-                end
-                title={collapsed ? 'Home' : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
-                    collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
-                    isActive
-                      ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/90 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
-                  )
-                }
-              >
-                <LayoutDashboard className="w-4 h-4 shrink-0" />
-                {!collapsed && <span>Home</span>}
-              </NavLink>
-              <NavLink
-                to="/calendar"
-                title={collapsed ? 'Calendar' : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
-                    collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
-                    isActive
-                      ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/90 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
-                  )
-                }
-              >
-                <CalendarDays className="w-4 h-4 shrink-0" />
-                {!collapsed && <span>Calendar</span>}
-              </NavLink>
-              <NavLink
-                to="/tasks"
-                title={collapsed ? 'Tasks' : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
-                    collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
-                    isActive
-                      ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/90 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
-                  )
-                }
-              >
-                <CheckSquare className="w-4 h-4 shrink-0" />
-                {!collapsed && <span>Tasks</span>}
-              </NavLink>
-              <NavLink
-                to="/notifications"
-                title={collapsed ? 'Notifications' : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
-                    collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
-                    isActive
-                      ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/90 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
-                  )
-                }
-              >
-                <Bell className="w-4 h-4 shrink-0" />
-                {!collapsed && <span>Notifications</span>}
-              </NavLink>
+              {!collapsed && (
+                <p className="px-3 mb-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-fg-muted">
+                  Workspace
+                </p>
+              )}
+              {workspaceNavItems.map(({ to, label, Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  title={collapsed ? label : undefined}
+                  className={({ isActive }) => navItemClass(isActive, collapsed)}
+                >
+                  {({ isActive }) => (
+                    <>
+                      {isActive && !collapsed && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent"
+                        />
+                      )}
+                      <Icon
+                        className={cn('w-4 h-4 shrink-0', isActive && 'text-accent')}
+                        aria-hidden="true"
+                      />
+                      {!collapsed && <span>{label}</span>}
+                    </>
+                  )}
+                </NavLink>
+              ))}
             </div>
 
             <div>
               {!collapsed && (
                 <div className="flex items-center justify-between px-3 mb-1.5">
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Channels
+                  <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-fg-muted">
+                    My Channels
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setAddChannelOpen(true)}
+                    aria-label="Add channel"
+                    title="Add channel"
+                    className="p-0.5 rounded-[var(--cs-radius-xs)] text-fg-muted hover:text-fg hover:bg-surface-hover transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
                 </div>
               )}
+
               <div className="space-y-0.5">
                 {channels.map((ch) => (
                   <NavLink
                     key={ch.id}
                     to={`/channel/${ch.id}/overview`}
                     title={collapsed ? ch.name : undefined}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex items-center rounded-lg text-sm font-medium transition-colors',
-                        collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-2.5 px-3 py-2',
-                        isActive
-                          ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/90 dark:text-white'
-                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
-                      )
-                    }
+                    className={({ isActive }) => navItemClass(isActive, collapsed)}
                   >
                     <ChannelAvatar src={ch.avatarUrl} name={ch.name} color={ch.color} size="xs" />
                     {!collapsed && <span className="truncate flex-1">{ch.name}</span>}
                   </NavLink>
                 ))}
+
+                <button
+                  type="button"
+                  onClick={() => setAddChannelOpen(true)}
+                  title={collapsed ? 'Add Channel' : undefined}
+                  className={cn(
+                    'w-full flex items-center rounded-[var(--cs-radius-button)] text-[13px] font-medium text-fg-secondary hover:text-fg hover:bg-surface-hover transition-colors whitespace-nowrap',
+                    collapsed ? 'justify-center h-9 w-9 mx-auto mt-1' : 'gap-2.5 px-3 py-2 mt-1'
+                  )}
+                >
+                  <Plus className="w-4 h-4 shrink-0 text-fg-muted" aria-hidden="true" />
+                  {!collapsed && <span>Add Channel</span>}
+                </button>
               </div>
             </div>
           </>
         )}
       </nav>
 
-      {!collapsed && (
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800/80 shrink-0">
-          <PWAInstallButton compact />
-        </div>
-      )}
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen flex overflow-x-clip bg-[#F7F8FA] dark:bg-[#0B0D11] text-slate-900 dark:text-slate-100">
-      {/* Desktop persistent left sidebar (collapsible) */}
-      <aside
+      {/* Pinned footer */}
+      <div
         className={cn(
-          'hidden md:block shrink-0 sticky top-0 h-screen transition-[width] duration-200',
-          sidebarCollapsed ? 'w-16' : 'w-60'
+          'border-t border-line-subtle shrink-0 space-y-2',
+          collapsed ? 'p-2' : 'p-3'
         )}
       >
-        {renderSidebarContent(sidebarCollapsed, false)}
-      </aside>
-
-      {/* Mobile slide-in drawer */}
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
-          <div className="w-72 max-w-[82vw] h-full">{renderSidebarContent(false, true)}</div>
-          <button
-            type="button"
-            aria-label="Close drawer backdrop"
-            className="flex-1 bg-black/45"
-            onClick={() => setDrawerOpen(false)}
-          />
-        </div>
-      )}
-
-      {/* Floating rounded top bar (centered on xl+, bounded clear of top-right cluster below xl) */}
-      <header
-        aria-label="Primary navigation bar"
-        className="fixed top-3 left-2.5 right-[182px] md:left-3 md:right-[232px] lg:right-[312px] xl:left-1/2 xl:right-auto xl:-translate-x-1/2 xl:w-[min(900px,calc(100vw-640px))] md:max-w-[900px] md:mx-auto z-40 h-12 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white/90 dark:bg-[#13161C]/90 backdrop-blur-md shadow-sm px-2 sm:px-2.5 flex items-center gap-1.5 sm:gap-2"
-      >
-        <button
-          type="button"
-          onClick={handleSidebarToggle}
-          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Toggle sidebar'}
-          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+        <NavLink
+          to="/settings"
+          title={collapsed ? 'Settings' : undefined}
+          className={({ isActive }) => navItemClass(isActive, collapsed)}
         >
-          <Menu className="w-4 h-4 md:hidden" />
-          {sidebarCollapsed ? (
-            <PanelLeftOpen className="w-4 h-4 hidden md:block" />
-          ) : (
-            <PanelLeftClose className="w-4 h-4 hidden md:block" />
+          {({ isActive }) => (
+            <>
+              <Settings
+                className={cn('w-4 h-4 shrink-0', isActive && 'text-accent')}
+                aria-hidden="true"
+              />
+              {!collapsed && <span>Settings</span>}
+            </>
           )}
-        </button>
+        </NavLink>
 
-        <Link
-          to="/"
-          className="flex items-center gap-2 font-display text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 pr-1"
-        >
-          <img src="/icon.svg" alt="" className="w-6 h-6 rounded-md shrink-0" />
-          <span className="hidden sm:inline">Channel Studio</span>
-        </Link>
+        {!collapsed && <PWAInstallButton compact />}
 
-        <div className="relative flex-1 min-w-0">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            ref={searchInputRef}
-            type="search"
-            value={searchQuery}
-            onFocus={() => setSearchOpen(true)}
-            onBlur={() => setTimeout(() => setSearchOpen(false), 160)}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setSearchOpen(true);
-            }}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            className="w-full h-8 pl-8 pr-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/90 dark:bg-[#0B0D11]/80 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          {searchOpen && trimmedQuery && hasSearchResults && (
-            <div className="absolute left-0 right-0 mt-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] shadow-lg overflow-hidden z-50">
-              {activeChannelId
-                ? videoSearchResults.map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        setSearchQuery('');
-                        setSearchOpen(false);
-                        navigate(`/video/${v.id}`);
-                      }}
-                      className="w-full px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between gap-3 border-b last:border-b-0 border-slate-100 dark:border-slate-800/60"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                          {v.title}
-                        </p>
-                        <p className="text-xs text-slate-500 truncate">{v.stage}</p>
-                      </div>
-                    </button>
-                  ))
-                : channelSearchResults.map((ch) => (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        setSearchQuery('');
-                        setSearchOpen(false);
-                        navigate(`/channel/${ch.id}/overview`);
-                      }}
-                      className="w-full px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center gap-2.5 border-b last:border-b-0 border-slate-100 dark:border-slate-800/60"
-                    >
-                      <ChannelAvatar src={ch.avatarUrl} name={ch.name} color={ch.color} size="xs" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                          {ch.name}
-                        </p>
-                        <p className="text-xs text-slate-500 truncate">{ch.handle}</p>
-                      </div>
-                    </button>
-                  ))}
-            </div>
+        <div
+          className={cn(
+            'flex items-center rounded-[var(--cs-radius-button)] bg-surface-secondary/70',
+            collapsed ? 'justify-center p-1.5' : 'gap-2.5 px-2.5 py-2'
           )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setAddChannelOpen(true)}
-          aria-label="Add channel"
-          title="Add channel"
-          className="inline-flex items-center justify-center gap-1 h-8 px-2 sm:px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0"
+          title={user?.email || undefined}
         >
-          <Plus className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden sm:inline lg:hidden">Add</span>
-          <span className="hidden lg:inline">Add channel</span>
-        </button>
-      </header>
-
-      {/* Fixed top-right controls (separate from floating bar) */}
-      <div className="fixed top-3 right-2.5 md:right-3 z-40 h-12 flex items-center gap-1.5 sm:gap-2">
-        <button
-          type="button"
-          onClick={() => openQuickAdd(activeChannelId)}
-          aria-label="Quick Add Idea"
-          title="Quick Add Idea (N)"
-          className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 md:px-3 rounded-xl text-xs sm:text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition-colors whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4 shrink-0" />
-          <span className="hidden md:inline lg:hidden">Idea</span>
-          <span className="hidden lg:inline">Quick Add Idea</span>
-        </button>
-
-        <NotificationBell />
-
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label="Toggle color theme"
-          title="Toggle color theme"
-          className="h-9 w-9 rounded-xl border border-slate-200/90 dark:border-slate-800/90 bg-white/90 dark:bg-[#13161C]/90 backdrop-blur-md shadow-sm flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shrink-0"
-        >
-          <Sun className="w-4 h-4 hidden dark:block" />
-          <Moon className="w-4 h-4 block dark:hidden" />
-        </button>
-
-        <div ref={profileRef} className="relative shrink-0">
-          <button
-            type="button"
-            onClick={() => setProfileOpen((prev) => !prev)}
-            aria-label="Open profile menu"
-            aria-expanded={profileOpen}
-            aria-haspopup="menu"
-            className="h-9 w-9 rounded-full border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-[#13161C] shadow-sm overflow-hidden flex items-center justify-center text-xs font-semibold text-slate-700 dark:text-slate-200 hover:ring-2 hover:ring-blue-500/60 transition"
-          >
+          <div className="h-7 w-7 rounded-full border border-line bg-surface overflow-hidden flex items-center justify-center text-[11px] font-semibold text-fg shrink-0">
             {user?.photoURL && !avatarFailed ? (
               <img
                 src={user.photoURL}
@@ -606,52 +501,340 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : (
               <span>{getInitials(user?.displayName, user?.email)}</span>
             )}
-          </button>
-
-          {profileOpen && (
-            <div
-              role="menu"
-              className="absolute right-0 mt-2 w-60 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] shadow-lg overflow-hidden z-50"
-            >
-              <div className="px-3.5 py-3 border-b border-slate-100 dark:border-slate-800">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {user?.displayName || 'Creator'}
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  {user?.email}
-                </p>
-              </div>
-              <div className="p-1.5 space-y-0.5">
-                <Link
-                  to="/settings"
-                  role="menuitem"
-                  onClick={() => setProfileOpen(false)}
-                  className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  <Settings className="w-4 h-4 shrink-0 text-slate-500" />
-                  Settings
-                </Link>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setProfileOpen(false);
-                    void signOut();
-                  }}
-                  className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-                >
-                  <LogOut className="w-4 h-4 shrink-0" />
-                  Sign out
-                </button>
-              </div>
+          </div>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-fg truncate">
+                {user?.displayName || 'Creator'}
+              </p>
+              <p className="font-mono text-[11px] text-fg-muted truncate">
+                {user?.email || 'Workspace'}
+              </p>
             </div>
           )}
         </div>
       </div>
+    </div>
+  );
 
-      {/* Main area */}
+  return (
+    <div className="min-h-screen flex overflow-x-clip bg-canvas text-fg">
+      {/* Desktop persistent collapsible sidebar */}
+      <aside
+        className={cn(
+          'hidden md:block shrink-0 sticky top-0 h-screen transition-[width] duration-[var(--cs-duration-normal)] ease-[var(--cs-ease)] z-20',
+          sidebarCollapsed ? 'w-[72px]' : 'w-[240px]'
+        )}
+      >
+        {renderSidebarContent(sidebarCollapsed, false)}
+      </aside>
+
+      {/* Mobile slide-in drawer */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-[var(--cs-z-overlay)] md:hidden flex">
+          <div className="w-[268px] max-w-[84vw] h-full shadow-[var(--cs-shadow-lg)]">
+            {renderSidebarContent(false, true)}
+          </div>
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            className="flex-1 bg-[var(--cs-overlay)]"
+            onClick={() => setDrawerOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Main content column */}
       <div className="flex-1 flex flex-col min-w-0">
-        <main className="flex-1 pt-20 px-4 md:px-6 pb-24 md:pb-8 max-w-[1360px] w-full mx-auto">
+        {/* Docked sticky topbar */}
+        <header
+          aria-label="Workspace top bar"
+          className="sticky top-0 z-30 h-[60px] bg-surface/95 backdrop-blur-sm border-b border-line px-3 md:px-6 flex items-center gap-2 sm:gap-3 shrink-0"
+        >
+          <IconButton
+            label={sidebarCollapsed ? 'Expand sidebar' : 'Toggle sidebar'}
+            variant="ghost"
+            size="sm"
+            onClick={handleSidebarToggle}
+            icon={
+              <>
+                <Menu className="w-4 h-4 md:hidden" aria-hidden="true" />
+                {sidebarCollapsed ? (
+                  <PanelLeftOpen className="w-4 h-4 hidden md:block" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="w-4 h-4 hidden md:block" aria-hidden="true" />
+                )}
+              </>
+            }
+          />
+
+          <Link
+            to="/"
+            className="flex md:hidden items-center gap-2 font-display text-sm font-semibold tracking-tight text-fg whitespace-nowrap shrink-0"
+          >
+            <img src="/icon.svg" alt="" className="w-6 h-6 rounded-[6px] shrink-0" />
+            <span className="hidden sm:inline">Channel Studio</span>
+          </Link>
+
+          {/* Global search */}
+          <div className="relative flex-1 min-w-0 max-w-md">
+            <Search
+              className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onFocus={() => setSearchOpen(true)}
+              onBlur={() => setTimeout(() => setSearchOpen(false), 160)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearchOpen(false);
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              className="w-full h-9 pl-9 pr-10 rounded-[var(--cs-radius-input)] border border-line bg-surface-secondary/70 text-sm text-fg placeholder:text-fg-muted hover:border-line-strong focus:bg-surface focus:border-[var(--cs-focus-ring)] focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--cs-focus-ring)] transition-colors"
+            />
+            <kbd
+              aria-hidden="true"
+              className="hidden sm:inline-flex items-center justify-center h-5 px-1.5 rounded-[var(--cs-radius-xs)] border border-line bg-surface font-mono text-[10px] text-fg-muted absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"
+            >
+              /
+            </kbd>
+
+            {searchOpen && trimmedQuery && (
+              <div
+                role="listbox"
+                aria-label="Search results"
+                className="absolute left-0 right-0 mt-2 rounded-[var(--cs-radius-card)] border border-line bg-surface shadow-[var(--cs-shadow-lg)] overflow-hidden z-[var(--cs-z-popover)] max-h-[70vh] overflow-y-auto"
+              >
+                {!hasSearchResults ? (
+                  <p className="px-4 py-4 text-xs text-fg-secondary text-center">
+                    No matching channels, videos, or tasks for “{searchQuery.trim()}”.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-line-subtle">
+                    {channelSearchResults.length > 0 && (
+                      <div className="py-1.5">
+                        <p className="px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-fg-muted">
+                          Channels
+                        </p>
+                        {channelSearchResults.map((ch) => (
+                          <button
+                            key={ch.id}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setSearchQuery('');
+                              setSearchOpen(false);
+                              navigate(`/channel/${ch.id}/overview`);
+                            }}
+                            className="w-full px-3 py-2 text-left hover:bg-surface-hover flex items-center gap-2.5 transition-colors"
+                          >
+                            <ChannelAvatar src={ch.avatarUrl} name={ch.name} color={ch.color} size="xs" />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium text-fg truncate">{ch.name}</p>
+                              <p className="font-mono text-[11px] text-fg-secondary truncate">
+                                {ch.handle}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {videoSearchResults.length > 0 && (
+                      <div className="py-1.5">
+                        <p className="px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-fg-muted">
+                          Videos & Ideas
+                        </p>
+                        {videoSearchResults.map((v) => {
+                          const ch = channelMap.get(v.channelId);
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setSearchQuery('');
+                                setSearchOpen(false);
+                                navigate(`/video/${v.id}`);
+                              }}
+                              className="w-full px-3 py-2 text-left hover:bg-surface-hover flex items-center justify-between gap-3 transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-fg truncate">{v.title}</p>
+                                <p className="text-xs text-fg-secondary truncate">
+                                  {ch ? `${ch.name} · ` : ''}
+                                  {v.stage}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {taskSearchResults.length > 0 && (
+                      <div className="py-1.5">
+                        <p className="px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-fg-muted">
+                          Tasks
+                        </p>
+                        {taskSearchResults.map((t) => {
+                          const ch = t.channelId ? channelMap.get(t.channelId) : undefined;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setSearchQuery('');
+                                setSearchOpen(false);
+                                navigate('/tasks');
+                              }}
+                              className="w-full px-3 py-2 text-left hover:bg-surface-hover flex items-center justify-between gap-3 transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <p
+                                  className={cn(
+                                    'text-sm font-medium truncate',
+                                    t.done ? 'line-through text-fg-muted' : 'text-fg'
+                                  )}
+                                >
+                                  {t.title}
+                                </p>
+                                <p className="text-xs text-fg-secondary truncate">
+                                  {ch ? ch.name : 'Workspace'}
+                                  {t.dueDate ? ` · Due ${t.dueDate}` : ''}
+                                </p>
+                              </div>
+                              <span className="font-mono text-[11px] text-fg-muted shrink-0">
+                                {t.done ? 'Done' : 'Open'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right action cluster */}
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+              onClick={() => setAddChannelOpen(true)}
+              className="hidden lg:inline-flex"
+            >
+              Add Channel
+            </Button>
+
+            <Button
+              variant="primary"
+              size="sm"
+              title="Quick Add Idea (N)"
+              leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+              onClick={() => openQuickAdd(activeChannelId)}
+              className="hidden sm:inline-flex"
+            >
+              <span className="hidden md:inline">Quick Add Idea</span>
+              <span className="md:hidden">Idea</span>
+            </Button>
+
+            <NotificationBell />
+
+            <IconButton
+              label="Toggle color theme"
+              variant="outline"
+              size="sm"
+              onClick={toggleTheme}
+              className="h-9 w-9"
+              icon={
+                <>
+                  <Sun className="w-4 h-4 hidden dark:block" aria-hidden="true" />
+                  <Moon className="w-4 h-4 block dark:hidden" aria-hidden="true" />
+                </>
+              }
+            />
+
+            <div ref={profileRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setProfileOpen((prev) => !prev)}
+                aria-label="Open profile menu"
+                aria-expanded={profileOpen}
+                aria-haspopup="menu"
+                className="h-9 w-9 rounded-full border border-line bg-surface overflow-hidden flex items-center justify-center text-xs font-semibold text-fg hover:border-line-strong transition-colors"
+              >
+                {user?.photoURL && !avatarFailed ? (
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName || 'Profile'}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span>{getInitials(user?.displayName, user?.email)}</span>
+                )}
+              </button>
+
+              {profileOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-64 rounded-[var(--cs-radius-card)] border border-line bg-surface shadow-[var(--cs-shadow-lg)] overflow-hidden z-[var(--cs-z-popover)]"
+                >
+                  <div className="px-4 py-3 border-b border-line-subtle">
+                    <p className="text-sm font-semibold text-fg truncate">
+                      {user?.displayName || 'Creator'}
+                    </p>
+                    <p className="font-mono text-[11px] text-fg-secondary truncate mt-0.5">
+                      {user?.email}
+                    </p>
+                  </div>
+                  <div className="p-1.5 space-y-0.5">
+                    <Link
+                      to="/settings"
+                      role="menuitem"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2.5 w-full px-3 py-2 rounded-[var(--cs-radius-button)] text-sm text-fg hover:bg-surface-hover transition-colors"
+                    >
+                      <Settings className="w-4 h-4 shrink-0 text-fg-secondary" aria-hidden="true" />
+                      Settings
+                    </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        void signOut();
+                      }}
+                      className="flex items-center gap-2.5 w-full px-3 py-2 rounded-[var(--cs-radius-button)] text-sm text-danger-text hover:bg-danger-soft transition-colors"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      Sign out
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Main page container */}
+        <main className="flex-1 px-4 md:px-6 lg:px-8 py-6 pb-24 md:pb-10 w-full max-w-[1440px] mx-auto">
           {children}
         </main>
       </div>
@@ -659,56 +842,66 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Mobile bottom navigation bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-[#101318]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 px-2"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-surface/95 backdrop-blur-sm border-t border-line grid grid-cols-5 px-1"
       >
         <NavLink
           to="/"
           end
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[11px] font-medium',
-              isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium',
+              isActive ? 'text-accent' : 'text-fg-secondary'
             )
           }
         >
-          <LayoutDashboard className="w-5 h-5" />
+          <LayoutDashboard className="w-5 h-5" aria-hidden="true" />
           Home
+        </NavLink>
+        <NavLink
+          to="/tasks"
+          className={({ isActive }) =>
+            cn(
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium',
+              isActive ? 'text-accent' : 'text-fg-secondary'
+            )
+          }
+        >
+          <CheckSquare className="w-5 h-5" aria-hidden="true" />
+          Tasks
+        </NavLink>
+        <button
+          type="button"
+          onClick={() => openQuickAdd(activeChannelId)}
+          aria-label="Quick Add Idea"
+          className="flex flex-col items-center justify-center"
+        >
+          <span className="w-9 h-9 rounded-[var(--cs-radius-button)] bg-accent text-accent-fg flex items-center justify-center shadow-[var(--cs-shadow-xs)]">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+          </span>
+        </button>
+        <NavLink
+          to="/calendar"
+          className={({ isActive }) =>
+            cn(
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium',
+              isActive ? 'text-accent' : 'text-fg-secondary'
+            )
+          }
+        >
+          <CalendarDays className="w-5 h-5" aria-hidden="true" />
+          Calendar
         </NavLink>
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
           className={cn(
-            'flex flex-col items-center justify-center gap-1 text-[11px] font-medium',
-            drawerOpen || activeChannelId
-              ? 'text-blue-600 dark:text-blue-400'
-              : 'text-slate-500 dark:text-slate-400'
+            'flex flex-col items-center justify-center gap-1 text-[10px] font-medium',
+            drawerOpen || activeChannelId ? 'text-accent' : 'text-fg-secondary'
           )}
         >
-          <Menu className="w-5 h-5" />
-          Channels
+          <Menu className="w-5 h-5" aria-hidden="true" />
+          More
         </button>
-        <button
-          type="button"
-          onClick={() => openQuickAdd(activeChannelId)}
-          aria-label="Quick Add Idea"
-          className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400"
-        >
-          <span className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
-            <Plus className="w-4 h-4" />
-          </span>
-        </button>
-        <NavLink
-          to="/settings"
-          className={({ isActive }) =>
-            cn(
-              'flex flex-col items-center justify-center gap-1 text-[11px] font-medium',
-              isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
-            )
-          }
-        >
-          <Settings className="w-5 h-5" />
-          Settings
-        </NavLink>
       </nav>
 
       {/* Modals & status overlays */}
@@ -718,22 +911,31 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Toast stack */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-20 md:bottom-5 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none">
+        <div
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-5 right-4 z-[var(--cs-z-toast)] flex flex-col gap-2 max-w-xs w-full pointer-events-none"
+        >
           {toasts.map((t) => (
             <div
               key={t.id}
+              role={t.tone === 'error' ? 'alert' : 'status'}
               className={cn(
-                'pointer-events-auto flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-xs font-medium shadow-lg border',
+                'pointer-events-auto flex items-center justify-between gap-2 rounded-[var(--cs-radius-button)] px-3.5 py-2.5 text-xs font-medium shadow-[var(--cs-shadow-md)] border',
                 t.tone === 'error'
-                  ? 'bg-red-600 text-white border-red-700'
+                  ? 'bg-danger text-white border-danger'
                   : t.tone === 'success'
-                  ? 'bg-slate-900 text-white border-slate-800 dark:bg-white dark:text-slate-900'
-                  : 'bg-white text-slate-900 border-slate-200 dark:bg-[#1A1F28] dark:text-slate-100 dark:border-slate-700'
+                  ? 'bg-fg text-canvas border-fg'
+                  : 'bg-surface text-fg border-line'
               )}
             >
               <span>{t.message}</span>
-              <button type="button" onClick={() => dismissToast(t.id)} aria-label="Dismiss notification">
-                <X className="w-3.5 h-3.5 opacity-70 hover:opacity-100" />
+              <button
+                type="button"
+                onClick={() => dismissToast(t.id)}
+                aria-label="Dismiss notification"
+                className="opacity-70 hover:opacity-100 transition-opacity shrink-0"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
           ))}

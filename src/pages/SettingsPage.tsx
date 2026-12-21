@@ -19,6 +19,14 @@ import {
 import { collection, getDocsFromServer, limit, query, where } from 'firebase/firestore';
 import { PWAInstallButton } from '@/src/components/PWAInstallButton';
 import { DataDangerZone } from '@/src/components/settings/DataDangerZone';
+import {
+  Badge,
+  Button,
+  Card,
+  SectionHeader,
+  Select,
+  type BadgeVariant,
+} from '@/src/components/ui/Primitives';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import {
@@ -36,6 +44,7 @@ import {
   youtubeService,
   type YouTubeDailyQuotaUsage,
 } from '@/src/services/youtubeService';
+import { cn } from '@/src/lib/utils';
 
 type ConnectionState = 'idle' | 'testing' | 'pass' | 'fail';
 
@@ -290,7 +299,7 @@ export function SettingsPage() {
       a.download = `channel-studio-export-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      notify('Exported all studio collections as JSON.', 'success');
+      notify('Exported all 14 studio collections as JSON.', 'success');
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Export failed.', 'error');
     } finally {
@@ -325,11 +334,7 @@ export function SettingsPage() {
 
   const quotaPct = Math.min(100, (quotaUsage.used / quotaUsage.limit) * 100);
   const quotaBarColor =
-    quotaPct >= 80
-      ? 'bg-red-500'
-      : quotaPct >= 50
-      ? 'bg-amber-500'
-      : 'bg-emerald-500';
+    quotaPct >= 80 ? 'bg-danger' : quotaPct >= 50 ? 'bg-warning' : 'bg-success';
 
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0';
   const buildDate = typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : '—';
@@ -340,70 +345,65 @@ export function SettingsPage() {
       : 'Blocked'
     : 'Public (isolated)';
 
-  const allowlistBadgeClass = IS_ALLOWLIST_CONFIGURED
+  const allowlistVariant: BadgeVariant = IS_ALLOWLIST_CONFIGURED
     ? isAllowed
-      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
-      : 'bg-red-500/12 text-red-700 dark:text-red-300 border-red-500/20'
-    : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/20';
+      ? 'success'
+      : 'error'
+    : 'success';
 
   return (
     <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Account access, appearance, AI defaults, connections, quota estimate, backups, and shortcuts.
-        </p>
-      </div>
+      <SectionHeader
+        size="page"
+        title="Settings"
+        description="Account access, appearance, AI defaults, connections, quota estimate, backups, and shortcuts."
+      />
 
-      {/* 1. Profile and access */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      {/* 1. Profile & access */}
+      <Card padding="md" className="space-y-4">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-slate-500" />
-          <h2 className="font-display text-sm font-semibold">Profile & access</h2>
+          <ShieldCheck className="w-4 h-4 text-fg-secondary" aria-hidden="true" />
+          <h2 className="cs-card-title">Profile &amp; access</h2>
         </div>
 
         <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
           <div className="min-w-0">
-            <dt className="text-xs text-slate-500 dark:text-slate-400">Name</dt>
-            <dd className="mt-0.5 font-medium text-slate-900 dark:text-slate-100 truncate">
+            <dt className="text-xs text-fg-secondary">Name</dt>
+            <dd className="mt-0.5 font-medium text-fg truncate">
               {user?.displayName || 'Creator'}
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs text-slate-500 dark:text-slate-400">Email</dt>
-            <dd className="mt-0.5 font-medium text-slate-900 dark:text-slate-100 truncate">
+            <dt className="text-xs text-fg-secondary">Email</dt>
+            <dd className="mt-0.5 font-mono text-xs text-fg truncate">
               {user?.email || '—'}
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs text-slate-500 dark:text-slate-400">Allowlist status</dt>
+            <dt className="text-xs text-fg-secondary">Allowlist status</dt>
             <dd className="mt-1">
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-medium ${allowlistBadgeClass}`}
-              >
+              <Badge variant={allowlistVariant} size="sm">
                 {allowlistStatusLabel}
-              </span>
+              </Badge>
             </dd>
           </div>
         </dl>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+        <p className="text-xs text-fg-secondary leading-relaxed">
           {IS_ALLOWLIST_CONFIGURED
             ? `Private allowlist active via VITE_ALLOWED_EMAILS (${ALLOWED_EMAILS.length} email${ALLOWED_EMAILS.length === 1 ? '' : 's'} permitted).`
             : 'Open to any verified Google account. Every user workspace is strictly isolated in Firestore by account ID. Set ALLOWED_EMAILS / VITE_ALLOWED_EMAILS anytime to switch back to invite-only.'}
         </p>
-      </section>
+      </Card>
 
       {/* 2. Appearance */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-sm font-semibold">Appearance</h2>
-        </div>
+      <Card padding="md" className="space-y-4">
+        <h2 className="cs-card-title">Appearance</h2>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             role="radiogroup"
             aria-label="Color theme"
-            className="inline-flex items-center p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70"
+            className="inline-flex items-center gap-1 p-1 rounded-[var(--cs-radius-button)] bg-surface-secondary border border-line-subtle"
           >
             {THEME_OPTIONS.map(({ value, label, Icon }) => (
               <button
@@ -412,104 +412,95 @@ export function SettingsPage() {
                 role="radio"
                 aria-checked={mode === value}
                 onClick={() => setMode(value)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                className={cn(
+                  'inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-[var(--cs-radius-sm)] transition-colors',
                   mode === value
-                    ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
+                    ? 'bg-surface shadow-[var(--cs-shadow-xs)] text-fg'
+                    : 'text-fg-secondary hover:text-fg'
+                )}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                 {label}
               </button>
             ))}
           </div>
           <PWAInstallButton />
         </div>
-      </section>
+      </Card>
 
       {/* 3. AI */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      <Card padding="md" className="space-y-4">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <h2 className="font-display text-sm font-semibold">AI</h2>
+          <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
+          <h2 className="cs-card-title">AI</h2>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+        <p className="text-xs text-fg-secondary leading-relaxed">
           Requests run server-side through the Gemini API. Every channel prompt automatically includes that channel&apos;s structured bible, niche, and language.
         </p>
 
         <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-          <div className="flex-1 max-w-sm">
-            <label
-              htmlFor="ai-model"
-              className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
-            >
-              Default model
-            </label>
-            <select
-              id="ai-model"
-              value={aiModel}
-              onChange={(e) => {
-                setAiModel(e.target.value);
-                aiService.setPreferredAiModel(e.target.value);
-                notify('Saved preferred AI model.', 'success');
-              }}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-            >
-              {AI_MODELS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="button"
-            disabled={aiTest.state === 'testing'}
-            onClick={() => void handleTestAiSection()}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+          <Select
+            id="ai-model"
+            label="Default model"
+            wrapperClassName="flex-1 max-w-sm"
+            value={aiModel}
+            onChange={(e) => {
+              setAiModel(e.target.value);
+              aiService.setPreferredAiModel(e.target.value);
+              notify('Saved preferred AI model.', 'success');
+            }}
           >
-            {aiTest.state === 'testing' ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            )}
+            {AI_MODELS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </Select>
+
+          <Button
+            variant="outline"
+            loading={aiTest.state === 'testing'}
+            onClick={() => void handleTestAiSection()}
+            leftIcon={<Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />}
+          >
             {aiTest.state === 'testing' ? 'Testing…' : 'Test AI'}
-          </button>
+          </Button>
         </div>
 
         {aiTest.state !== 'idle' && (
           <div
             role={aiTest.state === 'fail' ? 'alert' : 'status'}
-            className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs leading-relaxed ${
+            className={cn(
+              'flex items-start gap-2 rounded-[var(--cs-radius-button)] border px-3 py-2.5 text-xs leading-relaxed',
               aiTest.state === 'pass'
-                ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
+                ? 'border-[var(--cs-success-border)] bg-success-soft text-success-text'
                 : aiTest.state === 'fail'
-                ? 'border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-200'
-                : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0D11] text-slate-600 dark:text-slate-300'
-            }`}
+                ? 'border-[var(--cs-error-border)] bg-danger-soft text-danger-text'
+                : 'border-line bg-surface-secondary text-fg-secondary'
+            )}
           >
             {aiTest.state === 'pass' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             ) : aiTest.state === 'fail' ? (
-              <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <XCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             ) : (
-              <Loader2 className="w-4 h-4 shrink-0 mt-0.5 animate-spin" />
+              <Loader2 className="w-4 h-4 shrink-0 mt-0.5 animate-spin" aria-hidden="true" />
             )}
             <span className="break-words">{aiTest.message}</span>
           </div>
         )}
-      </section>
+      </Card>
 
       {/* 4. Connections */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      <Card padding="md" className="space-y-4">
         <div>
-          <h2 className="font-display text-sm font-semibold">Connections</h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <h2 className="cs-card-title">Connections</h2>
+          <p className="mt-1 text-xs text-fg-secondary">
             Verify live access to Firestore, the YouTube Data API, and the Gemini backend.
           </p>
         </div>
 
-        <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="divide-y divide-line-subtle rounded-[var(--cs-radius-button)] border border-line">
           <ConnectionRow
             name="Firebase Firestore"
             statusLabel={user ? 'Signed in' : 'Signed out'}
@@ -553,39 +544,39 @@ export function SettingsPage() {
             onTest={() => void handleTestGemini()}
           />
         </div>
-      </section>
+      </Card>
 
       {/* 5. YouTube quota estimate */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+      <Card padding="md" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Gauge className="w-4 h-4 text-slate-500" />
-            <h2 className="font-display text-sm font-semibold">YouTube quota estimate</h2>
+            <Gauge className="w-4 h-4 text-fg-secondary" aria-hidden="true" />
+            <h2 className="cs-card-title">YouTube quota estimate</h2>
           </div>
-          <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+          <Badge variant="default" size="sm">
             Estimate for this browser
-          </span>
+          </Badge>
         </div>
 
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="font-mono text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+          <p className="font-mono text-lg font-medium tabular-nums text-fg">
             {quotaUsage.used.toLocaleString()}{' '}
-            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+            <span className="text-sm font-normal text-fg-secondary">
               / {quotaUsage.limit.toLocaleString()} estimated units used today
             </span>
           </p>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={handleResetQuotaEstimate}
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+            leftIcon={<RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
             Reset estimate
-          </button>
+          </Button>
         </div>
 
         <div
-          className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
+          className="h-2 rounded-full bg-surface-secondary overflow-hidden"
           role="progressbar"
           aria-valuenow={quotaUsage.used}
           aria-valuemin={0}
@@ -593,56 +584,53 @@ export function SettingsPage() {
           aria-label="Estimated YouTube API quota units used today"
         >
           <div
-            className={`h-full rounded-full transition-all duration-300 ${quotaBarColor}`}
+            className={cn('h-full rounded-full transition-all duration-300', quotaBarColor)}
             style={{ width: `${quotaPct}%` }}
           />
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+        <p className="text-xs text-fg-secondary leading-relaxed">
           Counted locally in this browser for {quotaUsage.date} (Pacific time). Tracks 1 unit per{' '}
           <span className="font-mono">channels.list</span>,{' '}
           <span className="font-mono">playlistItems.list</span>, and{' '}
           <span className="font-mono">videos.list</span> call. Requests from other browsers or devices are not included. YouTube&apos;s official daily quota resets at midnight Pacific time.
         </p>
-      </section>
+      </Card>
 
-      {/* 6. Data and backup */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      {/* 6. Data & backup */}
+      <Card padding="md" className="space-y-4">
         <div>
-          <h2 className="font-display text-sm font-semibold">Data & backup</h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Exports and imports all 13 collections: channels, videos, script versions, thumbnails, assets, competitors, competitor videos, channel snapshots, tasks, activity logs, channel notes (including repurposing links, templates &amp; sponsors), import batches, and video reviews.
+          <h2 className="cs-card-title">Data &amp; backup</h2>
+          <p className="mt-1 text-xs text-fg-secondary leading-relaxed">
+            Exports and imports all 14 collections: channels, videos, script versions, thumbnails, assets, competitors, competitor videos, channel snapshots, tasks, activity logs, channel notes (including repurposing links, templates &amp; sponsors), import batches, video reviews, and shared links.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2.5">
-          <button
-            type="button"
-            disabled={exporting}
+          <Button
+            variant="outline"
+            loading={exporting}
             onClick={() => void handleExport()}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+            leftIcon={<Download className="w-4 h-4" aria-hidden="true" />}
           >
-            <Download className="w-4 h-4" />
             {exporting ? 'Exporting…' : 'Export JSON'}
-          </button>
-          <button
-            type="button"
-            disabled={importing}
+          </Button>
+          <Button
+            variant="outline"
+            loading={importing}
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+            leftIcon={<Upload className="w-4 h-4" aria-hidden="true" />}
           >
-            <Upload className="w-4 h-4" />
             {importing ? 'Importing…' : 'Import JSON'}
-          </button>
-          <button
-            type="button"
-            disabled={seeding}
+          </Button>
+          <Button
+            variant="primary"
+            loading={seeding}
             onClick={() => void handleSeed()}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+            leftIcon={<Database className="w-4 h-4" aria-hidden="true" />}
           >
-            <Database className="w-4 h-4" />
             {seeding ? 'Loading…' : 'Load demo data'}
-          </button>
+          </Button>
           <input
             ref={fileRef}
             type="file"
@@ -651,32 +639,32 @@ export function SettingsPage() {
             className="hidden"
           />
         </div>
-      </section>
+      </Card>
 
       <DataDangerZone />
 
       {/* 7. Keyboard shortcuts */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+      <Card padding="md" className="space-y-3">
         <div className="flex items-center gap-2">
-          <Keyboard className="w-4 h-4 text-slate-500" />
-          <h2 className="font-display text-sm font-semibold">Keyboard shortcuts</h2>
+          <Keyboard className="w-4 h-4 text-fg-secondary" aria-hidden="true" />
+          <h2 className="cs-card-title">Keyboard shortcuts</h2>
         </div>
 
-        <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+        <div className="divide-y divide-line-subtle">
           {KEYBOARD_SHORTCUTS.map((item) => (
             <div
               key={item.label}
               className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm"
             >
               <div className="min-w-0">
-                <p className="font-medium text-slate-900 dark:text-slate-100">{item.label}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{item.description}</p>
+                <p className="font-medium text-fg">{item.label}</p>
+                <p className="text-xs text-fg-secondary">{item.description}</p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 {item.keys.map((key, idx) => (
                   <span key={`${item.label}-${key}`} className="inline-flex items-center gap-1">
-                    {idx > 0 && <span className="text-[11px] text-slate-400">then</span>}
-                    <kbd className="min-w-[1.75rem] px-2 py-1 text-center font-mono text-[11px] font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0D11] text-slate-700 dark:text-slate-200 shadow-xs">
+                    {idx > 0 && <span className="text-[11px] text-fg-muted">then</span>}
+                    <kbd className="min-w-[1.75rem] px-2 py-1 text-center font-mono text-[11px] font-medium rounded-[var(--cs-radius-xs)] border border-line bg-surface-secondary text-fg">
                       {key}
                     </kbd>
                   </span>
@@ -686,39 +674,33 @@ export function SettingsPage() {
           ))}
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-fg-muted">
           Shortcuts are ignored while typing inside inputs, textareas, selects, or editable content.
         </p>
-      </section>
+      </Card>
 
       {/* 8. About */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+      <Card padding="md" className="space-y-3">
         <div className="flex items-center gap-2">
-          <Info className="w-4 h-4 text-slate-500" />
-          <h2 className="font-display text-sm font-semibold">About</h2>
+          <Info className="w-4 h-4 text-fg-secondary" aria-hidden="true" />
+          <h2 className="cs-card-title">About</h2>
         </div>
 
         <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
           <div>
-            <dt className="text-xs text-slate-500 dark:text-slate-400">App</dt>
-            <dd className="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
-              Channel Studio
-            </dd>
+            <dt className="text-xs text-fg-secondary">App</dt>
+            <dd className="mt-0.5 font-medium text-fg">Channel Studio</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500 dark:text-slate-400">Version</dt>
-            <dd className="mt-0.5 font-mono text-slate-900 dark:text-slate-100">
-              v{appVersion}
-            </dd>
+            <dt className="text-xs text-fg-secondary">Version</dt>
+            <dd className="mt-0.5 font-mono text-fg">v{appVersion}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500 dark:text-slate-400">Build date</dt>
-            <dd className="mt-0.5 font-mono text-slate-900 dark:text-slate-100">
-              {buildDate}
-            </dd>
+            <dt className="text-xs text-fg-secondary">Build date</dt>
+            <dd className="mt-0.5 font-mono text-fg">{buildDate}</dd>
           </div>
         </dl>
-      </section>
+      </Card>
     </div>
   );
 }
@@ -738,59 +720,55 @@ function ConnectionRow({
   result: ConnectionCheckResult;
   onTest: () => void;
 }) {
-  const badgeClasses =
+  const variant: BadgeVariant =
     statusTone === 'ok'
-      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
+      ? 'success'
       : statusTone === 'warn'
-      ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/20'
+      ? 'warning'
       : statusTone === 'missing'
-      ? 'bg-red-500/12 text-red-700 dark:text-red-300 border-red-500/20'
-      : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20';
+      ? 'error'
+      : 'default';
 
   return (
     <div className="p-4 space-y-2.5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{name}</span>
-            <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeClasses}`}
-            >
+            <span className="text-sm font-medium text-fg">{name}</span>
+            <Badge variant={variant} size="sm">
               {statusLabel}
-            </span>
+            </Badge>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            {description}
-          </p>
+          <p className="text-xs text-fg-secondary leading-relaxed">{description}</p>
         </div>
-        <button
-          type="button"
-          disabled={result.state === 'testing'}
+        <Button
+          variant="outline"
+          size="sm"
+          loading={result.state === 'testing'}
           onClick={onTest}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
         >
-          {result.state === 'testing' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {result.state === 'testing' ? 'Testing…' : 'Test'}
-        </button>
+        </Button>
       </div>
 
       {result.state !== 'idle' && (
         <div
           role={result.state === 'fail' ? 'alert' : 'status'}
-          className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed ${
+          className={cn(
+            'flex items-start gap-2 rounded-[var(--cs-radius-button)] border px-3 py-2 text-xs leading-relaxed',
             result.state === 'pass'
-              ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
+              ? 'border-[var(--cs-success-border)] bg-success-soft text-success-text'
               : result.state === 'fail'
-              ? 'border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-200'
-              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0D11] text-slate-600 dark:text-slate-300'
-          }`}
+              ? 'border-[var(--cs-error-border)] bg-danger-soft text-danger-text'
+              : 'border-line bg-surface-secondary text-fg-secondary'
+          )}
         >
           {result.state === 'pass' ? (
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
           ) : result.state === 'fail' ? (
-            <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
           ) : (
-            <Loader2 className="w-3.5 h-3.5 shrink-0 mt-0.5 animate-spin" />
+            <Loader2 className="w-3.5 h-3.5 shrink-0 mt-0.5 animate-spin" aria-hidden="true" />
           )}
           <span className="break-words">{result.message}</span>
         </div>

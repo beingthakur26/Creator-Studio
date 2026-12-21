@@ -1,11 +1,45 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, CheckCircle2, Circle, Plus, Trash2 } from 'lucide-react';
-import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
+import {
+  Calendar,
+  CheckCircle2,
+  Circle,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Card,
+  ChannelAvatar,
+  ConfirmationDialog,
+  EmptyState,
+  ErrorBanner,
+  IconButton,
+  Input,
+  LoadingRows,
+  Modal,
+  SectionHeader,
+  Select,
+  Tabs,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { cn, formatDateShort } from '@/src/lib/utils';
+import type { PipelineStage, StudioTask, Video } from '@/src/types/models';
 
-type TaskStatusFilter = 'open' | 'done' | 'all';
+type TaskStatusTab = 'todo' | 'in_progress' | 'completed' | 'all';
+type TaskSortOption = 'due_asc' | 'updated_desc' | 'title_asc';
+
+const ACTIVE_PRODUCTION_STAGES = new Set<PipelineStage>([
+  'Researching',
+  'Scripting',
+  'Script Done',
+  'Production',
+  'Editing',
+  'Ready',
+]);
 
 function isOverdue(dueDate?: string, done?: boolean): boolean {
   if (!dueDate || done) return false;
@@ -14,18 +48,51 @@ function isOverdue(dueDate?: string, done?: boolean): boolean {
   return due.getTime() < Date.now();
 }
 
-export function GlobalTasksPage() {
-  const { channels, videos, tasks, loading, error, createTask, toggleTask, deleteTask, refreshAll, notify } =
-    useStudio();
+function isDerivedInProgress(task: StudioTask, videoMap: Map<string, Video>): boolean {
+  if (task.done || !task.videoId) return false;
+  const vid = videoMap.get(task.videoId);
+  return Boolean(vid && ACTIVE_PRODUCTION_STAGES.has(vid.stage));
+}
 
+export function GlobalTasksPage() {
+  const {
+    channels,
+    videos,
+    tasks,
+    loading,
+    error,
+    createTask,
+    updateTask,
+    toggleTask,
+    deleteTask,
+    refreshAll,
+    notify,
+  } = useStudio();
+
+  // Create form state
   const [title, setTitle] = useState('');
   const [channelId, setChannelId] = useState('');
   const [videoId, setVideoId] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const [statusFilter, setStatusFilter] = useState<TaskStatusFilter>('open');
+  // Filter / sort state
+  const [activeTab, setActiveTab] = useState<TaskStatusTab>('todo');
+  const [search, setSearch] = useState('');
   const [channelFilter, setChannelFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<TaskSortOption>('due_asc');
+
+  // Edit modal state
+  const [editingTask, setEditingTask] = useState<StudioTask | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editChannelId, setEditChannelId] = useState('');
+  const [editVideoId, setEditVideoId] = useState('');
+  const [editDueDate, setEditDueDate] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Delete confirmation state
+  const [deletingTask, setDeletingTask] = useState<StudioTask | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const channelMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const videoMap = useMemo(() => new Map(videos.map((v) => [v.id, v])), [videos]);
@@ -36,32 +103,66 @@ export function GlobalTasksPage() {
     return active.filter((v) => v.channelId === channelId);
   }, [videos, channelId]);
 
+  const editSelectableVideos = useMemo(() => {
+    const active = videos.filter((v) => v.stage !== 'Analyzed');
+    if (!editChannelId) return active;
+    return active.filter((v) => v.channelId === editChannelId);
+  }, [videos, editChannelId]);
+
+  const counts = useMemo(() => {
+    let todo = 0;
+    let inProgress = 0;
+    let completed = 0;
+    let overdue = 0;
+    for (const t of tasks) {
+      if (t.done) {
+        completed += 1;
+      } else if (isDerivedInProgress(t, videoMap)) {
+        inProgress += 1;
+      } else {
+        todo += 1;
+      }
+      if (isOverdue(t.dueDate, t.done)) overdue += 1;
+    }
+    return { todo, inProgress, completed, overdue, all: tasks.length };
+  }, [tasks, videoMap]);
+
   const filteredTasks = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return tasks
       .filter((t) => {
-        if (statusFilter === 'open' && t.done) return false;
-        if (statusFilter === 'done' && !t.done) return false;
+        if (activeTab === 'todo' && (t.done || isDerivedInProgress(t, videoMap))) return false;
+        if (activeTab === 'in_progress' && !isDerivedInProgress(t, videoMap)) return false;
+        if (activeTab === 'completed' && !t.done) return false;
+
         if (channelFilter !== 'all') {
-          if (channelFilter === 'unassigned') return !t.channelId;
-          if (t.channelId !== channelFilter) return false;
+          if (channelFilter === 'unassigned') {
+            if (t.channelId) return false;
+          } else if (t.channelId !== channelFilter) {
+            return false;
+          }
+        }
+
+        if (q) {
+          const chName = t.channelId ? channelMap.get(t.channelId)?.name.toLowerCase() || '' : '';
+          const vidTitle = t.videoId ? videoMap.get(t.videoId)?.title.toLowerCase() || '' : '';
+          const matches =
+            t.title.toLowerCase().includes(q) || chName.includes(q) || vidTitle.includes(q);
+          if (!matches) return false;
         }
         return true;
       })
       .sort((a, b) => {
-        if (a.done !== b.done) return a.done ? 1 : -1;
+        if (a.done !== b.done && activeTab === 'all') return a.done ? 1 : -1;
+        if (sortBy === 'title_asc') return a.title.localeCompare(b.title);
+        if (sortBy === 'updated_desc') return b.updatedAt.localeCompare(a.updatedAt);
+        // due_asc: overdue/soonest due dates first, undated last
         if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
         if (a.dueDate) return -1;
         if (b.dueDate) return 1;
         return b.updatedAt.localeCompare(a.updatedAt);
       });
-  }, [tasks, statusFilter, channelFilter]);
-
-  const counts = useMemo(() => {
-    const open = tasks.filter((t) => !t.done).length;
-    const done = tasks.length - open;
-    const overdue = tasks.filter((t) => isOverdue(t.dueDate, t.done)).length;
-    return { open, done, overdue, all: tasks.length };
-  }, [tasks]);
+  }, [tasks, activeTab, channelFilter, search, sortBy, channelMap, videoMap]);
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
@@ -69,12 +170,7 @@ export function GlobalTasksPage() {
     if (!clean || submitting) return;
     setSubmitting(true);
     try {
-      await createTask(
-        clean,
-        channelId || undefined,
-        videoId || undefined,
-        dueDate || undefined
-      );
+      await createTask(clean, channelId || undefined, videoId || undefined, dueDate || undefined);
       setTitle('');
       setVideoId('');
       setDueDate('');
@@ -86,187 +182,271 @@ export function GlobalTasksPage() {
     }
   }
 
+  function openEdit(task: StudioTask) {
+    setEditingTask(task);
+    setEditTitle(task.title);
+    setEditChannelId(task.channelId || '');
+    setEditVideoId(task.videoId || '');
+    setEditDueDate(task.dueDate || '');
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingTask || !editTitle.trim() || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      await updateTask(editingTask.id, {
+        title: editTitle.trim(),
+        channelId: editChannelId,
+        videoId: editVideoId,
+        dueDate: editDueDate,
+      });
+      setEditingTask(null);
+      notify('Task updated.', 'success');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to update task.', 'error');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletingTask || deleting) return;
+    setDeleting(true);
+    try {
+      await deleteTask(deletingTask.id);
+      setDeletingTask(null);
+      notify('Task deleted.', 'info');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to delete task.', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
-    <div className="space-y-5 max-w-4xl">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight">Tasks</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Track action items across all channels and linked videos.
-          </p>
-        </div>
-        <div className="flex items-center gap-4 font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
-          <span>{counts.open} open</span>
-          {counts.overdue > 0 && (
-            <span className="text-red-600 dark:text-red-400 font-semibold">
-              {counts.overdue} overdue
-            </span>
-          )}
-          <span>{counts.done} done</span>
-        </div>
-      </div>
+    <div className="space-y-5 max-w-5xl">
+      <SectionHeader
+        size="page"
+        title="My Tasks"
+        description="Track production action items across all channels and linked videos."
+        actions={
+          <div className="flex items-center gap-2">
+            <Badge variant="default" size="md" mono>
+              {counts.todo + counts.inProgress} open
+            </Badge>
+            {counts.overdue > 0 && (
+              <Badge variant="error" size="md" mono>
+                {counts.overdue} overdue
+              </Badge>
+            )}
+            <Badge variant="success" size="md" mono>
+              {counts.completed} done
+            </Badge>
+          </div>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={() => void refreshAll()} />}
 
-      {/* Add task form */}
-      <form
-        onSubmit={(e) => void handleAdd(e)}
-        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-3"
-      >
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            maxLength={200}
-            required
-            placeholder="Add a task (e.g. Record B-roll for laptop teardown)…"
-            className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
+      {/* Add task card */}
+      <Card padding="md">
+        <form onSubmit={(e) => void handleAdd(e)} className="space-y-3">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <Input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={200}
+              required
+              aria-label="New task title"
+              placeholder="Add a task (e.g. Record B-roll for next upload)…"
+              wrapperClassName="flex-1"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              loading={submitting}
+              disabled={!title.trim()}
+              leftIcon={<Plus className="w-4 h-4" aria-hidden="true" />}
+            >
+              Add Task
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <Select
+              size="sm"
+              aria-label="Channel"
+              value={channelId}
+              onChange={(e) => {
+                setChannelId(e.target.value);
+                setVideoId('');
+              }}
+            >
+              <option value="">No channel</option>
+              {channels.map((ch) => (
+                <option key={ch.id} value={ch.id}>
+                  {ch.name}
+                </option>
+              ))}
+            </Select>
+
+            <Select
+              size="sm"
+              aria-label="Linked video"
+              value={videoId}
+              onChange={(e) => setVideoId(e.target.value)}
+            >
+              <option value="">No linked video</option>
+              {selectableVideos.slice(0, 120).map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.title}
+                </option>
+              ))}
+            </Select>
+
+            <Input
+              size="sm"
+              type="date"
+              mono
+              aria-label="Due date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+            />
+          </div>
+        </form>
+      </Card>
+
+      {/* Tabs + search / channel / sort controls */}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Tabs<TaskStatusTab>
+            variant="segmented"
+            ariaLabel="Task status filter"
+            value={activeTab}
+            onChange={setActiveTab}
+            items={[
+              { value: 'todo', label: 'To Do', count: counts.todo },
+              { value: 'in_progress', label: 'In Progress', count: counts.inProgress },
+              { value: 'completed', label: 'Completed', count: counts.completed },
+              { value: 'all', label: 'All', count: counts.all },
+            ]}
           />
-          <button
-            type="submit"
-            disabled={submitting || !title.trim()}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Add task
-          </button>
+
+          <p className="text-[11px] text-fg-muted">
+            In Progress is derived from open tasks linked to videos in active production stages.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <select
-            aria-label="Channel"
-            value={channelId}
-            onChange={(e) => {
-              setChannelId(e.target.value);
-              setVideoId('');
-            }}
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-1.5 text-xs"
+          <Input
+            size="sm"
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search tasks, channels, videos…"
+            aria-label="Search tasks"
+            leftAddon={<Search className="w-3.5 h-3.5" />}
+          />
+
+          <Select
+            size="sm"
+            aria-label="Filter tasks by channel"
+            value={channelFilter}
+            onChange={(e) => setChannelFilter(e.target.value)}
           >
-            <option value="">No channel</option>
+            <option value="all">All channels</option>
+            <option value="unassigned">No channel</option>
             {channels.map((ch) => (
               <option key={ch.id} value={ch.id}>
                 {ch.name}
               </option>
             ))}
-          </select>
+          </Select>
 
-          <select
-            aria-label="Linked video"
-            value={videoId}
-            onChange={(e) => setVideoId(e.target.value)}
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-1.5 text-xs"
-          >
-            <option value="">No linked video</option>
-            {selectableVideos.slice(0, 100).map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.title}
-              </option>
-            ))}
-          </select>
-
-          <input
-            type="date"
-            aria-label="Due date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-1.5 text-xs font-mono"
+          <Select
+            size="sm"
+            aria-label="Sort tasks"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as TaskSortOption)}
+            options={[
+              { value: 'due_asc', label: 'Sort: Due date' },
+              { value: 'updated_desc', label: 'Sort: Recently updated' },
+              { value: 'title_asc', label: 'Sort: Title A–Z' },
+            ]}
           />
         </div>
-      </form>
-
-      {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-0.5">
-          {(
-            [
-              { key: 'open', label: 'Open', count: counts.open },
-              { key: 'done', label: 'Done', count: counts.done },
-              { key: 'all', label: 'All', count: counts.all },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setStatusFilter(tab.key)}
-              className={cn(
-                'px-3 py-1 rounded-md text-xs font-medium transition-colors',
-                statusFilter === tab.key
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              )}
-            >
-              {tab.label} <span className="font-mono tabular-nums opacity-75 ml-0.5">{tab.count}</span>
-            </button>
-          ))}
-        </div>
-
-        <select
-          aria-label="Filter tasks by channel"
-          value={channelFilter}
-          onChange={(e) => setChannelFilter(e.target.value)}
-          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] px-3 py-1.5 text-xs font-medium"
-        >
-          <option value="all">All channels</option>
-          <option value="unassigned">No channel</option>
-          {channels.map((ch) => (
-            <option key={ch.id} value={ch.id}>
-              {ch.name}
-            </option>
-          ))}
-        </select>
       </div>
 
       {/* Task list */}
       {loading && tasks.length === 0 ? (
-        <LoadingRows count={4} />
+        <LoadingRows count={5} />
       ) : filteredTasks.length === 0 ? (
         <EmptyState
           title="No tasks here"
           description={
-            statusFilter === 'open'
-              ? 'Add an action item above or switch to All tasks to see completed items.'
-              : 'No tasks match your current filter.'
+            activeTab === 'in_progress'
+              ? 'Open tasks linked to videos in Researching, Scripting, Production, Editing, or Ready stages appear here automatically.'
+              : search.trim() || channelFilter !== 'all'
+              ? 'No tasks match your current search or channel filter.'
+              : 'Add a task above or switch tabs to view other items.'
           }
         />
       ) : (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+        <Card padding="none" className="divide-y divide-line-subtle overflow-hidden">
           {filteredTasks.map((task) => {
             const ch = task.channelId ? channelMap.get(task.channelId) : undefined;
             const vid = task.videoId ? videoMap.get(task.videoId) : undefined;
             const overdue = isOverdue(task.dueDate, task.done);
+            const inProgress = isDerivedInProgress(task, videoMap);
 
             return (
               <div
                 key={task.id}
-                className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                className="flex items-start justify-between gap-3 px-4 py-3.5 hover:bg-surface-hover/60 transition-colors"
               >
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   <button
                     type="button"
-                    onClick={() => void toggleTask(task)}
+                    onClick={() => {
+                      void toggleTask(task).catch((err: unknown) =>
+                        notify(err instanceof Error ? err.message : 'Failed to update task.', 'error')
+                      );
+                    }}
                     aria-label={task.done ? 'Mark task incomplete' : 'Mark task complete'}
-                    className="mt-0.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0"
+                    className="mt-0.5 text-fg-muted hover:text-success transition-colors shrink-0"
                   >
                     {task.done ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                      <CheckCircle2 className="w-4 h-4 text-success" aria-hidden="true" />
                     ) : (
-                      <Circle className="w-4 h-4" />
+                      <Circle className="w-4 h-4" aria-hidden="true" />
                     )}
                   </button>
 
                   <div className="min-w-0 flex-1 space-y-1">
-                    <p
-                      className={cn(
-                        'text-sm font-medium break-words',
-                        task.done
-                          ? 'line-through text-slate-400'
-                          : 'text-slate-900 dark:text-slate-100'
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p
+                        className={cn(
+                          'text-sm font-medium break-words',
+                          task.done ? 'line-through text-fg-muted' : 'text-fg'
+                        )}
+                      >
+                        {task.title}
+                      </p>
+                      {inProgress && vid && (
+                        <Badge variant="info" size="sm">
+                          {vid.stage}
+                        </Badge>
                       )}
-                    >
-                      {task.title}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {overdue && (
+                        <Badge variant="error" size="sm">
+                          Overdue
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary">
                       {ch && (
                         <span className="inline-flex items-center gap-1.5">
                           <ChannelAvatar src={ch.avatarUrl} name={ch.name} color={ch.color} size="xs" />
@@ -276,7 +456,7 @@ export function GlobalTasksPage() {
                       {vid && (
                         <Link
                           to={`/channel/${vid.channelId}/ideas/${vid.id}`}
-                          className="text-blue-600 dark:text-blue-400 hover:underline truncate max-w-[240px]"
+                          className="text-info-text hover:underline truncate max-w-[260px]"
                         >
                           {vid.title}
                         </Link>
@@ -284,31 +464,129 @@ export function GlobalTasksPage() {
                       {task.dueDate && (
                         <span
                           className={cn(
-                            'inline-flex items-center gap-1 font-mono tabular-nums',
-                            overdue && 'text-red-600 dark:text-red-400 font-semibold'
+                            'inline-flex items-center gap-1 font-mono text-[11px] tabular-nums',
+                            overdue && 'text-danger-text font-medium'
                           )}
                         >
-                          <Calendar className="w-3 h-3" />
-                          {overdue ? `Overdue · ${formatDateShort(task.dueDate)}` : formatDateShort(task.dueDate)}
+                          <Calendar className="w-3 h-3" aria-hidden="true" />
+                          {formatDateShort(task.dueDate)}
                         </span>
                       )}
                     </div>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => void deleteTask(task.id)}
-                  aria-label="Delete task"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <IconButton
+                    label={`Edit task "${task.title}"`}
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openEdit(task)}
+                    icon={<Pencil className="w-3.5 h-3.5" aria-hidden="true" />}
+                  />
+                  <IconButton
+                    label={`Delete task "${task.title}"`}
+                    variant="ghost"
+                    size="sm"
+                    className="hover:text-danger-text hover:bg-danger-soft"
+                    onClick={() => setDeletingTask(task)}
+                    icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                  />
+                </div>
               </div>
             );
           })}
-        </div>
+        </Card>
       )}
+
+      {/* Edit Task Modal */}
+      <Modal
+        open={Boolean(editingTask)}
+        title="Edit Task"
+        onClose={() => !savingEdit && setEditingTask(null)}
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
+          <Input
+            label="Title"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            maxLength={200}
+            required
+            disabled={savingEdit}
+          />
+          <Select
+            label="Channel"
+            value={editChannelId}
+            disabled={savingEdit}
+            onChange={(e) => {
+              setEditChannelId(e.target.value);
+              setEditVideoId('');
+            }}
+          >
+            <option value="">No channel</option>
+            {channels.map((ch) => (
+              <option key={ch.id} value={ch.id}>
+                {ch.name}
+              </option>
+            ))}
+          </Select>
+          <Select
+            label="Linked video"
+            value={editVideoId}
+            disabled={savingEdit}
+            onChange={(e) => setEditVideoId(e.target.value)}
+          >
+            <option value="">No linked video</option>
+            {editSelectableVideos.slice(0, 120).map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.title}
+              </option>
+            ))}
+          </Select>
+          <Input
+            label="Due date"
+            type="date"
+            mono
+            value={editDueDate}
+            disabled={savingEdit}
+            onChange={(e) => setEditDueDate(e.target.value)}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              disabled={savingEdit}
+              onClick={() => setEditingTask(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={savingEdit}
+              disabled={!editTitle.trim()}
+            >
+              Save Changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Confirmation */}
+      <ConfirmationDialog
+        open={Boolean(deletingTask)}
+        title="Delete task?"
+        description={
+          deletingTask
+            ? `This will permanently delete "${deletingTask.title}" from your workspace.`
+            : ''
+        }
+        confirmLabel="Delete task"
+        variant="destructive"
+        loading={deleting}
+        onConfirm={() => void handleConfirmDelete()}
+        onClose={() => !deleting && setDeletingTask(null)}
+      />
     </div>
   );
 }

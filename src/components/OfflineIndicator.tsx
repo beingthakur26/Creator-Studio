@@ -9,8 +9,11 @@ export function OfflineIndicator() {
   if (isOnline && queuedCount === 0) return null;
 
   return (
-    <div className="fixed bottom-20 md:bottom-4 left-4 z-40 flex items-center gap-2 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/90 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 shadow-sm">
-      <WifiOff className="w-3.5 h-3.5 shrink-0" />
+    <div
+      role="status"
+      className="fixed bottom-20 md:bottom-4 left-4 z-[var(--cs-z-toast)] flex items-center gap-2 rounded-[var(--cs-radius-button)] border border-[var(--cs-warning-border)] bg-surface px-3 py-2 text-xs font-medium text-warning-text shadow-[var(--cs-shadow-sm)]"
+    >
+      <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       {!isOnline
         ? queuedCount > 0
           ? `Offline · ${queuedCount} idea${queuedCount > 1 ? 's' : ''} queued`

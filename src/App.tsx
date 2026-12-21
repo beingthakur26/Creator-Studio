@@ -23,6 +23,7 @@ import { GlobalTasksPage } from '@/src/pages/GlobalTasksPage';
 import { LoginPage } from '@/src/pages/LoginPage';
 import { NotFoundPage } from '@/src/pages/NotFoundPage';
 import { NotificationsPage } from '@/src/pages/NotificationsPage';
+import { ResourceLibraryPage } from '@/src/pages/ResourceLibraryPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
 import { ShareViewPage } from '@/src/pages/ShareViewPage';
 import { NotificationProvider } from '@/src/contexts/NotificationContext';
@@ -40,7 +41,7 @@ function LegacyVideoRedirect() {
   if (loading) {
     return (
       <div className="min-h-[40vh] flex items-center justify-center">
-        <div className="w-6 h-6 rounded-full border-2 border-slate-300 border-t-blue-600 animate-spin" aria-label="Loading" />
+        <div className="w-6 h-6 rounded-full border-2 border-line border-t-accent animate-spin" aria-label="Loading" />
       </div>
     );
   }
@@ -52,8 +53,8 @@ function AuthGate() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F8FA] dark:bg-[#0B0D11]">
-        <div className="w-7 h-7 rounded-full border-2 border-slate-300 border-t-blue-600 animate-spin" aria-label="Loading" />
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <div className="w-7 h-7 rounded-full border-2 border-line border-t-accent animate-spin" aria-label="Loading" />
       </div>
     );
   }
@@ -85,6 +86,7 @@ function AuthGate() {
             <Route path="/video/:id" element={<LegacyVideoRedirect />} />
             <Route path="/calendar" element={<GlobalCalendarPage />} />
             <Route path="/tasks" element={<GlobalTasksPage />} />
+            <Route path="/resources" element={<ResourceLibraryPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/competitors" element={<Navigate to="/" replace />} />
             <Route path="/stats" element={<Navigate to="/" replace />} />
