@@ -15,7 +15,11 @@ const MAX_SYSTEM_CHARS = 24_000;
 const MAX_SCHEMA_CHARS = 20_000;
 const MAX_TOOLS = 16;
 const MODEL_NAME_PATTERN = /^[a-zA-Z0-9._:/-]{1,100}$/;
-const EXTRA_ALLOWED_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_MODEL_ID_RE = /^gemini/i;
+const EXTRA_ALLOWED_MODEL = DEFAULT_GEMINI_MODEL;
+const MAX_TRANSIENT_RETRIES = 1;
+const TRANSIENT_RETRY_DELAY_MS = 600;
 
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
@@ -127,7 +131,7 @@ function sendJson(
   res.end(payload);
 }
 
-function getAllowedEmails(): Set<string> {
+export function getAllowedEmails(): Set<string> {
   const raw = process.env.ALLOWED_EMAILS || '';
   return new Set(
     raw
@@ -135,6 +139,84 @@ function getAllowedEmails(): Set<string> {
       .map((entry) => entry.trim().toLowerCase())
       .filter(Boolean)
   );
+}
+
+export function resolveGeminiModel(requestedModelRaw: string | undefined, envModelDefault: string | undefined): string | null {
+  const envDefault = (envModelDefault || '').trim();
+  const safeDefault = envDefault && MODEL_NAME_PATTERN.test(envDefault) ? envDefault : DEFAULT_GEMINI_MODEL;
+  const allowedModels = new Set<string>([EXTRA_ALLOWED_MODEL, safeDefault]);
+  const requested = (requestedModelRaw || '').trim();
+  if (requested && allowedModels.has(requested) && MODEL_NAME_PATTERN.test(requested)) {
+    return requested;
+  }
+  if (requested && !allowedModels.has(requested)) {
+    return null;
+  }
+  return safeDefault;
+}
+
+export function resolveGroqModel(envGroqModel: string | undefined): string | null {
+  const candidate = (envGroqModel || '').trim();
+  if (!candidate) return null;
+  if (!MODEL_NAME_PATTERN.test(candidate)) return null;
+  if (GEMINI_MODEL_ID_RE.test(candidate)) return null;
+  return candidate;
+}
+
+export function validateJsonAgainstSchema(value: unknown, schema: Record<string, unknown> | undefined): { valid: boolean; reason?: string } {
+  if (!schema) return { valid: true };
+  const expectedType = schema.type;
+  if (expectedType === 'object') {
+    if (!isPlainObject(value)) {
+      return { valid: false, reason: 'Expected JSON object.' };
+    }
+    if (Array.isArray(schema.required)) {
+      for (const reqKey of schema.required) {
+        if (typeof reqKey === 'string' && !(reqKey in value)) {
+          return { valid: false, reason: `Missing required field "${reqKey}".` };
+        }
+      }
+    }
+    if (isPlainObject(schema.properties)) {
+      for (const [propKey, propSchema] of Object.entries(schema.properties)) {
+        if (propKey in value && isPlainObject(propSchema)) {
+          const propType = propSchema.type;
+          const propVal = value[propKey];
+          if (propType === 'array' && !Array.isArray(propVal)) {
+            return { valid: false, reason: `Field "${propKey}" must be an array.` };
+          }
+          if (propType === 'string' && typeof propVal !== 'string') {
+            return { valid: false, reason: `Field "${propKey}" must be a string.` };
+          }
+          if (propType === 'number' && (typeof propVal !== 'number' || !Number.isFinite(propVal))) {
+            return { valid: false, reason: `Field "${propKey}" must be a number.` };
+          }
+          if (propType === 'boolean' && typeof propVal !== 'boolean') {
+            return { valid: false, reason: `Field "${propKey}" must be a boolean.` };
+          }
+        }
+      }
+    }
+  } else if (expectedType === 'array' && !Array.isArray(value)) {
+    return { valid: false, reason: 'Expected JSON array.' };
+  }
+  return { valid: true };
+}
+
+function isTransientUpstreamError(err: unknown): boolean {
+  if (err instanceof HttpError) {
+    return err.status === 502 || err.status === 503 || err.status === 504;
+  }
+  const status = typeof (err as { status?: unknown })?.status === 'number'
+    ? (err as { status: number }).status
+    : undefined;
+  if (status === 502 || status === 503 || status === 504) return true;
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return msg.includes('overloaded') || msg.includes('unavailable') || msg.includes('econnreset') || msg.includes('fetch failed');
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function extractBearerToken(req: NodeReq): string | null {
@@ -475,11 +557,17 @@ async function callGemini(params: {
     result.text = text;
   }
   if (params.responseSchema && text) {
+    let parsedJson: unknown;
     try {
-      result.json = JSON.parse(text);
+      parsedJson = JSON.parse(text);
     } catch {
       throw new HttpError(502, 'invalid_json', 'AI returned malformed JSON. Please retry.');
     }
+    const schemaCheck = validateJsonAgainstSchema(parsedJson, params.responseSchema);
+    if (!schemaCheck.valid) {
+      throw new HttpError(502, 'invalid_json_schema', `AI response did not match expected format: ${schemaCheck.reason}`);
+    }
+    result.json = parsedJson;
   }
   if (toolCalls.length > 0) {
     result.toolCalls = toolCalls;
@@ -639,11 +727,17 @@ async function callGroqFallback(params: {
     result.text = text;
   }
   if (params.responseSchema && text) {
+    let parsedJson: unknown;
     try {
-      result.json = JSON.parse(text);
+      parsedJson = JSON.parse(text);
     } catch {
       throw new HttpError(502, 'invalid_json', 'Fallback AI returned malformed JSON. Please retry.');
     }
+    const schemaCheck = validateJsonAgainstSchema(parsedJson, params.responseSchema);
+    if (!schemaCheck.valid) {
+      throw new HttpError(502, 'invalid_json_schema', `Fallback AI response did not match expected format: ${schemaCheck.reason}`);
+    }
+    result.json = parsedJson;
   }
   if (toolCalls.length > 0) {
     result.toolCalls = toolCalls;
@@ -697,19 +791,11 @@ export async function handleAiRequest(req: NodeReq, res: NodeRes): Promise<void>
       return;
     }
 
-    const modelDefault = process.env.MODEL_DEFAULT?.trim() || '';
-    const allowedModels = new Set<string>([EXTRA_ALLOWED_MODEL]);
-    if (modelDefault && MODEL_NAME_PATTERN.test(modelDefault)) {
-      allowedModels.add(modelDefault);
-    }
-
-    const requestedModel = parsed.data.model?.trim() || '';
-    const model =
-      requestedModel && allowedModels.has(requestedModel) ? requestedModel : modelDefault;
-    if (!model || !MODEL_NAME_PATTERN.test(model)) {
+    const model = resolveGeminiModel(parsed.data.model, process.env.MODEL_DEFAULT);
+    if (!model) {
       sendJson(res, 400, {
-        error: 'missing_model',
-        message: 'No allowed model selected and MODEL_DEFAULT is not configured on the server.',
+        error: 'invalid_model',
+        message: 'Requested AI model is not permitted on this server.',
       });
       return;
     }
@@ -725,73 +811,98 @@ export async function handleAiRequest(req: NodeReq, res: NodeRes): Promise<void>
     }
 
     if (geminiKey) {
-      const geminiController = new AbortController();
-      try {
-        const result = await callGemini({
-          apiKey: geminiKey,
-          model,
-          task,
-          system,
-          messages,
-          responseSchema,
-          tools,
-          controller: geminiController,
-        });
-        sendJson(res, 200, result as Record<string, unknown>);
-        return;
-      } catch (err: unknown) {
-        if (err instanceof HttpError) {
-          throw err;
-        }
-        if (isRateLimitError(err)) {
-          if (groqKey) {
-            const groqModel = process.env.GROQ_MODEL?.trim() || model;
-            const groqController = new AbortController();
-            const fallbackResult = await callGroqFallback({
-              apiKey: groqKey,
-              model: groqModel,
-              task,
-              system,
-              messages,
-              responseSchema,
-              tools,
-              controller: groqController,
-            });
-            sendJson(res, 200, fallbackResult as Record<string, unknown>);
-            return;
+      let lastError: unknown;
+      for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt += 1) {
+        const geminiController = new AbortController();
+        try {
+          const result = await callGemini({
+            apiKey: geminiKey,
+            model,
+            task,
+            system,
+            messages,
+            responseSchema,
+            tools,
+            controller: geminiController,
+          });
+          sendJson(res, 200, result as Record<string, unknown>);
+          return;
+        } catch (err: unknown) {
+          lastError = err;
+          if (isRateLimitError(err)) {
+            break;
           }
-          const retryAfterSeconds = parseRetryAfterSeconds(err);
-          sendJson(
-            res,
-            429,
-            {
-              error: 'rate_limited',
-              retryAfterSeconds,
-              message: `AI rate limit reached. Please retry in ${retryAfterSeconds} seconds.`,
-            },
-            { 'Retry-After': String(retryAfterSeconds) }
-          );
+          if (attempt < MAX_TRANSIENT_RETRIES && isTransientUpstreamError(err)) {
+            await sleepMs(TRANSIENT_RETRY_DELAY_MS * (attempt + 1));
+            continue;
+          }
+          break;
+        }
+      }
+
+      const err = lastError;
+      if (err instanceof HttpError) {
+        throw err;
+      }
+      if (isRateLimitError(err)) {
+        const groqModel = resolveGroqModel(process.env.GROQ_MODEL);
+        if (groqKey && groqModel) {
+          const groqController = new AbortController();
+          const fallbackResult = await callGroqFallback({
+            apiKey: groqKey,
+            model: groqModel,
+            task,
+            system,
+            messages,
+            responseSchema,
+            tools,
+            controller: groqController,
+          });
+          sendJson(res, 200, fallbackResult as Record<string, unknown>);
           return;
         }
-        const status =
-          typeof (err as { status?: unknown })?.status === 'number'
-            ? (err as { status: number }).status
-            : 500;
-        const message = err instanceof Error ? err.message : String(err);
-        if (status === 403 || (status === 400 && message.includes('API_KEY'))) {
-          throw new HttpError(403, 'provider_auth_error', 'AI provider key error. Check GEMINI_API_KEY on the server.');
-        }
-        console.error('Gemini API error:', message);
-        throw new HttpError(
-          status >= 400 && status < 600 ? status : 500,
-          'provider_error',
-          `AI generation failed: ${message.slice(0, 220)}`
+        const retryAfterSeconds = parseRetryAfterSeconds(err);
+        const fallbackNote =
+          groqKey && !groqModel
+            ? ' (Groq fallback skipped because GROQ_MODEL is missing or invalid.)'
+            : '';
+        sendJson(
+          res,
+          429,
+          {
+            error: 'rate_limited',
+            retryAfterSeconds,
+            message: `AI rate limit reached. Please retry in ${retryAfterSeconds} seconds.${fallbackNote}`,
+          },
+          { 'Retry-After': String(retryAfterSeconds) }
         );
+        return;
       }
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      const message = err instanceof Error ? err.message : String(err);
+      if (status === 403 || (status === 400 && message.includes('API_KEY'))) {
+        throw new HttpError(403, 'provider_auth_error', 'AI provider key error. Check GEMINI_API_KEY on the server.');
+      }
+      console.error('Gemini API error:', message);
+      throw new HttpError(
+        status >= 400 && status < 600 ? status : 500,
+        'provider_error',
+        `AI generation failed: ${message.slice(0, 220)}`
+      );
     }
 
-    // Only Groq is configured
-    const groqModel = process.env.GROQ_MODEL?.trim() || model;
+    // Only Groq is configured — require an explicit non-Gemini GROQ_MODEL
+    const groqModel = resolveGroqModel(process.env.GROQ_MODEL);
+    if (!groqModel) {
+      sendJson(res, 503, {
+        error: 'missing_groq_model',
+        message: 'GROQ_MODEL must be explicitly set to a valid Groq model ID (never a Gemini model ID).',
+      });
+      return;
+    }
     const groqController = new AbortController();
     const groqResult = await callGroqFallback({
       apiKey: groqKey,

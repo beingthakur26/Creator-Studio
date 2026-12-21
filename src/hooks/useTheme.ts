@@ -9,6 +9,7 @@ function applyTheme(mode: ThemeMode) {
   const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const shouldBeDark = mode === 'dark' || (mode === 'system' && prefersDark);
   root.classList.toggle('dark', shouldBeDark);
+  root.style.colorScheme = shouldBeDark ? 'dark' : 'light';
 }
 
 export function useTheme() {

@@ -689,8 +689,8 @@ export function ChannelImportPage({ channel }: { channel: Channel }) {
     Record<string, TemplateDatabaseKey | ''>
   >({});
   const [plannedDateMode, setPlannedDateMode] = useState<PlannedDateMode>(DEFAULT_PLANNED_DATE_MODE);
-  const [planWindowStart, setPlanWindowStart] = useState(DEFAULT_PLAN_WINDOW_START);
-  const [planWindowEnd, setPlanWindowEnd] = useState(DEFAULT_PLAN_WINDOW_END);
+  const [planWindowStart, setPlanWindowStart] = useState(() => DEFAULT_PLAN_WINDOW_START);
+  const [planWindowEnd, setPlanWindowEnd] = useState(() => DEFAULT_PLAN_WINDOW_END);
   const [dateOverrides, setDateOverrides] = useState<Record<string, string | null>>({});
   const [scriptVideoOverrides, setScriptVideoOverrides] = useState<Record<string, string>>({});
   const [batchTagOverrides, setBatchTagOverrides] = useState<Record<string, string>>({});

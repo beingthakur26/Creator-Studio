@@ -86,35 +86,78 @@ function getLookupTarget(channel: Channel): string {
   return target;
 }
 
+const ALLOWED_LINK_PLATFORMS = new Set([
+  'instagram',
+  'discord',
+  'x',
+  'facebook',
+  'tiktok',
+  'website',
+  'email',
+]);
+
+function nonNegInt(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
 export function buildChannelMetadataPatch(
   resolved: ResolvedYouTubeChannel,
   lastSyncedAt: string,
-  fallbackDescription?: string
+  fallbackDescription?: string,
+  existingChannel?: Pick<Channel, 'name' | 'handle'>
 ) {
+  const safeName =
+    (resolved.title || '').trim() ||
+    (existingChannel?.name || '').trim() ||
+    (resolved.handle || '').trim() ||
+    (resolved.youtubeChannelId || '').trim() ||
+    'Untitled Channel';
+  const safeHandle =
+    (resolved.handle || '').trim() ||
+    (existingChannel?.handle || '').trim() ||
+    (resolved.youtubeChannelId ? `@${resolved.youtubeChannelId.trim()}` : '') ||
+    '@channel';
+  const subscriberCount = nonNegInt(resolved.subscriberCount);
+  const viewCount = nonNegInt(resolved.viewCount);
+  const videoCount = nonNegInt(resolved.videoCount);
+  const safeAutoLinks = (resolved.autoLinks || [])
+    .filter(
+      (link) =>
+        link &&
+        ALLOWED_LINK_PLATFORMS.has(link.type) &&
+        typeof link.url === 'string' &&
+        link.url.trim().length > 0
+    )
+    .slice(0, 50)
+    .map((link) => ({
+      type: link.type,
+      url: link.url.trim().slice(0, 500),
+    }));
+
   return {
-    name: resolved.title.slice(0, 100),
-    title: resolved.title.slice(0, 100),
-    handle: resolved.handle.slice(0, 80),
-    youtubeChannelId: resolved.youtubeChannelId.slice(0, 80),
-    url: resolved.url.slice(0, 300),
-    avatarUrl: resolved.avatarUrl.slice(0, 500),
+    name: safeName.slice(0, 100),
+    title: safeName.slice(0, 100),
+    handle: safeHandle.slice(0, 80),
+    youtubeChannelId: (resolved.youtubeChannelId || '').slice(0, 80),
+    url: (resolved.url || '').slice(0, 300),
+    avatarUrl: (resolved.avatarUrl || '').slice(0, 500),
     bannerUrl: (resolved.bannerUrl || '').slice(0, 1000),
     description: (resolved.description || fallbackDescription || '').slice(0, 5000),
     country: (resolved.country || '').slice(0, 16),
     channelPublishedAt: (resolved.channelPublishedAt || '').slice(0, 64),
-    subscriberCount: resolved.subscriberCount,
-    hiddenSubscriberCount: resolved.hiddenSubscriberCount,
-    viewCount: resolved.viewCount,
-    videoCount: resolved.videoCount,
+    subscriberCount,
+    hiddenSubscriberCount: Boolean(resolved.hiddenSubscriberCount),
+    viewCount,
+    videoCount,
     keywords: (resolved.keywords || '').slice(0, 1000),
-    uploadsPlaylistId: resolved.uploadsPlaylistId.slice(0, 128),
-    autoLinks: resolved.autoLinks.slice(0, 50),
+    uploadsPlaylistId: (resolved.uploadsPlaylistId || '').slice(0, 128),
+    autoLinks: safeAutoLinks,
     stats: {
-      subscribers: resolved.subscriberCount,
-      totalViews: resolved.viewCount,
-      videoCount: resolved.videoCount,
+      subscribers: subscriberCount,
+      totalViews: viewCount,
+      videoCount,
     },
-    lastSyncedAt,
+    lastSyncedAt: lastSyncedAt.slice(0, 64),
   };
 }
 
@@ -132,7 +175,7 @@ export async function refreshChannelInfo(
 
   await channelRepo.update(
     channel.id,
-    buildChannelMetadataPatch(resolved, lastSyncedAt, channel.description)
+    buildChannelMetadataPatch(resolved, lastSyncedAt, channel.description, channel)
   );
 
   return { resolved, lastSyncedAt };
@@ -293,7 +336,7 @@ export async function loadMoreChannelUploads(
     const resolved = await youtubeService.resolveChannelByHandleOrUrl(lookupTarget, options?.signal);
     await channelRepo.update(
       channel.id,
-      buildChannelMetadataPatch(resolved, nowIso, channel.description)
+      buildChannelMetadataPatch(resolved, nowIso, channel.description, channel)
     );
     playlistId = resolved.uploadsPlaylistId.trim();
     if (!playlistId) {
@@ -390,7 +433,7 @@ export async function syncChannelFromYouTube(
 
   await channelRepo.update(
     channel.id,
-    buildChannelMetadataPatch(resolved, nowIso, channel.description)
+    buildChannelMetadataPatch(resolved, nowIso, channel.description, channel)
   );
 
   const snapshotAction = await snapshotRepo.upsertDaily(channel.id, todayKey, {

@@ -542,16 +542,45 @@ async function callAiEndpoint(
     throw new Error('Please sign in to use AI features.');
   }
   const idToken = await user.getIdToken();
+  const maxRetries = 1;
 
-  const response = await fetch('/api/ai', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    signal,
-    body: JSON.stringify(body),
-  });
+  let response: Response | null = null;
+  let lastFetchError: unknown = null;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    try {
+      response = await fetch('/api/ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        signal,
+        body: JSON.stringify(body),
+      });
+      if (
+        attempt < maxRetries &&
+        (response.status === 502 || response.status === 503 || response.status === 504) &&
+        !signal?.aborted
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+        continue;
+      }
+      break;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      lastFetchError = err;
+      if (attempt < maxRetries && !signal?.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+        continue;
+      }
+      throw lastFetchError;
+    }
+  }
+
+  if (!response) {
+    throw lastFetchError instanceof Error ? lastFetchError : new Error('AI request failed.');
+  }
 
   const payload = (await response.json().catch(() => ({}))) as AiEndpointResponse & {
     error?: string;

@@ -14,8 +14,18 @@ import type {
 export const NOTION_TEMPLATE_VERSION = 'kuroframe-v1';
 export const MIN_REQUIRED_DATABASES = 3;
 
-export const DEFAULT_PLAN_WINDOW_START = '2026-12-21';
-export const DEFAULT_PLAN_WINDOW_END = '2027-01-19';
+export function getDefaultPlanWindow(referenceDate: Date = new Date()): { start: string; end: string } {
+  const start = new Date(
+    Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate())
+  );
+  const end = new Date(start.getTime() + 29 * 86_400_000);
+  const fmt = (d: Date) => d.toISOString().slice(0, 10);
+  return { start: fmt(start), end: fmt(end) };
+}
+
+const INITIAL_PLAN_WINDOW = getDefaultPlanWindow();
+export const DEFAULT_PLAN_WINDOW_START = INITIAL_PLAN_WINDOW.start;
+export const DEFAULT_PLAN_WINDOW_END = INITIAL_PLAN_WINDOW.end;
 
 export type PlannedDateMode = 'none' | 'scheduled_or_published' | 'within_window';
 export const DEFAULT_PLANNED_DATE_MODE: PlannedDateMode = 'none';
@@ -1356,8 +1366,9 @@ export function analyzeNotionExport(
   options: AnalyzeOptions
 ): ImportPlan {
   const plannedDateMode: PlannedDateMode = options.plannedDateMode || DEFAULT_PLANNED_DATE_MODE;
-  const planWindowStart = options.planWindowStart || DEFAULT_PLAN_WINDOW_START;
-  const planWindowEnd = options.planWindowEnd || DEFAULT_PLAN_WINDOW_END;
+  const rollingWindow = getDefaultPlanWindow();
+  const planWindowStart = options.planWindowStart || rollingWindow.start;
+  const planWindowEnd = options.planWindowEnd || rollingWindow.end;
   const stageMapping: StageMappingConfig = options.stageMapping || DEFAULT_STAGE_MAPPING;
   const extraNotePageIdSet = new Set(options.extraNotePageIds || []);
   const chosenScriptByGroup = options.chosenScriptByGroup || {};

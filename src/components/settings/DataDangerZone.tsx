@@ -12,6 +12,7 @@ import {
 type DialogMode = 'demo' | 'all' | null;
 
 const COLLECTION_LABELS: Record<CleanupProgress['collection'], string> = {
+  sharedLinks: 'shared links',
   activityLogs: 'activity logs',
   scriptVersions: 'script versions',
   thumbnails: 'thumbnails',
@@ -182,7 +183,7 @@ export function DataDangerZone() {
                 Delete all my data
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Deletes every document you own across all 12 collections
+                Deletes every document you own across all 14 collections
                 {queuedCount > 0 ? ` and ${queuedCount} offline queued idea${queuedCount === 1 ? '' : 's'}` : ''}.
                 {totalLoadedRecords === 0 ? ' Export a backup first if needed.' : ' This cannot be undone.'}
               </p>
@@ -247,7 +248,7 @@ export function DataDangerZone() {
       >
         <form onSubmit={(e) => void handleConfirmDeleteAll(e)} className="space-y-4">
           <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            This permanently deletes <strong className="font-semibold text-slate-900 dark:text-slate-100">every document you own</strong> across channels, videos, scripts, thumbnails, assets, channel notes, import batches, competitors, competitor videos, snapshots, tasks, and activity logs, along with any offline queued ideas. Consider exporting a JSON backup first.
+            This permanently deletes <strong className="font-semibold text-slate-900 dark:text-slate-100">every document you own</strong> across channels, videos, scripts, thumbnails, video reviews, assets, channel notes, import batches, competitors, competitor videos, snapshots, tasks, activity logs, and shared links, along with any offline queued ideas. Consider exporting a JSON backup first.
           </p>
 
           <div>

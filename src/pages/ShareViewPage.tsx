@@ -120,7 +120,7 @@ export function ShareViewPage() {
                 <a
                   href={data.driveLink}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />

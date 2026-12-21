@@ -365,8 +365,6 @@ async function youtubeFetch<T>(
     );
   }
 
-  recordQuotaUsage(endpoint);
-
   if (!res.ok) {
     let payload: YouTubeErrorPayload | null = null;
     try {
@@ -377,7 +375,15 @@ async function youtubeFetch<T>(
     throw classifyYouTubeError(res.status, payload);
   }
 
+  if (shouldRecordQuotaUsage(res.status)) {
+    recordQuotaUsage(endpoint);
+  }
+
   return (await res.json()) as T;
+}
+
+export function shouldRecordQuotaUsage(httpStatus: number): boolean {
+  return httpStatus >= 200 && httpStatus < 300;
 }
 
 type ParsedChannelInput =

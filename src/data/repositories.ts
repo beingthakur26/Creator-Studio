@@ -390,6 +390,7 @@ function generateShareToken(): string {
 }
 
 export const sharedLinkRepo = {
+  listAll: () => listByUser<SharedLink>('sharedLinks', 200),
   listByVideo: (videoId: string) =>
     listByUserField<SharedLink>('sharedLinks', 'videoId', videoId, 20),
   getPublic: async (shareId: string): Promise<SharedLink | null> => {

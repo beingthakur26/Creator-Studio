@@ -10,6 +10,7 @@ export interface NotifyDigestItem {
 }
 
 export interface NotifyStatusResponse {
+  serverAllowlistConfigured?: boolean;
   discordEnvConfigured: boolean;
   telegramEnvConfigured: boolean;
   telegramChatIdEnvConfigured: boolean;

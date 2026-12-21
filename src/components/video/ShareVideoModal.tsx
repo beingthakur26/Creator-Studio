@@ -304,7 +304,7 @@ export function ShareVideoButton({ video, channel }: { video: Video; channel: Ch
                         <a
                           href={shareUrl}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
                         >
                           <ExternalLink className="w-3 h-3" /> Open

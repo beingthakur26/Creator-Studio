@@ -1,10 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { authenticateRequest, HttpError } from './ai.ts';
+import { authenticateRequest, getAllowedEmails, HttpError } from './ai.ts';
 
 type NodeReq = IncomingMessage & { body?: unknown; url?: string };
 type NodeRes = ServerResponse;
 
+const MAX_BODY_BYTES = 64 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 15;
 const OUTBOUND_TIMEOUT_MS = 10_000;
@@ -75,7 +76,7 @@ function checkRateLimit(uid: string): { allowed: true } | { allowed: false; retr
   return { allowed: true };
 }
 
-function validateDiscordWebhookUrl(raw: string): URL | null {
+export function validateDiscordWebhookUrl(raw: string): URL | null {
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'https:') return null;
@@ -85,6 +86,62 @@ function validateDiscordWebhookUrl(raw: string): URL | null {
     return parsed;
   } catch {
     return null;
+  }
+}
+
+export function canUseServerWebhookSecrets(allowedEmailsEnv: string | undefined): boolean {
+  const entries = (allowedEmailsEnv || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return entries.length > 0;
+}
+
+async function readNotifyJsonBody(req: NodeReq): Promise<unknown> {
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > MAX_BODY_BYTES) {
+        throw new HttpError(413, 'payload_too_large', 'Request body exceeds the 64 KB limit.');
+      }
+      try {
+        return JSON.parse(req.body);
+      } catch {
+        throw new HttpError(400, 'invalid_json', 'Request body must be valid JSON.');
+      }
+    }
+    if (Buffer.isBuffer(req.body)) {
+      if (req.body.byteLength > MAX_BODY_BYTES) {
+        throw new HttpError(413, 'payload_too_large', 'Request body exceeds the 64 KB limit.');
+      }
+      try {
+        return JSON.parse(req.body.toString('utf8'));
+      } catch {
+        throw new HttpError(400, 'invalid_json', 'Request body must be valid JSON.');
+      }
+    }
+    if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > MAX_BODY_BYTES) {
+      throw new HttpError(413, 'payload_too_large', 'Request body exceeds the 64 KB limit.');
+    }
+    return req.body;
+  }
+
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string, 'utf8');
+    totalBytes += buf.byteLength;
+    if (totalBytes > MAX_BODY_BYTES) {
+      throw new HttpError(413, 'payload_too_large', 'Request body exceeds the 64 KB limit.');
+    }
+    chunks.push(buf);
+  }
+  if (chunks.length === 0) {
+    throw new HttpError(400, 'invalid_json', 'Request body is required.');
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'invalid_json', 'Request body must be valid JSON.');
   }
 }
 
@@ -121,8 +178,17 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
   }
 }
 
-async function sendDiscord(payload: NotifyPayload): Promise<DeliveryOutcome> {
-  const rawUrl = (payload.discordWebhookUrl || process.env.DISCORD_WEBHOOK_URL || '').trim();
+async function sendDiscord(payload: NotifyPayload, allowServerSecrets: boolean): Promise<DeliveryOutcome> {
+  const userUrl = (payload.discordWebhookUrl || '').trim();
+  const envUrl = (process.env.DISCORD_WEBHOOK_URL || '').trim();
+  if (!userUrl && envUrl && !allowServerSecrets) {
+    return {
+      ok: false,
+      skipped: true,
+      message: 'Server Discord webhook requires ALLOWED_EMAILS to be configured on the server.',
+    };
+  }
+  const rawUrl = userUrl || (allowServerSecrets ? envUrl : '');
   if (!rawUrl) {
     return {
       ok: false,
@@ -180,15 +246,22 @@ async function sendDiscord(payload: NotifyPayload): Promise<DeliveryOutcome> {
   }
 }
 
-async function sendTelegram(payload: NotifyPayload): Promise<DeliveryOutcome> {
+async function sendTelegram(payload: NotifyPayload, allowServerSecrets: boolean): Promise<DeliveryOutcome> {
   const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
-  const chatId = (payload.telegramChatId || process.env.TELEGRAM_CHAT_ID || '').trim();
+  const chatId = (payload.telegramChatId || (allowServerSecrets ? process.env.TELEGRAM_CHAT_ID : '') || '').trim();
 
   if (!token) {
     return {
       ok: false,
       skipped: true,
       message: 'TELEGRAM_BOT_TOKEN is not configured on the server. Add it in Settings > Secrets.',
+    };
+  }
+  if (!allowServerSecrets) {
+    return {
+      ok: false,
+      skipped: true,
+      message: 'Server Telegram delivery requires ALLOWED_EMAILS to be configured on the server.',
     };
   }
   if (!chatId || !TELEGRAM_CHAT_ID_RE.test(chatId)) {
@@ -229,16 +302,23 @@ async function sendTelegram(payload: NotifyPayload): Promise<DeliveryOutcome> {
   }
 }
 
-async function sendEmail(payload: NotifyPayload, fallbackEmail: string): Promise<DeliveryOutcome> {
+async function sendEmail(payload: NotifyPayload, fallbackEmail: string, allowServerSecrets: boolean): Promise<DeliveryOutcome> {
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   const fromEmail = (process.env.NOTIFICATION_FROM_EMAIL || '').trim();
-  const toEmail = (payload.emailTo || process.env.NOTIFICATION_TO_EMAIL || fallbackEmail || '').trim();
+  const toEmail = (payload.emailTo || (allowServerSecrets ? process.env.NOTIFICATION_TO_EMAIL : '') || fallbackEmail || '').trim();
 
   if (!apiKey || !fromEmail) {
     return {
       ok: false,
       skipped: true,
       message: 'RESEND_API_KEY and NOTIFICATION_FROM_EMAIL are not configured in Settings > Secrets.',
+    };
+  }
+  if (!allowServerSecrets) {
+    return {
+      ok: false,
+      skipped: true,
+      message: 'Server email delivery requires ALLOWED_EMAILS to be configured on the server.',
     };
   }
   if (!toEmail || !EMAIL_RE.test(toEmail)) {
@@ -307,14 +387,16 @@ export async function handleNotifyStatusRequest(req: NodeReq, res: NodeRes): Pro
   }
   try {
     await authenticateRequest(req);
+    const allowServerSecrets = getAllowedEmails().size > 0;
     sendJson(res, 200, {
-      discordEnvConfigured: Boolean(process.env.DISCORD_WEBHOOK_URL?.trim()),
-      telegramEnvConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
-      telegramChatIdEnvConfigured: Boolean(process.env.TELEGRAM_CHAT_ID?.trim()),
-      emailEnvConfigured: Boolean(
-        process.env.RESEND_API_KEY?.trim() && process.env.NOTIFICATION_FROM_EMAIL?.trim()
-      ),
-      emailToEnvConfigured: Boolean(process.env.NOTIFICATION_TO_EMAIL?.trim()),
+      serverAllowlistConfigured: allowServerSecrets,
+      discordEnvConfigured: allowServerSecrets && Boolean(process.env.DISCORD_WEBHOOK_URL?.trim()),
+      telegramEnvConfigured: allowServerSecrets && Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
+      telegramChatIdEnvConfigured: allowServerSecrets && Boolean(process.env.TELEGRAM_CHAT_ID?.trim()),
+      emailEnvConfigured:
+        allowServerSecrets &&
+        Boolean(process.env.RESEND_API_KEY?.trim() && process.env.NOTIFICATION_FROM_EMAIL?.trim()),
+      emailToEnvConfigured: allowServerSecrets && Boolean(process.env.NOTIFICATION_TO_EMAIL?.trim()),
     });
   } catch (err: unknown) {
     if (err instanceof HttpError) {
@@ -348,7 +430,8 @@ export async function handleNotifyRequest(req: NodeReq, res: NodeRes): Promise<v
       return;
     }
 
-    const parsed = NotifyRequestSchema.safeParse(req.body);
+    const rawBody = await readNotifyJsonBody(req);
+    const parsed = NotifyRequestSchema.safeParse(rawBody);
     if (!parsed.success) {
       sendJson(res, 400, {
         error: 'invalid_request',
@@ -357,6 +440,7 @@ export async function handleNotifyRequest(req: NodeReq, res: NodeRes): Promise<v
       return;
     }
 
+    const allowServerSecrets = getAllowedEmails().size > 0;
     const payload = parsed.data;
     const targets: Array<'discord' | 'telegram' | 'email'> =
       payload.channel === 'all' ? ['discord', 'telegram', 'email'] : [payload.channel];
@@ -364,11 +448,11 @@ export async function handleNotifyRequest(req: NodeReq, res: NodeRes): Promise<v
     const results: Partial<Record<'discord' | 'telegram' | 'email', DeliveryOutcome>> = {};
     for (const target of targets) {
       if (target === 'discord') {
-        results.discord = await sendDiscord(payload);
+        results.discord = await sendDiscord(payload, allowServerSecrets);
       } else if (target === 'telegram') {
-        results.telegram = await sendTelegram(payload);
+        results.telegram = await sendTelegram(payload, allowServerSecrets);
       } else if (target === 'email') {
-        results.email = await sendEmail(payload, user.email);
+        results.email = await sendEmail(payload, user.email, allowServerSecrets);
       }
     }
 
@@ -393,3 +477,5 @@ export async function handleNotifyRequest(req: NodeReq, res: NodeRes): Promise<v
     sendJson(res, 500, { error: 'internal_error', message: 'Failed to send notification.' });
   }
 }
+
+export default handleNotifyRequest;

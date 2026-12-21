@@ -99,7 +99,7 @@ export const AI_MODELS = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Fast)' },
 ];
 
-export const ALLOWED_EMAILS: string[] = (import.meta.env.VITE_ALLOWED_EMAILS || '')
+export const ALLOWED_EMAILS: string[] = (import.meta.env?.VITE_ALLOWED_EMAILS || '')
   .split(',')
   .map((e: string) => e.trim().toLowerCase())
   .filter(Boolean);

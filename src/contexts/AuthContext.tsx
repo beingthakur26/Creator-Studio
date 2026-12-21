@@ -42,9 +42,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const isAllowed = useMemo(() => {
     if (!user) return false;
-    if (!IS_ALLOWLIST_CONFIGURED) return true;
     const email = (user.email || '').trim().toLowerCase();
-    return Boolean(email) && user.emailVerified && ALLOWED_EMAILS.includes(email);
+    if (!email || !user.emailVerified) return false;
+    if (!IS_ALLOWLIST_CONFIGURED) return true;
+    return ALLOWED_EMAILS.includes(email);
   }, [user]);
 
   const signIn = useCallback(async () => {

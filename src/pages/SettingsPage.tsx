@@ -23,7 +23,7 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import {
   exportAllDataAsJson,
-  importDataFromJson,
+  importDataFromJsonDetailed,
   type StudioExportBundle,
 } from '@/src/data/exportImport';
 import { loadDemoData } from '@/src/data/seedData';
@@ -305,9 +305,16 @@ export function SettingsPage() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as Partial<StudioExportBundle>;
-      const count = await importDataFromJson(parsed);
+      const report = await importDataFromJsonDetailed(parsed);
       await refreshAll();
-      notify(`Imported ${count} records.`, 'success');
+      if (report.skippedCount > 0) {
+        notify(
+          `Imported ${report.importedCount} records (${report.skippedCount} skipped — check record IDs/fields).`,
+          'info'
+        );
+      } else {
+        notify(`Imported ${report.importedCount} records.`, 'success');
+      }
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Invalid JSON import file.', 'error');
     } finally {

@@ -26,6 +26,7 @@ import { clearQueuedIdeas } from './offlineQueue';
  * records are removed before parent records.
  */
 export const ALL_COLLECTIONS_DELETE_ORDER = [
+  'sharedLinks',
   'activityLogs',
   'scriptVersions',
   'thumbnails',
@@ -66,6 +67,7 @@ export function isDemoDocument(id: string, data: DocumentData): boolean {
 
 function emptyCounts(): Record<StudioCollectionName, number> {
   return {
+    sharedLinks: 0,
     activityLogs: 0,
     scriptVersions: 0,
     thumbnails: 0,
@@ -163,11 +165,19 @@ export async function deleteDemoData(
   const counts = emptyCounts();
   let totalDeleted = 0;
 
-  for (const colName of ALL_COLLECTIONS_DELETE_ORDER) {
+  // Track demo channel/video IDs first so linked sharedLinks (which do not carry isDemo)
+  // can be removed without leaving orphaned public snapshots.
+  const demoChannelIds = new Set<string>();
+  const demoVideoIds = new Set<string>();
+
+  const scanOrder: StudioCollectionName[] = [
+    ...ALL_COLLECTIONS_DELETE_ORDER.filter((c) => c !== 'sharedLinks'),
+  ];
+
+  const collectDemoRefs = async (colName: StudioCollectionName) => {
     const refsToDelete: DocumentReference<DocumentData>[] = [];
     let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
 
-    // Collect matching refs first so deleting never shifts pagination cursors
     for (let page = 0; page < MAX_PAGES_PER_COLLECTION; page += 1) {
       const q: Query<DocumentData> = lastDoc
         ? query(
@@ -188,8 +198,11 @@ export async function deleteDemoData(
       if (snap.empty) break;
 
       for (const docSnap of snap.docs) {
-        if (isDemoDocument(docSnap.id, docSnap.data())) {
+        const data = docSnap.data();
+        if (isDemoDocument(docSnap.id, data)) {
           refsToDelete.push(docSnap.ref);
+          if (colName === 'channels') demoChannelIds.add(docSnap.id);
+          if (colName === 'videos') demoVideoIds.add(docSnap.id);
         }
       }
 
@@ -197,6 +210,52 @@ export async function deleteDemoData(
       if (snap.size < BATCH_SIZE) break;
     }
 
+    return refsToDelete;
+  };
+
+  const pendingByCol = new Map<StudioCollectionName, DocumentReference<DocumentData>[]>();
+  for (const colName of scanOrder) {
+    pendingByCol.set(colName, await collectDemoRefs(colName));
+  }
+
+  // Match sharedLinks belonging to demo channels, demo videos, or demo_ ID prefix
+  const sharedLinkRefs: DocumentReference<DocumentData>[] = [];
+  let lastShareDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+  for (let page = 0; page < MAX_PAGES_PER_COLLECTION; page += 1) {
+    const q: Query<DocumentData> = lastShareDoc
+      ? query(
+          collection(db, 'sharedLinks'),
+          where('userId', '==', uid),
+          startAfter(lastShareDoc),
+          limit(BATCH_SIZE)
+        )
+      : query(collection(db, 'sharedLinks'), where('userId', '==', uid), limit(BATCH_SIZE));
+    let snap: QuerySnapshot<DocumentData>;
+    try {
+      snap = await getDocs(q);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'sharedLinks');
+    }
+    if (snap.empty) break;
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data();
+      const chId = typeof data.channelId === 'string' ? data.channelId : '';
+      const vidId = typeof data.videoId === 'string' ? data.videoId : '';
+      if (
+        isDemoDocument(docSnap.id, data) ||
+        (chId && demoChannelIds.has(chId)) ||
+        (vidId && demoVideoIds.has(vidId))
+      ) {
+        sharedLinkRefs.push(docSnap.ref);
+      }
+    }
+    lastShareDoc = snap.docs[snap.docs.length - 1];
+    if (snap.size < BATCH_SIZE) break;
+  }
+  pendingByCol.set('sharedLinks', sharedLinkRefs);
+
+  for (const colName of ALL_COLLECTIONS_DELETE_ORDER) {
+    const refsToDelete = pendingByCol.get(colName) ?? [];
     if (refsToDelete.length > 0) {
       await commitRefDeletes(colName, refsToDelete, (chunkCount) => {
         counts[colName] += chunkCount;
@@ -325,6 +384,7 @@ export async function deleteChannelWithRelatedData(
     videoRefs,
     competitorRefs,
     channelAssetRefs,
+    channelShareRefs,
     snapshotRefs,
     taskRefs,
     noteRefs,
@@ -333,6 +393,7 @@ export async function deleteChannelWithRelatedData(
     queryRefsByFieldValue('videos', uid, 'channelId', channelId),
     queryRefsByFieldValue('competitors', uid, 'channelId', channelId),
     queryRefsByFieldValue('assets', uid, 'channelId', channelId),
+    queryRefsByFieldValue('sharedLinks', uid, 'channelId', channelId),
     queryRefsByFieldValue('channelSnapshots', uid, 'channelId', channelId),
     queryRefsByFieldValue('tasks', uid, 'channelId', channelId),
     queryRefsByFieldValue('channelNotes', uid, 'channelId', channelId),
@@ -342,22 +403,35 @@ export async function deleteChannelWithRelatedData(
   const videoIds = videoRefs.map((r) => r.id);
   const competitorIds = competitorRefs.map((r) => r.id);
 
-  const [activityRefs, scriptRefs, thumbnailRefs, reviewRefs, videoAssetRefs, compVideoRefs] =
-    await Promise.all([
-      queryRefsByInField('activityLogs', uid, 'videoId', videoIds),
-      queryRefsByInField('scriptVersions', uid, 'videoId', videoIds),
-      queryRefsByInField('thumbnails', uid, 'videoId', videoIds),
-      queryRefsByInField('videoReviews', uid, 'videoId', videoIds),
-      queryRefsByInField('assets', uid, 'videoId', videoIds),
-      queryRefsByInField('competitorVideos', uid, 'competitorId', competitorIds),
-    ]);
+  const [
+    activityRefs,
+    scriptRefs,
+    thumbnailRefs,
+    reviewRefs,
+    videoAssetRefs,
+    videoShareRefs,
+    compVideoRefs,
+  ] = await Promise.all([
+    queryRefsByInField('activityLogs', uid, 'videoId', videoIds),
+    queryRefsByInField('scriptVersions', uid, 'videoId', videoIds),
+    queryRefsByInField('thumbnails', uid, 'videoId', videoIds),
+    queryRefsByInField('videoReviews', uid, 'videoId', videoIds),
+    queryRefsByInField('assets', uid, 'videoId', videoIds),
+    queryRefsByInField('sharedLinks', uid, 'videoId', videoIds),
+    queryRefsByInField('competitorVideos', uid, 'competitorId', competitorIds),
+  ]);
 
-  // Deduplicate assets collected by channelId and by videoId
+  // Deduplicate assets and sharedLinks collected by channelId and by videoId
   const assetRefMap = new Map<string, DocumentReference<DocumentData>>();
   for (const r of channelAssetRefs) assetRefMap.set(r.id, r);
   for (const r of videoAssetRefs) assetRefMap.set(r.id, r);
 
+  const shareRefMap = new Map<string, DocumentReference<DocumentData>>();
+  for (const r of channelShareRefs) shareRefMap.set(r.id, r);
+  for (const r of videoShareRefs) shareRefMap.set(r.id, r);
+
   // Child-first batched deletes
+  await commitGroup('sharedLinks', Array.from(shareRefMap.values()));
   await commitGroup('activityLogs', activityRefs);
   await commitGroup('scriptVersions', scriptRefs);
   await commitGroup('thumbnails', thumbnailRefs);

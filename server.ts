@@ -14,8 +14,12 @@ const __dirname = path.dirname(__filename);
 // seed it from the provisioned firebase-applet-config.json (api/ai.ts itself stays strictly env-driven).
 if (!process.env.FIREBASE_PROJECT_ID) {
   try {
-    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
+    const candidates = [
+      path.resolve(__dirname, 'firebase-applet-config.json'),
+      path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    ];
+    const configPath = candidates.find((p) => fs.existsSync(p));
+    if (configPath) {
       const raw = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { projectId?: string };
       if (typeof raw.projectId === 'string' && raw.projectId.trim()) {
         process.env.FIREBASE_PROJECT_ID = raw.projectId.trim();
@@ -180,8 +184,12 @@ async function start() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    if (fs.existsSync(distDir)) {
+    const distCandidates = [
+      path.resolve(__dirname, 'dist'),
+      path.resolve(process.cwd(), 'dist'),
+    ];
+    const distDir = distCandidates.find((p) => fs.existsSync(p));
+    if (distDir) {
       app.use(express.static(distDir));
       app.get('*', (_req: Request, res: Response) => {
         res.sendFile(path.join(distDir, 'index.html'));

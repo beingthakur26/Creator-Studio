@@ -1,16 +1,249 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@layer base {
-  :root {
-    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  }
+/* ==========================================================================
+   Creator Studio Design System — Semantic Tokens & Typography
+   Fonts: Onest (primary UI & display), DM Mono (technical & compact meta)
+   Palette: Graphite #181818 · Dark #242424 · White #FFFFFF · Canvas #F5F5F5
+            Accent #FF0033 · Muted #8E8E93
+   ========================================================================== */
 
+:root {
+  /* Typography */
+  --font-display: 'Onest', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Onest', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Core Brand Accent (shared across light & dark) */
+  --cs-accent: #FF0033;
+  --cs-accent-hover: #E0002D;
+  --cs-accent-active: #C40027;
+  --cs-accent-foreground: #FFFFFF;
+  --cs-accent-soft: rgba(255, 0, 51, 0.08);
+  --cs-accent-border: rgba(255, 0, 51, 0.28);
+
+  /* Light Theme Surfaces */
+  --cs-bg: #F5F5F5;
+  --cs-surface: #FFFFFF;
+  --cs-surface-secondary: #EFEFEF;
+  --cs-surface-elevated: #FAFAFA;
+  --cs-surface-hover: #F2F2F2;
+  --cs-overlay: rgba(24, 24, 24, 0.48);
+
+  /* Light Theme Text */
+  --cs-text-primary: #181818;
+  --cs-text-secondary: #737373;
+  --cs-text-muted: #8E8E93;
+  --cs-text-inverse: #FFFFFF;
+
+  /* Light Theme Borders */
+  --cs-border: #E5E5E5;
+  --cs-border-subtle: #EDEDED;
+  --cs-border-strong: #D4D4D4;
+
+  /* Semantic Status — Light */
+  --cs-success: #16A34A;
+  --cs-success-soft: rgba(22, 163, 74, 0.1);
+  --cs-success-border: rgba(22, 163, 74, 0.28);
+  --cs-success-text: #15803D;
+
+  --cs-warning: #D97706;
+  --cs-warning-soft: rgba(217, 119, 6, 0.1);
+  --cs-warning-border: rgba(217, 119, 6, 0.3);
+  --cs-warning-text: #B45309;
+
+  --cs-error: #DC2626;
+  --cs-error-soft: rgba(220, 38, 38, 0.08);
+  --cs-error-border: rgba(220, 38, 38, 0.28);
+  --cs-error-text: #B91C1C;
+
+  --cs-info: #3B82F6;
+  --cs-info-soft: rgba(59, 130, 246, 0.1);
+  --cs-info-border: rgba(59, 130, 246, 0.28);
+  --cs-info-text: #1D4ED8;
+
+  /* Focus Ring */
+  --cs-focus-ring: #FF0033;
+  --cs-focus-ring-soft: rgba(255, 0, 51, 0.18);
+
+  /* Shadows (subtle, restrained) */
+  --cs-shadow-xs: 0 1px 2px rgba(24, 24, 24, 0.04);
+  --cs-shadow-sm: 0 1px 3px rgba(24, 24, 24, 0.06), 0 1px 2px rgba(24, 24, 24, 0.04);
+  --cs-shadow-md: 0 4px 12px rgba(24, 24, 24, 0.08);
+  --cs-shadow-lg: 0 12px 32px rgba(24, 24, 24, 0.14);
+
+  /* Radius */
+  --cs-radius-xs: 4px;
+  --cs-radius-sm: 6px;
+  --cs-radius-input: 8px;
+  --cs-radius-button: 8px;
+  --cs-radius-card: 12px;
+  --cs-radius-modal: 16px;
+  --cs-radius-full: 9999px;
+
+  /* Spacing & Layout Dimensions */
+  --cs-sidebar-width: 240px;
+  --cs-sidebar-collapsed: 72px;
+  --cs-topbar-height: 64px;
+  --cs-content-max-width: 1440px;
+  --cs-page-px: 16px;
+  --cs-page-px-md: 24px;
+  --cs-page-px-lg: 32px;
+  --cs-card-padding-sm: 16px;
+  --cs-card-padding: 20px;
+  --cs-section-gap: 24px;
+  --cs-section-gap-lg: 32px;
+
+  /* Component Heights */
+  --cs-control-sm: 32px;
+  --cs-control-md: 38px;
+  --cs-control-lg: 44px;
+
+  /* Z-index Layers */
+  --cs-z-base: 0;
+  --cs-z-sticky: 20;
+  --cs-z-header: 30;
+  --cs-z-drawer: 40;
+  --cs-z-dropdown: 50;
+  --cs-z-modal: 60;
+  --cs-z-tooltip: 70;
+  --cs-z-toast: 80;
+
+  /* Transitions */
+  --cs-duration-fast: 120ms;
+  --cs-duration-normal: 180ms;
+  --cs-duration-slow: 240ms;
+  --cs-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Typography Scale */
+  --cs-text-page-size: 1.625rem;      /* 26px */
+  --cs-text-page-line: 1.2;
+  --cs-text-section-size: 1.0625rem;  /* 17px */
+  --cs-text-section-line: 1.35;
+  --cs-text-card-size: 0.9375rem;     /* 15px */
+  --cs-text-card-line: 1.4;
+  --cs-text-body-size: 0.875rem;      /* 14px */
+  --cs-text-body-line: 1.55;
+  --cs-text-meta-size: 0.75rem;       /* 12px */
+  --cs-text-meta-line: 1.4;
+}
+
+.dark {
+  /* Dark Theme Surfaces */
+  --cs-bg: #181818;
+  --cs-surface: #242424;
+  --cs-surface-secondary: #1F1F1F;
+  --cs-surface-elevated: #2D2D2D;
+  --cs-surface-hover: #303030;
+  --cs-overlay: rgba(0, 0, 0, 0.68);
+
+  /* Dark Theme Text */
+  --cs-text-primary: #FFFFFF;
+  --cs-text-secondary: #A3A3A3;
+  --cs-text-muted: #8E8E93;
+  --cs-text-inverse: #181818;
+
+  /* Dark Theme Borders */
+  --cs-border: #383838;
+  --cs-border-subtle: #2E2E2E;
+  --cs-border-strong: #4A4A4A;
+
+  /* Accent Tint — Dark (same #FF0033 base) */
+  --cs-accent-soft: rgba(255, 0, 51, 0.14);
+  --cs-accent-border: rgba(255, 0, 51, 0.4);
+
+  /* Semantic Status — Dark */
+  --cs-success: #16A34A;
+  --cs-success-soft: rgba(22, 163, 74, 0.16);
+  --cs-success-border: rgba(22, 163, 74, 0.36);
+  --cs-success-text: #4ADE80;
+
+  --cs-warning: #D97706;
+  --cs-warning-soft: rgba(217, 119, 6, 0.16);
+  --cs-warning-border: rgba(217, 119, 6, 0.38);
+  --cs-warning-text: #FBBF24;
+
+  --cs-error: #DC2626;
+  --cs-error-soft: rgba(220, 38, 38, 0.16);
+  --cs-error-border: rgba(220, 38, 38, 0.38);
+  --cs-error-text: #F87171;
+
+  --cs-info: #3B82F6;
+  --cs-info-soft: rgba(59, 130, 246, 0.16);
+  --cs-info-border: rgba(59, 130, 246, 0.38);
+  --cs-info-text: #60A5FA;
+
+  /* Focus Ring */
+  --cs-focus-ring-soft: rgba(255, 0, 51, 0.28);
+
+  /* Shadows — Dark */
+  --cs-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --cs-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --cs-shadow-md: 0 6px 18px rgba(0, 0, 0, 0.38);
+  --cs-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.52);
+}
+
+/* Tailwind CSS v4 theme bridge (maps semantic CSS vars to utility classes) */
+@theme inline {
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --color-canvas: var(--cs-bg);
+  --color-surface: var(--cs-surface);
+  --color-surface-secondary: var(--cs-surface-secondary);
+  --color-surface-elevated: var(--cs-surface-elevated);
+  --color-surface-hover: var(--cs-surface-hover);
+
+  --color-fg: var(--cs-text-primary);
+  --color-fg-secondary: var(--cs-text-secondary);
+  --color-fg-muted: var(--cs-text-muted);
+  --color-fg-inverse: var(--cs-text-inverse);
+
+  --color-line: var(--cs-border);
+  --color-line-subtle: var(--cs-border-subtle);
+  --color-line-strong: var(--cs-border-strong);
+
+  --color-accent: var(--cs-accent);
+  --color-accent-hover: var(--cs-accent-hover);
+  --color-accent-active: var(--cs-accent-active);
+  --color-accent-fg: var(--cs-accent-foreground);
+  --color-accent-soft: var(--cs-accent-soft);
+
+  --color-success: var(--cs-success);
+  --color-success-soft: var(--cs-success-soft);
+  --color-success-text: var(--cs-success-text);
+
+  --color-warning: var(--cs-warning);
+  --color-warning-soft: var(--cs-warning-soft);
+  --color-warning-text: var(--cs-warning-text);
+
+  --color-danger: var(--cs-error);
+  --color-danger-soft: var(--cs-error-soft);
+  --color-danger-text: var(--cs-error-text);
+
+  --color-info: var(--cs-info);
+  --color-info-soft: var(--cs-info-soft);
+  --color-info-text: var(--cs-info-text);
+
+  --radius-card: var(--cs-radius-card);
+  --radius-button: var(--cs-radius-button);
+  --radius-input: var(--cs-radius-input);
+  --radius-modal: var(--cs-radius-modal);
+}
+
+@layer base {
   html {
     font-family: var(--font-sans);
+    background-color: var(--cs-bg);
+    color: var(--cs-text-primary);
     scroll-behavior: smooth;
+    font-synthesis-weight: none;
+  }
+
+  body {
+    background-color: var(--cs-bg);
+    color: var(--cs-text-primary);
   }
 
   h1, h2, h3, h4, .font-display {
@@ -26,15 +259,71 @@
   }
 
   :where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--cs-focus-ring);
     outline-offset: 2px;
   }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
+  }
+}
+
+/* Reusable Typography & Layout Helpers */
+.cs-page-title {
+  font-family: var(--font-display);
+  font-size: var(--cs-text-page-size);
+  line-height: var(--cs-text-page-line);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--cs-text-primary);
+  text-wrap: balance;
+}
+
+.cs-section-title {
+  font-family: var(--font-display);
+  font-size: var(--cs-text-section-size);
+  line-height: var(--cs-text-section-line);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--cs-text-primary);
+}
+
+.cs-card-title {
+  font-family: var(--font-display);
+  font-size: var(--cs-text-card-size);
+  line-height: var(--cs-text-card-line);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--cs-text-primary);
+}
+
+.cs-meta {
+  font-size: var(--cs-text-meta-size);
+  line-height: var(--cs-text-meta-line);
+  color: var(--cs-text-secondary);
+}
+
+.cs-container {
+  width: 100%;
+  max-width: var(--cs-content-max-width);
+  margin-inline: auto;
+  padding-inline: var(--cs-page-px);
+}
+
+@media (min-width: 768px) {
+  .cs-container {
+    padding-inline: var(--cs-page-px-md);
+  }
+}
+
+@media (min-width: 1280px) {
+  .cs-container {
+    padding-inline: var(--cs-page-px-lg);
   }
 }
 
@@ -47,20 +336,31 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(142, 142, 147, 0.35);
   border-radius: 3px;
 }
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(142, 142, 147, 0.55);
+}
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(142, 142, 147, 0.28);
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(142, 142, 147, 0.45);
 }
 
 /* Minimal markdown prose styling for script preview */
+.script-prose {
+  font-family: var(--font-sans);
+  color: var(--cs-text-primary);
+}
 .script-prose h1 {
   font-family: var(--font-display);
   font-size: 1.5rem;
   font-weight: 700;
   margin-top: 1.25rem;
   margin-bottom: 0.5rem;
+  letter-spacing: -0.02em;
 }
 .script-prose h2 {
   font-family: var(--font-display);
@@ -68,6 +368,7 @@
   font-weight: 600;
   margin-top: 1.1rem;
   margin-bottom: 0.4rem;
+  letter-spacing: -0.015em;
 }
 .script-prose h3 {
   font-family: var(--font-display);
@@ -95,20 +396,21 @@
   line-height: 1.6;
 }
 .script-prose blockquote {
-  border-left: 2px solid #64748b;
+  border-left: 2px solid var(--cs-border-strong);
   padding-left: 0.9rem;
   margin: 0.75rem 0;
-  opacity: 0.85;
+  color: var(--cs-text-secondary);
   font-style: italic;
 }
 .script-prose code {
   font-family: var(--font-mono);
   font-size: 0.85em;
-  background: rgba(148, 163, 184, 0.16);
+  background: var(--cs-surface-secondary);
+  border: 1px solid var(--cs-border-subtle);
   padding: 0.1rem 0.35rem;
-  border-radius: 4px;
+  border-radius: var(--cs-radius-xs);
 }
 .script-prose hr {
   margin: 1rem 0;
-  border-color: rgba(148, 163, 184, 0.25);
+  border-color: var(--cs-border);
 }
