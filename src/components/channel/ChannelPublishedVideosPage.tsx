@@ -7,7 +7,22 @@ import {
   Table2,
   X,
 } from 'lucide-react';
-import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Select,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { getUploadsCursorStatus, loadMoreChannelUploads } from '@/src/data/youtubeSync';
 import { cn, formatCompactNumber, formatDateShort, isLegacyVideo } from '@/src/lib/utils';
@@ -35,42 +50,40 @@ function readInitialView(): ViewMode {
   }
 }
 
-function formatBadgeClass(format: 'Short' | 'Long' | null): string {
-  if (format === 'Short') {
-    return 'bg-amber-500/12 text-amber-700 dark:text-amber-300';
-  }
-  if (format === 'Long') {
-    return 'bg-blue-500/12 text-blue-700 dark:text-blue-300';
-  }
-  return 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400';
+function getFormatVariant(format: 'Short' | 'Long' | null): 'warning' | 'info' | 'default' {
+  if (format === 'Short') return 'warning';
+  if (format === 'Long') return 'info';
+  return 'default';
 }
 
 function VideosSkeleton({ view }: { view: ViewMode }) {
   if (view === 'table') {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] divide-y divide-slate-100 dark:divide-slate-800/80 animate-pulse" aria-label="Loading published videos">
+      <Card padding="none" className="divide-y divide-line-subtle" aria-label="Loading published videos">
         {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="flex items-center gap-4 px-4 py-3">
-            <div className="w-24 aspect-video rounded-md bg-slate-200 dark:bg-slate-800 shrink-0" />
+            <Skeleton className="w-24 aspect-video rounded-[var(--cs-radius-sm)] shrink-0" />
             <div className="flex-1 space-y-2">
-              <div className="h-3.5 w-2/3 rounded bg-slate-200 dark:bg-slate-800" />
-              <div className="h-3 w-1/4 rounded bg-slate-200 dark:bg-slate-800" />
+              <Skeleton className="h-3.5 w-2/3" />
+              <Skeleton className="h-3 w-1/4" />
             </div>
-            <div className="h-3 w-16 rounded bg-slate-200 dark:bg-slate-800 hidden sm:block" />
+            <Skeleton className="h-3 w-16 hidden sm:block" />
           </div>
         ))}
-      </div>
+      </Card>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-pulse" aria-label="Loading published videos">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" aria-label="Loading published videos">
       {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-3 space-y-2.5">
-          <div className="aspect-video w-full rounded-lg bg-slate-200 dark:bg-slate-800" />
-          <div className="h-3.5 w-11/12 rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
-        </div>
+        <Card key={i} padding="none" className="overflow-hidden">
+          <Skeleton className="aspect-video w-full rounded-none" />
+          <div className="p-3 space-y-2">
+            <Skeleton className="h-3.5 w-11/12" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+        </Card>
       ))}
     </div>
   );
@@ -195,80 +208,53 @@ export function ChannelPublishedVideosPage({
   return (
     <div className="space-y-4">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Grid / Table toggle */}
-          <div className="flex items-center p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70">
-            <button
-              type="button"
-              onClick={() => changeView('grid')}
-              aria-pressed={view === 'grid'}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors',
-                view === 'grid'
-                  ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              )}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Grid
-            </button>
-            <button
-              type="button"
-              onClick={() => changeView('table')}
-              aria-pressed={view === 'table'}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors',
-                view === 'table'
-                  ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              )}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              Table
-            </button>
+          <Tabs<ViewMode>
+            variant="segmented"
+            ariaLabel="Published videos view mode"
+            value={view}
+            onChange={changeView}
+            items={[
+              { value: 'grid', label: 'Grid', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+              { value: 'table', label: 'Table', icon: <Table2 className="w-3.5 h-3.5" /> },
+            ]}
+          />
+
+          <Tabs<FormatFilter>
+            variant="segmented"
+            ariaLabel="Video format filter"
+            value={formatFilter}
+            onChange={setFormatFilter}
+            items={[
+              { value: 'all', label: 'All' },
+              { value: 'Long', label: 'Long' },
+              { value: 'Short', label: 'Short' },
+            ]}
+          />
+
+          <div className="w-44">
+            <Select
+              size="sm"
+              aria-label="Sort videos"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              options={[
+                { value: 'newest', label: 'Newest' },
+                { value: 'oldest', label: 'Oldest' },
+                { value: 'mostViews', label: 'Most views' },
+                { value: 'mostLikes', label: 'Most likes' },
+                { value: 'highestEngagement', label: 'Highest engagement' },
+              ]}
+            />
           </div>
 
-          {/* Format filter */}
-          <div className="flex items-center p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70" role="group" aria-label="Format filter">
-            {(['all', 'Long', 'Short'] as FormatFilter[]).map((fmt) => (
-              <button
-                key={fmt}
-                type="button"
-                onClick={() => setFormatFilter(fmt)}
-                aria-pressed={formatFilter === fmt}
-                className={cn(
-                  'px-2.5 py-1 text-xs font-medium rounded-md transition-colors',
-                  formatFilter === fmt
-                    ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                )}
-              >
-                {fmt === 'all' ? 'All' : fmt}
-              </button>
-            ))}
-          </div>
-
-          {/* Sort selector */}
-          <select
-            aria-label="Sort videos"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-            <option value="mostViews">Most views</option>
-            <option value="mostLikes">Most likes</option>
-            <option value="highestEngagement">Highest engagement</option>
-          </select>
-
-          <label className="inline-flex items-center gap-2 h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap">
+          <label className="inline-flex items-center gap-2 h-[var(--cs-control-sm)] px-3 rounded-[var(--cs-radius-input)] border border-line bg-surface text-xs font-medium text-fg-secondary hover:text-fg hover:border-line-strong cursor-pointer select-none whitespace-nowrap transition-colors">
             <input
               type="checkbox"
               checked={excludeLegacy}
               onChange={(e) => setExcludeLegacy(e.target.checked)}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              className="rounded border-line accent-[var(--cs-accent)]"
             />
             Exclude legacy{legacyCount > 0 ? ` (${legacyCount})` : ''}
           </label>
@@ -277,20 +263,20 @@ export function ChannelPublishedVideosPage({
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 text-blue-700 dark:text-blue-300 px-2 py-1 text-xs font-medium hover:bg-blue-500/20"
+              className="inline-flex items-center gap-1 rounded-[var(--cs-radius-sm)] border border-[var(--cs-info-border)] bg-info-soft text-info-text px-2 py-1 text-xs font-medium hover:opacity-85 transition-opacity"
             >
               Search: “{searchQuery.trim()}”
-              <X className="w-3 h-3" />
+              <X className="w-3 h-3" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+        <span className="font-mono text-xs tabular-nums text-fg-secondary shrink-0">
           {visibleVideos.length} of {publishedVideos.length} video{publishedVideos.length === 1 ? '' : 's'}
         </span>
       </div>
 
-      <p className="text-xs text-slate-500 dark:text-slate-400">
+      <p className="text-xs text-fg-muted">
         Format labels (Short ≤ 3:00, Long &gt; 3:00) are approximate because the YouTube Data API does not flag Shorts.
       </p>
 
@@ -331,19 +317,21 @@ export function ChannelPublishedVideosPage({
             const thumb = getVideoThumbnailUrl(video);
             const duration = formatVideoDuration(video.duration);
             const fmt = getVideoFormat(video.duration);
-            const views = video.performance?.views ?? 0;
-            const likes = video.performance?.likes ?? 0;
-            const comments = video.performance?.comments ?? 0;
+            const hasPerf = Boolean(video.performance);
+            const views = video.performance?.views;
+            const likes = video.performance?.likes;
+            const comments = video.performance?.comments;
             const eng = getVideoEngagementPct(video);
             const published = video.publishedAt || video.publishAt;
 
             return (
-              <div
+              <Card
                 key={video.id}
-                className="group rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden flex flex-col hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+                padding="none"
+                className="group overflow-hidden flex flex-col hover:border-line-strong transition-colors"
               >
                 <a
-                  href={ytHref || `/video/${video.id}`}
+                  href={ytHref || `/channel/${channel.id}/ideas/${video.id}`}
                   target={ytHref ? '_blank' : undefined}
                   rel={ytHref ? 'noopener noreferrer' : undefined}
                   onClick={
@@ -351,12 +339,12 @@ export function ChannelPublishedVideosPage({
                       ? undefined
                       : (e) => {
                           e.preventDefault();
-                          navigate(`/video/${video.id}`);
+                          navigate(`/channel/${channel.id}/ideas/${video.id}`);
                         }
                   }
-                  className="block flex-1 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500"
+                  className="block flex-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--cs-focus-ring)]"
                 >
-                  <div className="relative aspect-video w-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div className="relative aspect-video w-full bg-surface-secondary overflow-hidden border-b border-line-subtle">
                     {thumb ? (
                       <img
                         src={thumb}
@@ -366,179 +354,182 @@ export function ChannelPublishedVideosPage({
                         className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400">
-                        <ExternalLink className="w-5 h-5" />
+                      <div className="w-full h-full flex items-center justify-center text-fg-muted">
+                        <ExternalLink className="w-5 h-5" aria-hidden="true" />
                       </div>
                     )}
                     {duration && (
-                      <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-mono tabular-nums font-medium text-white leading-none">
+                      <span className="absolute bottom-1.5 right-1.5 rounded-[var(--cs-radius-xs)] bg-black/80 px-1.5 py-0.5 font-mono text-[11px] tabular-nums font-medium text-white leading-none">
                         {duration}
                       </span>
                     )}
                   </div>
 
                   <div className="p-3 space-y-1.5">
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                    <h3 className="text-sm font-semibold text-fg leading-snug line-clamp-2 group-hover:text-accent transition-colors">
                       {video.title}
                     </h3>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs tabular-nums text-fg-secondary">
                       <span>{formatDateShort(published)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatCompactNumber(views)} views</span>
+                      {typeof views === 'number' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatCompactNumber(views)} views</span>
+                        </>
+                      )}
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center justify-between gap-2 pt-0.5 font-mono text-[11px] tabular-nums text-fg-muted">
                       <span>
-                        {formatCompactNumber(likes)} likes · {formatCompactNumber(comments)} cmt
+                        {hasPerf
+                          ? `${formatCompactNumber(likes ?? 0)} likes · ${formatCompactNumber(comments ?? 0)} cmt`
+                          : 'No stats yet'}
                       </span>
                       <span>{eng !== null ? `${eng.toFixed(1)}%` : '—'}</span>
                     </div>
                   </div>
                 </a>
 
-                <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
-                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-medium', formatBadgeClass(fmt))}>
+                <div className="px-3 py-2 border-t border-line-subtle flex items-center justify-between gap-2 bg-surface-secondary/35">
+                  <Badge variant={getFormatVariant(fmt)} size="sm">
                     {fmt || '—'}
-                  </span>
+                  </Badge>
                   <Link
-                    to={`/video/${video.id}`}
-                    className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
+                    to={`/channel/${channel.id}/ideas/${video.id}`}
+                    className="text-xs font-medium text-fg-secondary hover:text-accent transition-colors whitespace-nowrap"
                   >
                     Open in studio
                   </Link>
                 </div>
-              </div>
+              </Card>
             );
           })}
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-              <tr>
-                <th className="text-left font-medium px-4 py-2.5 w-28">Thumbnail</th>
-                <th className="text-left font-medium px-4 py-2.5">Title</th>
-                <th className="text-left font-medium px-4 py-2.5 whitespace-nowrap">Published</th>
-                <th className="text-right font-medium px-4 py-2.5">Views</th>
-                <th className="text-right font-medium px-4 py-2.5">Likes</th>
-                <th className="text-right font-medium px-4 py-2.5">Comments</th>
-                <th className="text-right font-medium px-4 py-2.5 whitespace-nowrap">Engagement %</th>
-                <th className="text-right font-medium px-4 py-2.5">Duration</th>
-                <th className="text-left font-medium px-4 py-2.5">Format</th>
-                <th className="text-right font-medium px-4 py-2.5 whitespace-nowrap">Studio</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {visibleVideos.map((video) => {
-                const ytHref = getVideoYouTubeHref(video);
-                const thumb = getVideoThumbnailUrl(video);
-                const duration = formatVideoDuration(video.duration);
-                const fmt = getVideoFormat(video.duration);
-                const views = video.performance?.views ?? 0;
-                const likes = video.performance?.likes ?? 0;
-                const comments = video.performance?.comments ?? 0;
-                const eng = getVideoEngagementPct(video);
-                const published = video.publishedAt || video.publishAt;
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-28">Thumbnail</TableHead>
+              <TableHead>Title</TableHead>
+              <TableHead>Published</TableHead>
+              <TableHead align="right">Views</TableHead>
+              <TableHead align="right">Likes</TableHead>
+              <TableHead align="right">Comments</TableHead>
+              <TableHead align="right">Engagement</TableHead>
+              <TableHead align="right">Duration</TableHead>
+              <TableHead>Format</TableHead>
+              <TableHead align="right">Studio</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visibleVideos.map((video) => {
+              const ytHref = getVideoYouTubeHref(video);
+              const thumb = getVideoThumbnailUrl(video);
+              const duration = formatVideoDuration(video.duration);
+              const fmt = getVideoFormat(video.duration);
+              const hasPerf = Boolean(video.performance);
+              const views = video.performance?.views;
+              const likes = video.performance?.likes;
+              const comments = video.performance?.comments;
+              const eng = getVideoEngagementPct(video);
+              const published = video.publishedAt || video.publishAt;
 
-                return (
-                  <tr
-                    key={video.id}
-                    onClick={() => {
-                      if (ytHref) openInNewTab(ytHref);
-                      else navigate(`/video/${video.id}`);
-                    }}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
-                  >
-                    <td className="px-4 py-2.5">
-                      <div className="w-24 aspect-video rounded-md overflow-hidden bg-slate-200 dark:bg-slate-800">
-                        {thumb ? (
-                          <img
-                            src={thumb}
-                            alt=""
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-slate-400">
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-2.5 max-w-xs">
-                      {ytHref ? (
-                        <a
-                          href={ytHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="font-medium text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 line-clamp-2"
-                        >
-                          {video.title}
-                        </a>
+              return (
+                <TableRow
+                  key={video.id}
+                  interactive
+                  onClick={() => {
+                    if (ytHref) openInNewTab(ytHref);
+                    else navigate(`/channel/${channel.id}/ideas/${video.id}`);
+                  }}
+                >
+                  <TableCell>
+                    <div className="w-24 aspect-video rounded-[var(--cs-radius-sm)] overflow-hidden bg-surface-secondary border border-line-subtle">
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt=""
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
-                        <span className="font-medium text-slate-900 dark:text-slate-100 line-clamp-2">
-                          {video.title}
-                        </span>
+                        <div className="w-full h-full flex items-center justify-center text-fg-muted">
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        </div>
                       )}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                      {formatDateShort(published)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                      {formatCompactNumber(views)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                      {formatCompactNumber(likes)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                      {formatCompactNumber(comments)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                      {eng !== null ? `${eng.toFixed(2)}%` : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                      {duration || '—'}
-                    </td>
-                    <td className="px-4 py-2.5 whitespace-nowrap">
-                      <span className={cn('px-2 py-0.5 rounded text-[11px] font-medium', formatBadgeClass(fmt))}>
-                        {fmt || '—'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                      <Link
-                        to={`/video/${video.id}`}
+                    </div>
+                  </TableCell>
+                  <TableCell className="max-w-xs">
+                    {ytHref ? (
+                      <a
+                        href={ytHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                        className="font-medium text-fg hover:text-accent line-clamp-2 transition-colors"
                       >
-                        Open in studio
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                        {video.title}
+                      </a>
+                    ) : (
+                      <span className="font-medium text-fg line-clamp-2">{video.title}</span>
+                    )}
+                  </TableCell>
+                  <TableCell mono muted className="whitespace-nowrap">
+                    {formatDateShort(published)}
+                  </TableCell>
+                  <TableCell align="right" mono>
+                    {typeof views === 'number' ? formatCompactNumber(views) : '—'}
+                  </TableCell>
+                  <TableCell align="right" mono muted>
+                    {hasPerf ? formatCompactNumber(likes ?? 0) : '—'}
+                  </TableCell>
+                  <TableCell align="right" mono muted>
+                    {hasPerf ? formatCompactNumber(comments ?? 0) : '—'}
+                  </TableCell>
+                  <TableCell align="right" mono muted>
+                    {eng !== null ? `${eng.toFixed(2)}%` : '—'}
+                  </TableCell>
+                  <TableCell align="right" mono muted className="whitespace-nowrap">
+                    {duration || '—'}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <Badge variant={getFormatVariant(fmt)} size="sm">
+                      {fmt || '—'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell align="right" className="whitespace-nowrap">
+                    <Link
+                      to={`/channel/${channel.id}/ideas/${video.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-xs font-medium text-fg-secondary hover:text-accent transition-colors"
+                    >
+                      Open in studio
+                    </Link>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
 
       {/* Pagination button */}
       {canLoadFromYouTube && publishedVideos.length > 0 && (
         <div className="flex items-center justify-center pt-2">
           {exhausted ? (
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-fg-muted">
               All uploads loaded from YouTube.
             </span>
           ) : (
-            <button
-              type="button"
-              disabled={loadingMore}
+            <Button
+              variant="outline"
+              size="sm"
+              loading={loadingMore}
+              leftIcon={<Download className={cn('w-3.5 h-3.5', loadingMore && 'animate-bounce')} aria-hidden="true" />}
               onClick={() => void handleLoadMore()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 disabled:opacity-50 transition-colors"
             >
-              <Download className={cn('w-3.5 h-3.5', loadingMore && 'animate-bounce')} />
               {loadingMore ? 'Loading from YouTube…' : 'Load more from YouTube'}
-            </button>
+            </Button>
           )}
         </div>
       )}

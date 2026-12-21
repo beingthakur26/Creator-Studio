@@ -10,7 +10,17 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Input,
+  Select,
+  Skeleton,
+  Tabs,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { thumbnailRepo } from '@/src/data/repositories';
 import { IDEA_STAGES, PRIORITY_OPTIONS } from '@/src/lib/constants';
@@ -38,64 +48,47 @@ function readInitialView(): IdeasViewMode {
   }
 }
 
-function getPriorityBadge(priority: PriorityLevel): { label: string; className: string } {
-  if (priority === 'high') {
-    return {
-      label: 'High',
-      className: 'bg-red-500/12 text-red-700 dark:text-red-300',
-    };
-  }
-  if (priority === 'low') {
-    return {
-      label: 'Low',
-      className: 'bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
-    };
-  }
-  return {
-    label: 'Med',
-    className: 'bg-amber-500/12 text-amber-700 dark:text-amber-300',
-  };
+function getPriorityVariant(priority: PriorityLevel): 'error' | 'warning' | 'default' {
+  if (priority === 'high') return 'error';
+  if (priority === 'med') return 'warning';
+  return 'default';
 }
 
-function getStageBadgeClass(stage: PipelineStage): string {
-  if (stage === 'Scheduled' || stage === 'Ready') {
-    return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+function getPriorityLabel(priority: PriorityLevel): string {
+  if (priority === 'high') return 'High';
+  if (priority === 'low') return 'Low';
+  return 'Med';
+}
+
+function getStageVariant(stage: PipelineStage): 'success' | 'warning' | 'info' | 'default' {
+  if (stage === 'Scheduled' || stage === 'Ready') return 'success';
+  if (stage === 'Editing' || stage === 'Production') return 'warning';
+  if (stage === 'Scripting' || stage === 'Script Done' || stage === 'Researching' || stage === 'Approved') {
+    return 'info';
   }
-  if (stage === 'Editing' || stage === 'Production') {
-    return 'bg-violet-500/12 text-violet-700 dark:text-violet-300';
-  }
-  if (stage === 'Scripting' || stage === 'Script Done' || stage === 'Researching') {
-    return 'bg-blue-500/12 text-blue-700 dark:text-blue-300';
-  }
-  if (stage === 'Approved') {
-    return 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300';
-  }
-  return 'bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+  return 'default';
 }
 
 function IdeasSkeleton() {
   return (
     <div
-      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-pulse"
+      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
       aria-busy="true"
       aria-label="Loading ideas"
     >
       {Array.from({ length: 8 }).map((_, i) => (
-        <div
-          key={i}
-          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden"
-        >
-          <div className="aspect-video w-full bg-slate-200 dark:bg-slate-800" />
+        <Card key={i} padding="none" className="overflow-hidden">
+          <Skeleton className="aspect-video w-full rounded-none" />
           <div className="p-3.5 space-y-2.5">
-            <div className="h-4 w-11/12 rounded bg-slate-200 dark:bg-slate-800" />
-            <div className="h-3 w-full rounded bg-slate-200 dark:bg-slate-800" />
-            <div className="h-3 w-3/4 rounded bg-slate-200 dark:bg-slate-800" />
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-3/4" />
             <div className="flex gap-2 pt-1">
-              <div className="h-5 w-16 rounded bg-slate-200 dark:bg-slate-800" />
-              <div className="h-5 w-12 rounded bg-slate-200 dark:bg-slate-800" />
+              <Skeleton className="h-5 w-16" />
+              <Skeleton className="h-5 w-12" />
             </div>
           </div>
-        </div>
+        </Card>
       ))}
     </div>
   );
@@ -112,7 +105,6 @@ function IdeaCard({
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   const safeThumb = thumbnailUrl && isValidSafeUrl(thumbnailUrl) && !imgFailed ? thumbnailUrl : '';
-  const priority = getPriorityBadge(video.priority);
 
   const steps = [
     { key: 'script', label: 'Script', done: Boolean(video.checklist.scriptDone) },
@@ -133,11 +125,10 @@ function IdeaCard({
   return (
     <Link
       to={`/channel/${video.channelId}/ideas/${video.id}`}
-      className="group rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden flex flex-col hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500"
+      className="group rounded-[var(--cs-radius-card)] border border-line bg-surface overflow-hidden flex flex-col hover:border-line-strong hover:bg-surface-elevated transition-[background-color,border-color] duration-[var(--cs-duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cs-focus-ring)]"
     >
-      {/* Thumbnail preview or colored header */}
       {safeThumb ? (
-        <div className="relative aspect-video w-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+        <div className="relative aspect-video w-full bg-surface-secondary overflow-hidden border-b border-line-subtle">
           <img
             src={safeThumb}
             alt={video.title}
@@ -147,34 +138,38 @@ function IdeaCard({
             className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
           />
           {video.format && (
-            <span className="absolute top-2 left-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white">
+            <span className="absolute top-2 left-2 rounded-[var(--cs-radius-xs)] bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide text-white">
               {video.format}
             </span>
           )}
           {typeof video.score === 'number' && (
-            <span className="absolute top-2 right-2 inline-flex items-center gap-0.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-mono font-medium text-amber-300">
-              <Star className="w-2.5 h-2.5 fill-current" />
+            <span className="absolute top-2 right-2 inline-flex items-center gap-0.5 rounded-[var(--cs-radius-xs)] bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white">
+              <Star className="w-2.5 h-2.5 fill-current text-warning" aria-hidden="true" />
               {video.score}
             </span>
           )}
         </div>
       ) : (
         <div
-          className="h-14 w-full px-3 flex items-center justify-between relative overflow-hidden"
+          className="h-11 w-full px-3.5 flex items-center justify-between border-b border-line-subtle bg-surface-secondary/70"
           style={{
-            background: `linear-gradient(135deg, ${channelColor}, ${channelColor}CC)`,
+            borderTop: `2px solid ${channelColor || '#FF0033'}`,
           }}
         >
           <div className="flex items-center gap-1.5">
-            {video.format && (
-              <span className="rounded bg-white/20 backdrop-blur-sm px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white">
+            {video.format ? (
+              <span className="font-mono text-[10px] font-medium uppercase tracking-wide text-fg-secondary">
                 {video.format}
+              </span>
+            ) : (
+              <span className="font-mono text-[10px] uppercase tracking-wide text-fg-muted">
+                Idea
               </span>
             )}
           </div>
           {typeof video.score === 'number' && (
-            <span className="inline-flex items-center gap-0.5 rounded bg-black/25 backdrop-blur-sm px-1.5 py-0.5 text-[10px] font-mono font-medium text-white">
-              <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-fg-secondary">
+              <Star className="w-3 h-3 fill-current text-warning" aria-hidden="true" />
               {video.score}/5
             </span>
           )}
@@ -182,57 +177,56 @@ function IdeaCard({
       )}
 
       <div className="p-3.5 flex-1 flex flex-col gap-2">
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+        <h3 className="text-sm font-semibold text-fg leading-snug line-clamp-2 group-hover:text-accent transition-colors">
           {video.title}
         </h3>
 
-        {video.summary ? (
-          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+        {video.summary && (
+          <p className="text-xs text-fg-secondary leading-relaxed line-clamp-2">
             {video.summary}
           </p>
-        ) : null}
+        )}
 
-        {video.hook ? (
-          <p className="text-xs text-slate-500 dark:text-slate-400 italic truncate">
+        {video.hook && (
+          <p className="text-xs text-fg-muted italic truncate">
             {video.hook}
           </p>
-        ) : null}
+        )}
 
         <div className="mt-auto pt-2 space-y-2.5">
-          {/* Badges & planned date */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={cn('px-1.5 py-0.5 rounded text-[11px] font-medium', getStageBadgeClass(video.stage))}>
+            <Badge variant={getStageVariant(video.stage)} size="sm">
               {video.stage}
-            </span>
-            <span className={cn('px-1.5 py-0.5 rounded text-[11px] font-medium', priority.className)}>
-              {priority.label}
-            </span>
+            </Badge>
+            <Badge variant={getPriorityVariant(video.priority)} size="sm">
+              {getPriorityLabel(video.priority)}
+            </Badge>
             {video.pillar && (
-              <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 truncate max-w-[140px]" title={video.pillar}>
+              <Badge variant="default" size="sm" className="max-w-[130px] truncate" title={video.pillar}>
                 {video.pillar}
-              </span>
+              </Badge>
             )}
             {video.publishAt && (
-              <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                <Calendar className="w-3 h-3" />
+              <span className="ml-auto inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-fg-secondary">
+                <Calendar className="w-3 h-3" aria-hidden="true" />
                 {formatDateShort(video.publishAt)}
               </span>
             )}
           </div>
 
           {/* Compact checklist progress row */}
-          <div className="grid grid-cols-4 gap-1 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="grid grid-cols-4 gap-1 pt-2 border-t border-line-subtle">
             {steps.map((step) => (
               <div
                 key={step.key}
                 className={cn(
-                  'flex items-center justify-center gap-1 rounded py-1 text-[10px] font-medium',
+                  'flex items-center justify-center gap-0.5 rounded-[var(--cs-radius-xs)] py-1 text-[10px] font-medium border',
                   step.done
-                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500'
+                    ? 'bg-success-soft text-success-text border-[var(--cs-success-border)]'
+                    : 'bg-surface-secondary text-fg-muted border-transparent'
                 )}
               >
-                {step.done && <Check className="w-2.5 h-2.5 shrink-0" />}
+                {step.done && <Check className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />}
                 <span className="truncate">{step.label}</span>
               </div>
             ))}
@@ -290,7 +284,7 @@ export function ChannelIdeasPage({
         setChosenThumbs(map);
       })
       .catch(() => {
-        // Non-blocking: fall back to video.thumbnailUrl or colored header
+        // Non-blocking: fall back to video.thumbnailUrl or neutral header
       });
     return () => {
       active = false;
@@ -370,143 +364,119 @@ export function ChannelIdeasPage({
   return (
     <div className="space-y-4">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Cards / Board toggle */}
-          <div className="flex items-center p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70">
-            <button
-              type="button"
-              onClick={() => changeView('cards')}
-              aria-pressed={view === 'cards'}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap',
-                view === 'cards'
-                  ? 'bg-white dark:bg-[#13161C] text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              )}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Cards
-            </button>
-            <button
-              type="button"
-              onClick={() => changeView('board')}
-              aria-pressed={view === 'board'}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap',
-                view === 'board'
-                  ? 'bg-white dark:bg-[#13161C] text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              )}
-            >
-              <Columns3 className="w-3.5 h-3.5" />
-              Board
-            </button>
-          </div>
+          <Tabs<IdeasViewMode>
+            variant="segmented"
+            ariaLabel="Ideas view mode"
+            value={view}
+            onChange={changeView}
+            items={[
+              { value: 'cards', label: 'Cards', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+              { value: 'board', label: 'Board', icon: <Columns3 className="w-3.5 h-3.5" /> },
+            ]}
+          />
 
-          {/* Scoped search */}
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
+          <div className="w-44 sm:w-52">
+            <Input
               type="search"
+              size="sm"
               aria-label="Search ideas in this channel"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search ideas…"
-              className="h-9 pl-8 pr-7 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] text-xs w-44 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              leftAddon={<Search className="w-3.5 h-3.5" />}
+              rightAddon={
+                searchQuery ? (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchQuery('')}
+                    className="text-fg-muted hover:text-fg"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                ) : undefined
+              }
             />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchQuery('')}
-                className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 absolute right-2 top-1/2 -translate-y-1/2"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
           </div>
 
-          {/* Stage filter */}
-          <select
-            aria-label="Filter by stage"
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="all">All stages</option>
-            {IDEA_STAGES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+          <div className="w-36">
+            <Select
+              size="sm"
+              aria-label="Filter by stage"
+              value={stageFilter}
+              onChange={(e) => setStageFilter(e.target.value)}
+              options={[
+                { value: 'all', label: 'All stages' },
+                ...IDEA_STAGES.map((s) => ({ value: s, label: s })),
+              ]}
+            />
+          </div>
 
-          {/* Priority filter */}
-          <select
-            aria-label="Filter by priority"
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="all">All priorities</option>
-            {PRIORITY_OPTIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          <div className="w-36">
+            <Select
+              size="sm"
+              aria-label="Filter by priority"
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              options={[
+                { value: 'all', label: 'All priorities' },
+                ...PRIORITY_OPTIONS.map((p) => ({ value: p.value, label: p.label })),
+              ]}
+            />
+          </div>
 
-          {/* Format filter */}
-          <select
-            aria-label="Filter by format"
-            value={formatFilter}
-            onChange={(e) => setFormatFilter(e.target.value)}
-            className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="all">All formats</option>
-            <option value="long">Long</option>
-            <option value="short">Short</option>
-          </select>
+          <div className="w-32">
+            <Select
+              size="sm"
+              aria-label="Filter by format"
+              value={formatFilter}
+              onChange={(e) => setFormatFilter(e.target.value)}
+              options={[
+                { value: 'all', label: 'All formats' },
+                { value: 'long', label: 'Long' },
+                { value: 'short', label: 'Short' },
+              ]}
+            />
+          </div>
 
-          {/* Sort */}
-          <select
-            aria-label="Sort ideas"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as IdeasSortOption)}
-            className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="newest">Newest</option>
-            <option value="priority">Priority</option>
-            <option value="plannedDate">Planned date</option>
-            <option value="score">Score</option>
-          </select>
+          <div className="w-36">
+            <Select
+              size="sm"
+              aria-label="Sort ideas"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as IdeasSortOption)}
+              options={[
+                { value: 'newest', label: 'Newest' },
+                { value: 'priority', label: 'Priority' },
+                { value: 'plannedDate', label: 'Planned date' },
+                { value: 'score', label: 'Score' },
+              ]}
+            />
+          </div>
 
           {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline px-1.5"
-            >
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
               Clear
-            </button>
+            </Button>
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
           {ideas.length > 0 && (
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="font-mono text-xs tabular-nums text-fg-secondary">
               {visibleIdeas.length} of {ideas.length}
             </span>
           )}
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
             onClick={() => setNewIdeaOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
             New idea
-          </button>
+          </Button>
         </div>
       </div>
 

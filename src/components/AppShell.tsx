@@ -356,9 +356,25 @@ export function AppShell({ children }: { children: ReactNode }) {
                 />
                 {!collapsed && (
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13.5px] font-semibold text-fg truncate leading-snug">
-                      {activeChannel?.name || 'Channel'}
-                    </p>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="text-[13.5px] font-semibold text-fg truncate leading-snug">
+                        {activeChannel?.name || 'Channel'}
+                      </p>
+                      {activeChannel?.status && (
+                        <span
+                          title={`Status: ${activeChannel.status}`}
+                          aria-label={`Status: ${activeChannel.status}`}
+                          className={cn(
+                            'w-2 h-2 rounded-full shrink-0',
+                            activeChannel.status === 'active'
+                              ? 'bg-success'
+                              : activeChannel.status === 'paused'
+                              ? 'bg-warning'
+                              : 'bg-fg-muted'
+                          )}
+                        />
+                      )}
+                    </div>
                     {activeChannel?.handle && (
                       <p className="font-mono text-[11px] text-fg-secondary truncate mt-0.5">
                         {activeChannel.handle}

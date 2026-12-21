@@ -15,10 +15,18 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   AiBadge,
+  Badge,
+  Button,
+  Card,
   ChannelAvatar,
+  ConfirmationDialog,
   EmptyState,
   ErrorBanner,
+  IconButton,
+  Input,
   Modal,
+  SectionHeader,
+  Skeleton,
 } from '@/src/components/ui/Primitives';
 import {
   addCompetitorFromYouTube,
@@ -62,8 +70,8 @@ function CompetitorVideoThumb({ src, title }: { src?: string; title: string }) {
 
   if (!src || failed) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-slate-100 dark:bg-slate-800/80 text-slate-400">
-        <Play className="w-6 h-6" />
+      <div className="w-full h-full flex items-center justify-center bg-surface-secondary text-fg-muted">
+        <Play className="w-6 h-6" aria-hidden="true" />
       </div>
     );
   }
@@ -81,40 +89,36 @@ function CompetitorVideoThumb({ src, title }: { src?: string; title: string }) {
 
 function CompetitorCardSkeleton() {
   return (
-    <div
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4 animate-pulse"
-      aria-busy="true"
-      aria-label="Loading competitor"
-    >
+    <Card padding="md" className="space-y-4" aria-busy="true" aria-label="Loading competitor">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0" />
+          <Skeleton className="w-10 h-10 rounded-[var(--cs-radius-button)] shrink-0" />
           <div className="space-y-2">
-            <div className="h-4 w-44 rounded bg-slate-200 dark:bg-slate-800" />
-            <div className="h-3 w-64 rounded bg-slate-200/80 dark:bg-slate-800/70" />
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-3 w-64" />
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="h-8 w-28 rounded-lg bg-slate-200 dark:bg-slate-800" />
-          <div className="h-8 w-20 rounded-lg bg-slate-200 dark:bg-slate-800" />
+          <Skeleton className="h-8 w-28" />
+          <Skeleton className="h-8 w-20" />
         </div>
       </div>
       <div className="flex gap-3.5 overflow-hidden">
         {Array.from({ length: 4 }).map((_, i) => (
           <div
             key={i}
-            className="w-[272px] shrink-0 rounded-xl border border-slate-200/70 dark:border-slate-800/70 overflow-hidden"
+            className="w-[272px] shrink-0 rounded-[var(--cs-radius-card)] border border-line overflow-hidden"
           >
-            <div className="aspect-video bg-slate-200 dark:bg-slate-800" />
+            <Skeleton className="aspect-video rounded-none" />
             <div className="p-3 space-y-2">
-              <div className="h-3.5 w-full rounded bg-slate-200 dark:bg-slate-800" />
-              <div className="h-3.5 w-3/4 rounded bg-slate-200/80 dark:bg-slate-800/70" />
-              <div className="h-3 w-1/2 rounded bg-slate-200/70 dark:bg-slate-800/60" />
+              <Skeleton className="h-3.5 w-full" />
+              <Skeleton className="h-3.5 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
             </div>
           </div>
         ))}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -404,52 +408,46 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
 
   return (
     <div className="space-y-5">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Competitors
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Top {COMPETITOR_TOP_VIDEO_COUNT} outlier videos per channel via{' '}
-            <span className="font-mono">channels.list</span> + uploads playlist (never{' '}
-            <span className="font-mono">search.list</span>).
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {scoped.length > 0 && (
-            <button
-              type="button"
-              disabled={refreshingAll}
-              onClick={() => setRefreshAllModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#13161C] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+      <SectionHeader
+        title="Tracked competitors"
+        description={`Top ${COMPETITOR_TOP_VIDEO_COUNT} outlier videos per channel via channels.list + uploads playlist (never search.list).`}
+        actions={
+          <>
+            {scoped.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                loading={refreshingAll}
+                leftIcon={<RefreshCw className={cn('w-3.5 h-3.5', refreshingAll && 'animate-spin')} aria-hidden="true" />}
+                onClick={() => setRefreshAllModalOpen(true)}
+              >
+                Refresh all ({estimatedAllUnits} units)
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+              onClick={openAddModal}
             >
-              <RefreshCw className={cn('w-3.5 h-3.5', refreshingAll && 'animate-spin')} />
-              Refresh all ({estimatedAllUnits} units)
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add competitor
-          </button>
-        </div>
-      </div>
+              Add competitor
+            </Button>
+          </>
+        }
+      />
 
-      {/* Missing API key warning */}
       {!ytStatus.apiKeyConfigured && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-[var(--cs-radius-button)] border border-[var(--cs-warning-border)] bg-warning-soft px-4 py-3 text-xs text-warning-text"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{ytStatus.message}</span>
         </div>
       )}
 
       {pageError && <ErrorBanner message={pageError} />}
 
-      {/* Content */}
       {loading && scoped.length === 0 ? (
         <div className="space-y-4">
           <CompetitorCardSkeleton />
@@ -470,47 +468,42 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
             const safeChannelUrl = isValidSafeUrl(comp.url) ? comp.url : '';
 
             return (
-              <section
-                key={comp.id}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 sm:p-5 space-y-4"
-              >
-                {/* Full-width Card Header */}
+              <Card key={comp.id} padding="md" className="space-y-4">
+                {/* Competitor Header */}
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <ChannelAvatar
                       src={comp.avatarUrl}
                       name={comp.name}
-                      color="#2563EB"
+                      color="#242424"
                       size="md"
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-baseline gap-2">
-                        <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          {comp.name}
-                        </h3>
+                        <h3 className="cs-card-title truncate">{comp.name}</h3>
                         {comp.handle && (
-                          <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          <span className="font-mono text-xs text-fg-secondary truncate">
                             {comp.handle}
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
-                        <span>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-fg-secondary">
+                        <span className="font-mono tabular-nums text-fg">
                           {formatSubscriberCount(comp.subscriberCount, comp.hiddenSubscriberCount)}{' '}
-                          <span className="font-sans text-slate-400">subs</span>
+                          <span className="font-sans text-fg-muted">subs</span>
                         </span>
-                        <span className="text-slate-300 dark:text-slate-700">·</span>
-                        <span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums text-fg">
                           {formatCompactNumber(comp.totalViews ?? 0)}{' '}
-                          <span className="font-sans text-slate-400">total views</span>
+                          <span className="font-sans text-fg-muted">total views</span>
                         </span>
-                        <span className="text-slate-300 dark:text-slate-700">·</span>
-                        <span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums text-fg">
                           {formatCompactNumber(comp.medianViews)}{' '}
-                          <span className="font-sans text-slate-400">median</span>
+                          <span className="font-sans text-fg-muted">median</span>
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                      <p className="mt-1 font-mono text-[11px] tabular-nums text-fg-muted">
                         Last checked:{' '}
                         {comp.lastCheckedAt
                           ? `${formatRelativeAge(comp.lastCheckedAt)} (${formatDateTime(comp.lastCheckedAt)})`
@@ -525,53 +518,53 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
                         href={safeChannelUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 h-[var(--cs-control-sm)] px-3 rounded-[var(--cs-radius-button)] border border-line bg-surface text-xs font-medium text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors whitespace-nowrap"
                       >
                         Open on YouTube
-                        <ExternalLink className="w-3 h-3" />
+                        <ExternalLink className="w-3 h-3 text-fg-secondary" aria-hidden="true" />
                       </a>
                     )}
-                    <button
-                      type="button"
-                      disabled={isRefreshing || refreshingAll}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={isRefreshing}
+                      disabled={refreshingAll}
+                      leftIcon={<RefreshCw className={cn('w-3.5 h-3.5', isRefreshing && 'animate-spin')} aria-hidden="true" />}
                       onClick={() => void handleRefreshOne(comp)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
                     >
-                      <RefreshCw className={cn('w-3.5 h-3.5', isRefreshing && 'animate-spin')} />
                       {isRefreshing ? 'Refreshing…' : 'Refresh'}
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <IconButton
+                      label={`Remove ${comp.name}`}
+                      variant="outline"
+                      size="sm"
                       onClick={() => setRemoveTarget(comp)}
-                      aria-label={`Remove ${comp.name}`}
-                      title={`Remove ${comp.name}`}
-                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 dark:hover:text-red-400 dark:hover:border-red-900/60 dark:hover:bg-red-950/30 transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      className="hover:text-danger-text hover:border-[var(--cs-error-border)] hover:bg-danger-soft"
+                      icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                    />
                   </div>
                 </div>
 
-                {/* Horizontally Scrollable Top 8 Videos Row */}
+                {/* Top Outlier Videos Row */}
                 {isRefreshing && topVideos.length === 0 ? (
-                  <div className="flex gap-3.5 overflow-x-auto pb-2 animate-pulse">
+                  <div className="flex gap-3.5 overflow-x-auto pb-2">
                     {Array.from({ length: 4 }).map((_, i) => (
                       <div
                         key={i}
-                        className="w-[272px] shrink-0 rounded-xl border border-slate-200/70 dark:border-slate-800/70 overflow-hidden"
+                        className="w-[272px] shrink-0 rounded-[var(--cs-radius-card)] border border-line overflow-hidden"
                       >
-                        <div className="aspect-video bg-slate-200 dark:bg-slate-800" />
+                        <Skeleton className="aspect-video rounded-none" />
                         <div className="p-3 space-y-2">
-                          <div className="h-3.5 w-full rounded bg-slate-200 dark:bg-slate-800" />
-                          <div className="h-3 w-2/3 rounded bg-slate-200/80 dark:bg-slate-800/70" />
+                          <Skeleton className="h-3.5 w-full" />
+                          <Skeleton className="h-3 w-2/3" />
                         </div>
                       </div>
                     ))}
                   </div>
                 ) : topVideos.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0B0D11]/50 px-4 py-6 text-center">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      No videos analyzed yet. Click <span className="font-medium text-slate-700 dark:text-slate-200">Refresh</span> to fetch the latest 50 uploads and rank the top {COMPETITOR_TOP_VIDEO_COUNT} outliers (~3 quota units).
+                  <div className="rounded-[var(--cs-radius-button)] border border-dashed border-line-strong bg-surface-secondary/40 px-4 py-6 text-center">
+                    <p className="text-xs text-fg-secondary">
+                      No videos analyzed yet. Click <span className="font-medium text-fg">Refresh</span> to fetch the latest 50 uploads and rank the top {COMPETITOR_TOP_VIDEO_COUNT} outliers (~3 quota units).
                     </p>
                   </div>
                 ) : (
@@ -590,38 +583,38 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
 
                       const mediaBlock = (
                         <>
-                          <div className="relative aspect-video w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+                          <div className="relative aspect-video w-full overflow-hidden bg-surface-secondary border-b border-line-subtle">
                             <CompetitorVideoThumb src={v.thumbnailUrl} title={v.title} />
                             <div className="absolute top-2 left-2 flex flex-wrap items-center gap-1.5">
                               <span
                                 className={cn(
-                                  'inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono font-semibold tabular-nums shadow-sm',
+                                  'inline-flex items-center px-1.5 py-0.5 rounded-[var(--cs-radius-xs)] font-mono text-[11px] font-semibold tabular-nums',
                                   isOutlier
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-slate-900/80 text-white'
+                                    ? 'bg-success text-white'
+                                    : 'bg-black/80 text-white'
                                 )}
                               >
                                 {v.outlierScore.toFixed(1)}x
                               </span>
                               {isTrending && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-orange-500 text-white shadow-sm">
-                                  <Flame className="w-3 h-3" />
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[var(--cs-radius-xs)] text-[11px] font-semibold bg-warning text-white">
+                                  <Flame className="w-3 h-3" aria-hidden="true" />
                                   Trending
                                 </span>
                               )}
                             </div>
                           </div>
                           <div className="p-3 pb-2 space-y-1.5">
-                            <h4 className="text-[13px] font-medium leading-snug text-slate-900 dark:text-slate-100 line-clamp-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                            <h4 className="text-[13px] font-medium leading-snug text-fg line-clamp-2 group-hover:text-accent transition-colors">
                               {v.title}
                             </h4>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-fg-secondary">
                               <span>{formatCompactNumber(v.views)} views</span>
-                              <span>·</span>
+                              <span aria-hidden="true">·</span>
                               <span>{formatRelativeAge(v.publishedAt)}</span>
                               {engPct && (
                                 <>
-                                  <span>·</span>
+                                  <span aria-hidden="true">·</span>
                                   <span title="Engagement rate (likes + comments) / views">
                                     {engPct} eng
                                   </span>
@@ -629,7 +622,7 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
                               )}
                             </div>
                             {typeof v.viewsPerDay === 'number' && v.viewsPerDay > 0 && (
-                              <p className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                              <p className="font-mono text-[11px] tabular-nums text-fg-muted">
                                 {formatCompactNumber(Math.round(v.viewsPerDay))} views/day
                               </p>
                             )}
@@ -640,14 +633,14 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
                       return (
                         <article
                           key={v.id}
-                          className="w-[272px] sm:w-[290px] shrink-0 snap-start rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0B0D11]/60 overflow-hidden flex flex-col"
+                          className="w-[272px] sm:w-[290px] shrink-0 snap-start rounded-[var(--cs-radius-card)] border border-line bg-surface-secondary/35 overflow-hidden flex flex-col"
                         >
                           {watchUrl ? (
                             <a
                               href={watchUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                              className="group block focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--cs-focus-ring)]"
                             >
                               {mediaBlock}
                             </a>
@@ -655,9 +648,8 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
                             <div className="group block">{mediaBlock}</div>
                           )}
 
-                          {/* Saved AI Explanation preview */}
                           {explanation && (
-                            <div className="mx-3 mb-2 rounded-lg border border-blue-200/70 dark:border-blue-900/50 bg-blue-50/60 dark:bg-blue-950/25 p-2.5 space-y-1">
+                            <div className="mx-3 mb-2 rounded-[var(--cs-radius-sm)] border border-[var(--cs-info-border)] bg-info-soft p-2.5 space-y-1">
                               <div className="flex items-center justify-between gap-2">
                                 <AiBadge />
                                 <button
@@ -669,48 +661,45 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
                                       text: explanation,
                                     })
                                   }
-                                  className="text-[11px] font-medium text-blue-700 dark:text-blue-300 hover:underline"
+                                  className="text-[11px] font-medium text-info-text hover:underline"
                                 >
                                   Read full
                                 </button>
                               </div>
-                              <p className="text-[11px] leading-relaxed text-slate-700 dark:text-slate-300 line-clamp-3">
+                              <p className="text-[11px] leading-relaxed text-fg-secondary line-clamp-3">
                                 {explanation.replace(/[#*_`>]/g, '')}
                               </p>
                             </div>
                           )}
 
-                          {/* Actions */}
-                          <div className="mt-auto p-3 pt-2 border-t border-slate-200/70 dark:border-slate-800/70 flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isExplaining}
+                          <div className="mt-auto p-3 pt-2 border-t border-line-subtle flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              loading={isExplaining}
+                              className="flex-1 px-2 text-xs"
+                              leftIcon={<Sparkles className={cn('w-3 h-3', isExplaining && 'animate-pulse')} aria-hidden="true" />}
                               onClick={() => void handleExplainWithAi(comp, v)}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-blue-200 dark:border-blue-900/60 bg-white dark:bg-[#13161C] text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/30 disabled:opacity-50 whitespace-nowrap"
                             >
-                              <Sparkles className={cn('w-3 h-3', isExplaining && 'animate-pulse')} />
-                              {isExplaining
-                                ? 'Explaining…'
-                                : explanation
-                                ? 'Re-explain'
-                                : 'Explain with AI'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isCreatingIdea}
+                              {isExplaining ? 'Explaining…' : explanation ? 'Re-explain' : 'Explain'}
+                            </Button>
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              loading={isCreatingIdea}
+                              className="flex-1 px-2 text-xs"
+                              leftIcon={<Lightbulb className="w-3 h-3" aria-hidden="true" />}
                               onClick={() => void handleTurnIntoIdea(comp, v)}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
                             >
-                              <Lightbulb className="w-3 h-3" />
-                              {isCreatingIdea ? 'Saving…' : 'Turn into idea'}
-                            </button>
+                              {isCreatingIdea ? 'Saving…' : 'Use idea'}
+                            </Button>
                           </div>
                         </article>
                       );
                     })}
                   </div>
                 )}
-              </section>
+              </Card>
             );
           })}
         </div>
@@ -724,48 +713,34 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
         maxWidth="max-w-md"
       >
         <form onSubmit={(e) => void handleAddCompetitor(e)} className="space-y-4">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="competitor-lookup-input"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              YouTube channel URL, @handle, or channel ID
-            </label>
-            <input
-              id="competitor-lookup-input"
-              type="text"
-              value={lookupInput}
-              onChange={(e) => setLookupInput(e.target.value)}
-              placeholder="@handle, https://youtube.com/@handle, or UC..."
-              required
-              autoFocus
-              disabled={adding}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Uses <span className="font-mono">channels.list</span> (1 quota unit) to fetch name, handle, avatar, subscribers, total views, and URL.
-            </p>
-          </div>
+          <Input
+            id="competitor-lookup-input"
+            label="YouTube channel URL, @handle, or channel ID"
+            hint="Uses channels.list (1 quota unit) to fetch name, handle, avatar, subscribers, total views, and URL."
+            type="text"
+            value={lookupInput}
+            onChange={(e) => setLookupInput(e.target.value)}
+            placeholder="@handle, https://youtube.com/@handle, or UC..."
+            required
+            autoFocus
+            disabled={adding}
+          />
 
           {addError && <ErrorBanner message={addError} />}
 
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              disabled={adding}
-              onClick={() => setAddOpen(false)}
-              className="px-4 py-2 text-sm rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
+          <div className="flex justify-end gap-2 pt-2 border-t border-line-subtle">
+            <Button variant="outline" size="md" disabled={adding} onClick={() => setAddOpen(false)}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              disabled={adding || !lookupInput.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+              variant="primary"
+              size="md"
+              loading={adding}
+              disabled={!lookupInput.trim()}
             >
-              {adding && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
               {adding ? 'Resolving…' : 'Add competitor'}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>
@@ -778,33 +753,24 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
         maxWidth="max-w-md"
       >
         <div className="space-y-4">
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0D11] p-4 space-y-2 text-sm">
+          <Card variant="muted" padding="sm" className="space-y-2 text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-slate-600 dark:text-slate-400">Competitors</span>
-              <span className="font-mono font-semibold tabular-nums">{scoped.length}</span>
+              <span className="text-fg-secondary">Competitors</span>
+              <span className="font-mono font-semibold tabular-nums text-fg">{scoped.length}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-600 dark:text-slate-400">Cost per competitor</span>
-              <span className="font-mono tabular-nums">~{COMPETITOR_REFRESH_QUOTA_UNITS} units</span>
+              <span className="text-fg-secondary">Cost per competitor</span>
+              <span className="font-mono tabular-nums text-fg">~{COMPETITOR_REFRESH_QUOTA_UNITS} units</span>
             </div>
-            <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
-              <span className="font-medium text-slate-900 dark:text-slate-100">
-                Estimated total quota
-              </span>
-              <span
-                className={cn(
-                  'font-mono font-semibold tabular-nums',
-                  exceedsQuotaCap
-                    ? 'text-red-600 dark:text-red-400'
-                    : 'text-slate-900 dark:text-slate-100'
-                )}
-              >
+            <div className="flex items-center justify-between pt-2 border-t border-line-subtle">
+              <span className="font-medium text-fg">Estimated total quota</span>
+              <Badge variant={exceedsQuotaCap ? 'error' : 'default'} mono>
                 ~{estimatedAllUnits} units
-              </span>
+              </Badge>
             </div>
-          </div>
+          </Card>
 
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fg-secondary leading-relaxed">
             Each refresh calls <span className="font-mono">channels.list</span> (1),{' '}
             <span className="font-mono">playlistItems.list</span> (1), and{' '}
             <span className="font-mono">videos.list</span> (1) — never{' '}
@@ -818,8 +784,8 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
           )}
 
           {refreshAllProgress && (
-            <div className="text-xs font-mono tabular-nums text-blue-700 dark:text-blue-300 flex items-center gap-2">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <div className="text-xs font-mono tabular-nums text-info-text flex items-center gap-2">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
               <span>
                 Refreshing {Math.min(refreshAllProgress.done + 1, refreshAllProgress.total)} of{' '}
                 {refreshAllProgress.total}: {refreshAllProgress.currentName}
@@ -827,63 +793,39 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
             </div>
           )}
 
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
+          <div className="flex justify-end gap-2 pt-2 border-t border-line-subtle">
+            <Button
+              variant="outline"
+              size="md"
               disabled={refreshingAll}
               onClick={() => setRefreshAllModalOpen(false)}
-              className="px-4 py-2 text-sm rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
             >
               Cancel
-            </button>
-            <button
-              type="button"
-              disabled={exceedsQuotaCap || refreshingAll || scoped.length === 0}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              loading={refreshingAll}
+              disabled={exceedsQuotaCap || scoped.length === 0}
               onClick={() => void handleConfirmRefreshAll()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              <RefreshCw className={cn('w-3.5 h-3.5', refreshingAll && 'animate-spin')} />
               {refreshingAll ? 'Refreshing…' : 'Start refresh'}
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>
 
-      {/* Remove Competitor Confirmation Modal */}
-      <Modal
+      {/* Remove Competitor Confirmation */}
+      <ConfirmationDialog
         open={Boolean(removeTarget)}
         title="Remove competitor"
+        description={`Remove "${removeTarget?.name || ''}" and its tracked outlier videos from this channel?`}
+        confirmLabel="Remove"
+        variant="destructive"
+        loading={removing}
+        onConfirm={() => void handleConfirmRemove()}
         onClose={() => !removing && setRemoveTarget(null)}
-        maxWidth="max-w-sm"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Remove{' '}
-            <strong className="font-semibold text-slate-900 dark:text-slate-100">
-              {removeTarget?.name}
-            </strong>{' '}
-            and its tracked outlier videos from this channel?
-          </p>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              disabled={removing}
-              onClick={() => setRemoveTarget(null)}
-              className="px-4 py-2 text-sm rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={removing}
-              onClick={() => void handleConfirmRemove()}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
-            >
-              {removing ? 'Removing…' : 'Remove'}
-            </button>
-          </div>
-        </div>
-      </Modal>
+      />
 
       {/* Full AI Explanation Modal */}
       <Modal
@@ -894,12 +836,12 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
       >
         {readingExplanation && (
           <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-line-subtle">
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <p className="text-sm font-semibold text-fg">
                   {readingExplanation.video.title}
                 </p>
-                <p className="mt-0.5 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 font-mono text-xs tabular-nums text-fg-secondary">
                   {readingExplanation.competitor.name} ·{' '}
                   {formatCompactNumber(readingExplanation.video.views)} views ·{' '}
                   {readingExplanation.video.outlierScore.toFixed(1)}x median ·{' '}
@@ -908,7 +850,7 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
               </div>
               <AiBadge />
             </div>
-            <div className="prose prose-sm dark:prose-invert max-w-none text-slate-700 dark:text-slate-200">
+            <div className="prose prose-sm dark:prose-invert max-w-none text-fg-secondary">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {readingExplanation.text}
               </ReactMarkdown>

@@ -28,8 +28,20 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   AiBadge,
+  Badge,
+  Button,
+  Card,
+  CardTitle,
   EmptyState,
   ErrorBanner,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
 } from '@/src/components/ui/Primitives';
 import { getVideoFormat } from '@/src/components/channel/videoFormat';
 import { snapshotRepo } from '@/src/data/repositories';
@@ -52,10 +64,10 @@ const DAY_MS = 86_400_000;
 const SHORT_WEEKDAYS_FROM_SUNDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 const CHART_TOOLTIP_STYLE = {
-  backgroundColor: '#13161C',
-  border: '1px solid #334155',
-  borderRadius: 8,
-  color: '#f1f5f9',
+  backgroundColor: 'var(--cs-surface-elevated)',
+  border: '1px solid var(--cs-border)',
+  borderRadius: 'var(--cs-radius-button)',
+  color: 'var(--cs-text)',
   fontSize: 12,
 };
 
@@ -74,22 +86,19 @@ function monthLabel(date: Date): string {
 
 function AnalyticsSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading analytics">
+    <div className="space-y-6" aria-busy="true" aria-label="Loading analytics">
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-24 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-2.5"
-          >
-            <div className="h-3 w-20 rounded bg-slate-200 dark:bg-slate-800" />
-            <div className="h-6 w-24 rounded bg-slate-200 dark:bg-slate-800" />
-          </div>
+          <Card key={i} padding="sm" className="h-24 space-y-2.5">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-6 w-24" />
+          </Card>
         ))}
       </div>
-      <div className="h-72 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C]" />
+      <Skeleton className="h-72 rounded-[var(--cs-radius-card)]" />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="h-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C]" />
-        <div className="h-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C]" />
+        <Skeleton className="h-64 rounded-[var(--cs-radius-card)]" />
+        <Skeleton className="h-64 rounded-[var(--cs-radius-card)]" />
       </div>
     </div>
   );
@@ -163,7 +172,11 @@ export function ChannelAnalyticsTab({
   const videosWithViews = useMemo(
     () =>
       filteredVideos.filter(
-        (v) => v.performance && typeof v.performance.views === 'number' && Number.isFinite(v.performance.views) && v.performance.views >= 0
+        (v) =>
+          v.performance &&
+          typeof v.performance.views === 'number' &&
+          Number.isFinite(v.performance.views) &&
+          v.performance.views >= 0
       ),
     [filteredVideos]
   );
@@ -440,7 +453,6 @@ export function ChannelAnalyticsTab({
     setGeneratingReview(true);
     setReviewError(null);
     try {
-      // Strictly aggregated metrics only — no raw video documents, titles, URLs, or IDs.
       const bestWeekday = [...weekdayData.rows]
         .filter((r) => r.videos > 0)
         .sort((a, b) => b.avgViews - a.avgViews)[0];
@@ -511,12 +523,12 @@ export function ChannelAnalyticsTab({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <label className="inline-flex items-center gap-2 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#13161C] text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap">
+        <label className="inline-flex items-center gap-2 h-[var(--cs-control-sm)] px-3 rounded-[var(--cs-radius-input)] border border-line bg-surface text-xs font-medium text-fg-secondary hover:text-fg hover:border-line-strong cursor-pointer select-none whitespace-nowrap transition-colors">
           <input
             type="checkbox"
             checked={excludeLegacy}
             onChange={(e) => setExcludeLegacy(e.target.checked)}
-            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            className="rounded border-line accent-[var(--cs-accent)]"
           />
           Exclude legacy{legacyCount > 0 ? ` (${legacyCount})` : ''}
         </label>
@@ -524,130 +536,114 @@ export function ChannelAnalyticsTab({
 
       {/* 1. KPI Cards */}
       <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4">
-          <p className="text-xs text-slate-500 dark:text-slate-400">Subscribers</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+        <Card padding="sm">
+          <p className="text-xs text-fg-secondary">Subscribers</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-fg">
             {formatSubscriberCount(subscribers, channel.hiddenSubscriberCount)}
           </p>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4">
-          <p className="text-xs text-slate-500 dark:text-slate-400">Total views</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+        <Card padding="sm">
+          <p className="text-xs text-fg-secondary">Total views</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-fg">
             {formatCompactNumber(totalViews)}
           </p>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4">
-          <p className="text-xs text-slate-500 dark:text-slate-400">Views gained (28d)</p>
+        <Card padding="sm">
+          <p className="text-xs text-fg-secondary">Views gained (28d)</p>
           <p
             className={cn(
               'mt-1 font-mono text-2xl font-semibold tabular-nums',
               viewsGained28d && viewsGained28d.delta > 0
-                ? 'text-emerald-600 dark:text-emerald-400'
+                ? 'text-success-text'
                 : viewsGained28d && viewsGained28d.delta < 0
-                ? 'text-red-600 dark:text-red-400'
-                : 'text-slate-900 dark:text-slate-100'
+                ? 'text-danger-text'
+                : 'text-fg'
             )}
           >
             {viewsGained28d
               ? `${viewsGained28d.delta >= 0 ? '+' : ''}${formatCompactNumber(viewsGained28d.delta)}`
               : '—'}
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 font-mono truncate">
+          <p className="mt-0.5 font-mono text-[11px] text-fg-muted truncate">
             {viewsGained28d ? `Since ${viewsGained28d.sinceDate}` : 'Needs 2+ snapshots'}
           </p>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4">
-          <p className="text-xs text-slate-500 dark:text-slate-400">Avg views (last 10)</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+        <Card padding="sm">
+          <p className="text-xs text-fg-secondary">Avg views (last 10)</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-fg">
             {avgViewsLast10 ? formatCompactNumber(avgViewsLast10.avg) : '—'}
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 font-mono">
+          <p className="mt-0.5 font-mono text-[11px] text-fg-muted">
             {avgViewsLast10 ? `${avgViewsLast10.count} video${avgViewsLast10.count === 1 ? '' : 's'}` : 'No view stats yet'}
           </p>
-        </div>
+        </Card>
 
-        <div className="col-span-2 md:col-span-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4">
-          <p className="text-xs text-slate-500 dark:text-slate-400">Uploads (30d vs target)</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+        <Card padding="sm" className="col-span-2 md:col-span-1">
+          <p className="text-xs text-fg-secondary">Uploads (30d vs target)</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-fg">
             {uploads30d.count}
-            <span className="text-sm font-normal text-slate-400">
+            <span className="text-sm font-normal text-fg-muted">
               {' '}
               / {uploads30d.target > 0 ? uploads30d.target : '—'}
             </span>
           </p>
           {uploads30d.target > 0 ? (
-            <div className="mt-2 h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div className="mt-2 h-1.5 w-full rounded-full bg-surface-secondary overflow-hidden">
               <div
                 className={cn(
                   'h-full rounded-full transition-all',
-                  uploads30d.count >= uploads30d.target ? 'bg-emerald-500' : 'bg-blue-500'
+                  uploads30d.count >= uploads30d.target ? 'bg-success' : 'bg-accent'
                 )}
                 style={{ width: `${uploadsPct}%` }}
               />
             </div>
           ) : (
-            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+            <p className="mt-0.5 text-[11px] text-fg-muted">
               Set uploads/week in Settings
             </p>
           )}
-        </div>
+        </Card>
       </section>
 
       {/* 2. Growth Chart */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      <Card padding="md" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Channel growth
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <CardTitle>Channel growth</CardTitle>
+            <p className="text-xs text-fg-secondary mt-0.5">
               {sortedSnapshots.length} snapshot{sortedSnapshots.length === 1 ? '' : 's'} recorded
               {sortedSnapshots.length > 0 ? ` · latest ${sortedSnapshots[sortedSnapshots.length - 1].date}` : ''}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
-              <button
-                type="button"
-                onClick={() => setGrowthMetric('subscribers')}
-                className={cn(
-                  'px-3 py-1 text-xs font-medium rounded-md transition-colors',
-                  growthMetric === 'subscribers'
-                    ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                )}
-              >
-                Subscribers
-              </button>
-              <button
-                type="button"
-                onClick={() => setGrowthMetric('totalViews')}
-                className={cn(
-                  'px-3 py-1 text-xs font-medium rounded-md transition-colors',
-                  growthMetric === 'totalViews'
-                    ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                )}
-              >
-                Total views
-              </button>
-            </div>
-            <button
-              type="button"
-              disabled={takingSnapshot}
+            <Tabs<'subscribers' | 'totalViews'>
+              variant="segmented"
+              ariaLabel="Growth metric"
+              value={growthMetric}
+              onChange={setGrowthMetric}
+              items={[
+                { value: 'subscribers', label: 'Subscribers' },
+                { value: 'totalViews', label: 'Total views' },
+              ]}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              loading={takingSnapshot}
+              leftIcon={
+                takingSnapshot ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                )
+              }
               onClick={() => void handleTakeSnapshot()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
             >
-              {takingSnapshot ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Camera className="w-3.5 h-3.5" />
-              )}
               {takingSnapshot ? 'Saving…' : 'Take snapshot now'}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -671,11 +667,11 @@ export function ChannelAnalyticsTab({
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={sortedSnapshots} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                <XAxis dataKey="date" tick={{ fontSize: 11 }} stroke="#94a3b8" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--cs-border-subtle)" />
+                <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }} stroke="var(--cs-border)" />
                 <YAxis
-                  tick={{ fontSize: 11 }}
-                  stroke="#94a3b8"
+                  tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }}
+                  stroke="var(--cs-border)"
                   tickFormatter={(v) => formatCompactNumber(Number(v ?? 0))}
                 />
                 <Tooltip
@@ -686,7 +682,7 @@ export function ChannelAnalyticsTab({
                   type="monotone"
                   dataKey={growthMetric}
                   name={growthMetric === 'subscribers' ? 'Subscribers' : 'Total views'}
-                  stroke={channel.color || '#2563EB'}
+                  stroke={channel.color || '#FF0033'}
                   strokeWidth={2.5}
                   dot={{ r: 3 }}
                   activeDot={{ r: 5 }}
@@ -695,25 +691,22 @@ export function ChannelAnalyticsTab({
             </ResponsiveContainer>
           </div>
         )}
-      </section>
+      </Card>
 
       {/* 3. Video Performance */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-            Video performance
-          </h3>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
+          <h3 className="cs-section-title text-base">Video performance</h3>
+          <span className="text-xs text-fg-secondary">
             Based on {videosWithViews.length} video{videosWithViews.length === 1 ? '' : 's'} with recorded views
           </span>
         </div>
 
-        {/* Top 10 & Bottom 5 (last 90 days) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+          <Card padding="md" className="space-y-3">
             <div className="flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <h4 className="font-display text-sm font-semibold">Top 10 by views</h4>
+              <TrendingUp className="w-4 h-4 text-success-text" aria-hidden="true" />
+              <CardTitle>Top 10 by views</CardTitle>
             </div>
             {top10Videos.length === 0 ? (
               <EmptyState
@@ -721,34 +714,34 @@ export function ChannelAnalyticsTab({
                 description="Sync uploads from YouTube or log performance stats to see your top performers."
               />
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+              <div className="divide-y divide-line-subtle">
                 {top10Videos.map((v, idx) => (
                   <div key={v.id} className="py-2 flex items-center gap-3 text-xs">
-                    <span className="w-5 font-mono tabular-nums text-slate-400 shrink-0">
+                    <span className="w-5 font-mono tabular-nums text-fg-muted shrink-0">
                       {idx + 1}.
                     </span>
                     <Link
                       to={`/channel/${channel.id}/ideas/${v.id}`}
-                      className="min-w-0 flex-1 font-medium text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 truncate"
+                      className="min-w-0 flex-1 font-medium text-fg hover:text-accent truncate transition-colors"
                     >
                       {v.title}
                     </Link>
-                    <span className="font-mono tabular-nums text-slate-500 shrink-0">
+                    <span className="font-mono tabular-nums text-fg-muted shrink-0">
                       {formatDateShort(v.publishedAt)}
                     </span>
-                    <span className="font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0 w-14 text-right">
+                    <span className="font-mono font-semibold tabular-nums text-success-text shrink-0 w-14 text-right">
                       {formatCompactNumber(v.performance?.views || 0)}
                     </span>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </Card>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+          <Card padding="md" className="space-y-3">
             <div className="flex items-center gap-2">
-              <TrendingDown className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <h4 className="font-display text-sm font-semibold">Bottom 5 (last 90 days)</h4>
+              <TrendingDown className="w-4 h-4 text-warning-text" aria-hidden="true" />
+              <CardTitle>Bottom 5 (last 90 days)</CardTitle>
             </div>
             {bottom5Last90Days.length === 0 ? (
               <EmptyState
@@ -756,38 +749,37 @@ export function ChannelAnalyticsTab({
                 description="Videos published within the last 90 days with recorded views appear here."
               />
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+              <div className="divide-y divide-line-subtle">
                 {bottom5Last90Days.map((v, idx) => (
                   <div key={v.id} className="py-2 flex items-center gap-3 text-xs">
-                    <span className="w-5 font-mono tabular-nums text-slate-400 shrink-0">
+                    <span className="w-5 font-mono tabular-nums text-fg-muted shrink-0">
                       {idx + 1}.
                     </span>
                     <Link
                       to={`/channel/${channel.id}/ideas/${v.id}`}
-                      className="min-w-0 flex-1 font-medium text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 truncate"
+                      className="min-w-0 flex-1 font-medium text-fg hover:text-accent truncate transition-colors"
                     >
                       {v.title}
                     </Link>
-                    <span className="font-mono tabular-nums text-slate-500 shrink-0">
+                    <span className="font-mono tabular-nums text-fg-muted shrink-0">
                       {formatDateShort(v.publishedAt)}
                     </span>
-                    <span className="font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-300 shrink-0 w-14 text-right">
+                    <span className="font-mono font-semibold tabular-nums text-fg-secondary shrink-0 w-14 text-right">
                       {formatCompactNumber(v.performance?.views || 0)}
                     </span>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </Card>
         </div>
 
         {/* Performance Charts */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Average views by publish weekday */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+          <Card padding="md" className="space-y-3">
             <div>
-              <h4 className="font-display text-sm font-semibold">Avg views by publish weekday</h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Mon–Sun publish day</p>
+              <CardTitle>Avg views by publish weekday</CardTitle>
+              <p className="text-xs text-fg-secondary">Mon–Sun publish day</p>
             </div>
             {!weekdayData.hasData ? (
               <EmptyState
@@ -798,29 +790,28 @@ export function ChannelAnalyticsTab({
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={weekdayData.rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                    <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke="#94a3b8" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--cs-border-subtle)" />
+                    <XAxis dataKey="day" tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }} stroke="var(--cs-border)" />
                     <YAxis
-                      tick={{ fontSize: 11 }}
-                      stroke="#94a3b8"
+                      tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }}
+                      stroke="var(--cs-border)"
                       tickFormatter={(v) => formatCompactNumber(Number(v ?? 0))}
                     />
                     <Tooltip
                       formatter={(v) => formatCompactNumber(Number(v ?? 0))}
                       contentStyle={CHART_TOOLTIP_STYLE}
                     />
-                    <Bar dataKey="avgViews" name="Avg views" fill={channel.color || '#2563EB'} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="avgViews" name="Avg views" fill={channel.color || '#FF0033'} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* Scatter: Title length vs views */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+          <Card padding="md" className="space-y-3">
             <div>
-              <h4 className="font-display text-sm font-semibold">Title length vs views</h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Characters vs views</p>
+              <CardTitle>Title length vs views</CardTitle>
+              <p className="text-xs text-fg-secondary">Characters vs views</p>
             </div>
             {titleLengthScatter.length === 0 ? (
               <EmptyState
@@ -831,20 +822,20 @@ export function ChannelAnalyticsTab({
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ScatterChart margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--cs-border-subtle)" />
                     <XAxis
                       type="number"
                       dataKey="titleLength"
                       name="Title chars"
-                      tick={{ fontSize: 11 }}
-                      stroke="#94a3b8"
+                      tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }}
+                      stroke="var(--cs-border)"
                     />
                     <YAxis
                       type="number"
                       dataKey="views"
                       name="Views"
-                      tick={{ fontSize: 11 }}
-                      stroke="#94a3b8"
+                      tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }}
+                      stroke="var(--cs-border)"
                       tickFormatter={(v) => formatCompactNumber(Number(v ?? 0))}
                     />
                     <Tooltip
@@ -856,18 +847,17 @@ export function ChannelAnalyticsTab({
                           : `${value ?? 0} chars`
                       }
                     />
-                    <Scatter name="Videos" data={titleLengthScatter} fill={channel.color || '#2563EB'} />
+                    <Scatter name="Videos" data={titleLengthScatter} fill={channel.color || '#FF0033'} />
                   </ScatterChart>
                 </ResponsiveContainer>
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* Long vs Short */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+          <Card padding="md" className="space-y-3">
             <div>
-              <h4 className="font-display text-sm font-semibold">Avg views: Long vs Short</h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <CardTitle>Avg views: Long vs Short</CardTitle>
+              <p className="text-xs text-fg-secondary">
                 Approximate (Short ≤ 3:00, Long &gt; 3:00)
               </p>
             </div>
@@ -879,15 +869,15 @@ export function ChannelAnalyticsTab({
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-2.5 text-center">
-                  <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/70 dark:border-slate-800 p-2.5">
-                    <p className="text-[11px] text-slate-500">Long ({formatComparison.longCount})</p>
-                    <p className="font-mono text-base font-semibold tabular-nums">
+                  <div className="rounded-[var(--cs-radius-button)] bg-surface-secondary border border-line-subtle p-2.5">
+                    <p className="text-[11px] text-fg-secondary">Long ({formatComparison.longCount})</p>
+                    <p className="font-mono text-base font-semibold tabular-nums text-fg">
                       {formatCompactNumber(formatComparison.longAvg)}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-slate-50 dark:bg-[#0B0D11] border border-slate-200/70 dark:border-slate-800 p-2.5">
-                    <p className="text-[11px] text-slate-500">Short ({formatComparison.shortCount})</p>
-                    <p className="font-mono text-base font-semibold tabular-nums">
+                  <div className="rounded-[var(--cs-radius-button)] bg-surface-secondary border border-line-subtle p-2.5">
+                    <p className="text-[11px] text-fg-secondary">Short ({formatComparison.shortCount})</p>
+                    <p className="font-mono text-base font-semibold tabular-nums text-fg">
                       {formatCompactNumber(formatComparison.shortAvg)}
                     </p>
                   </div>
@@ -895,11 +885,11 @@ export function ChannelAnalyticsTab({
                 <div className="h-36 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={formatComparison.rows} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                      <XAxis dataKey="format" tick={{ fontSize: 11 }} stroke="#94a3b8" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--cs-border-subtle)" />
+                      <XAxis dataKey="format" tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }} stroke="var(--cs-border)" />
                       <YAxis
-                        tick={{ fontSize: 11 }}
-                        stroke="#94a3b8"
+                        tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }}
+                        stroke="var(--cs-border)"
                         tickFormatter={(v) => formatCompactNumber(Number(v ?? 0))}
                       />
                       <Tooltip
@@ -912,26 +902,23 @@ export function ChannelAnalyticsTab({
                 </div>
               </>
             )}
-          </div>
+          </Card>
         </div>
       </section>
 
       {/* 4. Pipeline Analytics */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-            Pipeline analytics
-          </h3>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
+          <h3 className="cs-section-title text-base">Pipeline analytics</h3>
+          <span className="text-xs text-fg-secondary">
             Computed from this channel&apos;s {filteredVideos.length} stored video{filteredVideos.length === 1 ? '' : 's'}
             {excludeLegacy && legacyCount > 0 ? ` (${legacyCount} legacy excluded)` : ''}
           </span>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Count of videos per stage */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
-            <h4 className="font-display text-sm font-semibold">Videos per stage</h4>
+          <Card padding="md" className="space-y-3">
+            <CardTitle>Videos per stage</CardTitle>
             {filteredVideos.length === 0 ? (
               <EmptyState
                 title="No videos in pipeline"
@@ -945,22 +932,21 @@ export function ChannelAnalyticsTab({
                     layout="vertical"
                     margin={{ top: 4, right: 16, left: 20, bottom: 0 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} stroke="#94a3b8" />
-                    <YAxis type="category" dataKey="stage" width={88} tick={{ fontSize: 11 }} stroke="#94a3b8" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--cs-border-subtle)" />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }} stroke="var(--cs-border)" />
+                    <YAxis type="category" dataKey="stage" width={88} tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }} stroke="var(--cs-border)" />
                     <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                    <Bar dataKey="count" name="Videos" fill="#2563EB" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="count" name="Videos" fill={channel.color || '#FF0033'} radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* Published vs Planned per month */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+          <Card padding="md" className="space-y-3">
             <div>
-              <h4 className="font-display text-sm font-semibold">Published vs planned per month</h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400">6-month rolling window</p>
+              <CardTitle>Published vs planned per month</CardTitle>
+              <p className="text-xs text-fg-secondary">6-month rolling window</p>
             </div>
             {!monthlyPubVsPlanned.hasData ? (
               <EmptyState
@@ -971,9 +957,9 @@ export function ChannelAnalyticsTab({
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={monthlyPubVsPlanned.rows} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#94a3b8" />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} stroke="#94a3b8" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--cs-border-subtle)" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }} stroke="var(--cs-border)" />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }} stroke="var(--cs-border)" />
                     <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Bar dataKey="published" name="Published" fill="#059669" radius={[4, 4, 0, 0]} />
@@ -982,20 +968,17 @@ export function ChannelAnalyticsTab({
                 </ResponsiveContainer>
               </div>
             )}
-          </div>
+          </Card>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Average days spent per stage */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                <h4 className="font-display text-sm font-semibold">Average days per stage</h4>
-              </div>
+          <Card padding="md" className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-info-text shrink-0" aria-hidden="true" />
+              <CardTitle>Average days per stage</CardTitle>
             </div>
-            <p className="text-[11px] rounded-lg border border-blue-200/60 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20 px-3 py-2 text-blue-900 dark:text-blue-200">
-              Stage change history (<span className="font-mono">stageHistory</span>) is now recorded automatically on every stage change from now on.{' '}
+            <p className="text-xs rounded-[var(--cs-radius-sm)] border border-[var(--cs-info-border)] bg-info-soft px-3 py-2 text-info-text leading-relaxed">
+              Stage change history (<span className="font-mono">stageHistory</span>) is recorded automatically on every transition.{' '}
               {stageDurationStats.videosWithHistory === 0
                 ? 'Showing current in-stage durations from stageChangedAt until transitions accumulate.'
                 : `Tracking history on ${stageDurationStats.videosWithHistory} video${stageDurationStats.videosWithHistory === 1 ? '' : 's'}.`}
@@ -1006,41 +989,38 @@ export function ChannelAnalyticsTab({
                 description="Move videos through pipeline stages to accumulate duration averages."
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                    <tr>
-                      <th className="text-left font-medium py-2 pr-3">Stage</th>
-                      <th className="text-right font-medium py-2 px-3">Avg days</th>
-                      <th className="text-right font-medium py-2 pl-3">Samples</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                    {stageDurationStats.rows
-                      .filter((r) => r.avgDays !== null)
-                      .map((r) => (
-                        <tr key={r.stage}>
-                          <td className="py-2 pr-3 font-medium text-slate-800 dark:text-slate-200">{r.stage}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">{r.avgDays}d</td>
-                          <td className="py-2 pl-3 text-right font-mono tabular-nums text-slate-400">{r.samples}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Stage</TableHead>
+                    <TableHead align="right">Avg days</TableHead>
+                    <TableHead align="right">Samples</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {stageDurationStats.rows
+                    .filter((r) => r.avgDays !== null)
+                    .map((r) => (
+                      <TableRow key={r.stage}>
+                        <TableCell className="font-medium">{r.stage}</TableCell>
+                        <TableCell align="right" mono>{r.avgDays}d</TableCell>
+                        <TableCell align="right" mono muted>{r.samples}</TableCell>
+                      </TableRow>
+                    ))}
+                </TableBody>
+              </Table>
             )}
-          </div>
+          </Card>
 
-          {/* Videos stuck > 5 days */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3">
+          <Card padding="md" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <h4 className="font-display text-sm font-semibold">Stuck &gt; 5 days</h4>
+                <AlertTriangle className="w-4 h-4 text-warning-text" aria-hidden="true" />
+                <CardTitle>Stuck &gt; 5 days</CardTitle>
               </div>
-              <span className="text-xs font-mono tabular-nums text-slate-500">
+              <Badge variant={stuckVideos.length > 0 ? 'warning' : 'default'} mono>
                 {stuckVideos.length} video{stuckVideos.length === 1 ? '' : 's'}
-              </span>
+              </Badge>
             </div>
             {stuckVideos.length === 0 ? (
               <EmptyState
@@ -1048,21 +1028,21 @@ export function ChannelAnalyticsTab({
                 description="All active videos have moved stage within the last 5 days."
               />
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+              <div className="divide-y divide-line-subtle">
                 {stuckVideos.map((v) => {
                   const days = daysSince(v.stageChangedAt || v.updatedAt);
                   return (
-                    <div key={v.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                    <div key={v.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                       <Link
                         to={`/channel/${channel.id}/ideas/${v.id}`}
-                        className="min-w-0 flex-1 font-medium text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 truncate"
+                        className="min-w-0 flex-1 font-medium text-fg hover:text-accent truncate transition-colors"
                       >
                         {v.title}
                       </Link>
-                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                      <Badge variant="default" size="sm">
                         {v.stage}
-                      </span>
-                      <span className="font-mono font-semibold tabular-nums text-amber-600 dark:text-amber-400 shrink-0">
+                      </Badge>
+                      <span className="font-mono font-semibold tabular-nums text-warning-text shrink-0">
                         {days}d
                       </span>
                     </div>
@@ -1070,44 +1050,42 @@ export function ChannelAnalyticsTab({
                 })}
               </div>
             )}
-          </div>
+          </Card>
         </div>
       </section>
 
       {/* 5. Weekly AI Review */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      <Card padding="md" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
-              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Weekly AI review
-              </h3>
+              <CardTitle>Weekly AI review</CardTitle>
               <AiBadge />
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-secondary">
               Sends only aggregated channel metrics (no raw video documents) and saves the latest review on this channel.
               {channel.weeklyAiReviewAt && (
-                <span className="ml-1 font-mono tabular-nums text-slate-400">
+                <span className="ml-1 font-mono tabular-nums text-fg-muted">
                   · Last saved {formatDateTime(channel.weeklyAiReviewAt)}
                 </span>
               )}
             </p>
           </div>
-          <button
-            type="button"
-            disabled={generatingReview}
+          <Button
+            variant="primary"
+            size="sm"
+            loading={generatingReview}
+            leftIcon={<Sparkles className={cn('w-3.5 h-3.5', generatingReview && 'animate-pulse')} aria-hidden="true" />}
             onClick={() => void handleWeeklyAiReview()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
           >
-            <Sparkles className={cn('w-3.5 h-3.5', generatingReview && 'animate-pulse')} />
             {generatingReview ? 'Generating…' : 'Weekly AI review'}
-          </button>
+          </Button>
         </div>
 
         {reviewError && <ErrorBanner message={reviewError} />}
 
         {channel.weeklyAiReview ? (
-          <div className="rounded-lg border border-blue-200/70 dark:border-blue-900/50 bg-blue-50/40 dark:bg-blue-950/20 p-4 prose prose-sm dark:prose-invert max-w-none text-slate-800 dark:text-slate-200">
+          <div className="rounded-[var(--cs-radius-button)] border border-[var(--cs-info-border)] bg-info-soft p-4 prose prose-sm dark:prose-invert max-w-none text-fg">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>
               {channel.weeklyAiReview}
             </ReactMarkdown>
@@ -1118,27 +1096,27 @@ export function ChannelAnalyticsTab({
             description='Click "Weekly AI review" to generate pacing feedback and next-week priorities from your aggregated channel metrics.'
           />
         )}
-      </section>
+      </Card>
 
       {/* 6. Disabled Private Analytics Card */}
-      <section
+      <div
         aria-disabled="true"
-        className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0B0D11]/50 p-5 opacity-75 select-none"
+        className="rounded-[var(--cs-radius-card)] border border-dashed border-line-strong bg-surface-secondary/50 p-5 opacity-75 select-none"
       >
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
-            <Lock className="w-4 h-4" />
+          <div className="p-2 rounded-[var(--cs-radius-button)] bg-surface-secondary border border-line text-fg-muted shrink-0">
+            <Lock className="w-4 h-4" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h3 className="font-display text-sm font-semibold text-slate-700 dark:text-slate-300">
+            <h3 className="cs-card-title text-fg-secondary">
               Private analytics (watch time, retention, traffic sources, revenue) — connect channel later
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               Requires private YouTube Analytics OAuth connection (planned for a later phase).
             </p>
           </div>
         </div>
-      </section>
+      </div>
     </div>
   );
 }

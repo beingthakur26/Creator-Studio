@@ -1,19 +1,51 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ExternalLink, FileUp, Globe, Mail, RefreshCw } from 'lucide-react';
-import { EmptyState, ErrorBanner } from '@/src/components/ui/Primitives';
+import {
+  ArrowRight,
+  CalendarDays,
+  Clock,
+  ExternalLink,
+  FileUp,
+  FolderOpen,
+  Globe,
+  Lightbulb,
+  Mail,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Users,
+} from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorBanner,
+  Skeleton,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
-import { cacheLatestUploads, syncChannelFromYouTube } from '@/src/data/youtubeSync';
+import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
 import {
   cn,
   formatCompactNumber,
   formatDateShort,
   formatDateTime,
+  formatRelativeAge,
   formatSubscriberCount,
-  isLegacyVideo,
+  isValidSafeUrl,
 } from '@/src/lib/utils';
-import { youtubeService } from '@/src/services/youtubeService';
-import type { AutoChannelLink, Channel, ChannelLinkPlatform, ManualChannelLink, Video } from '@/src/types/models';
+import type {
+  AutoChannelLink,
+  Channel,
+  ChannelLinkPlatform,
+  ManualChannelLink,
+  PipelineStage,
+  PriorityLevel,
+  Video,
+} from '@/src/types/models';
+import { NewIdeaModal } from './NewIdeaModal';
 
 const PLATFORM_LABELS: Record<ChannelLinkPlatform, string> = {
   instagram: 'Instagram',
@@ -29,12 +61,7 @@ function isSafeLinkHref(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed) return false;
   if (trimmed.toLowerCase().startsWith('mailto:')) return trimmed.includes('@');
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
+  return isValidSafeUrl(trimmed);
 }
 
 function inferPlatform(url: string): ChannelLinkPlatform {
@@ -89,30 +116,6 @@ function LinkIcon({ type }: { type: ChannelLinkPlatform }) {
   }
 }
 
-function formatIsoDuration(iso?: string): string {
-  if (!iso) return '';
-  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i.exec(iso.trim());
-  if (!match) return '';
-  const hours = Number(match[1] || 0);
-  const mins = Number(match[2] || 0);
-  const secs = Number(match[3] || 0);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  if (hours > 0) return `${hours}:${pad(mins)}:${pad(secs)}`;
-  return `${mins}:${pad(secs)}`;
-}
-
-function getYouTubeHref(video: Video): string {
-  if (video.youtubeUrl && isSafeLinkHref(video.youtubeUrl)) return video.youtubeUrl;
-  if (video.youtubeVideoId) return `https://www.youtube.com/watch?v=${encodeURIComponent(video.youtubeVideoId)}`;
-  return '';
-}
-
-function getVideoThumbnail(video: Video): string {
-  if (video.thumbnailUrl && isSafeLinkHref(video.thumbnailUrl)) return video.thumbnailUrl;
-  if (video.youtubeVideoId) return `https://i.ytimg.com/vi/${encodeURIComponent(video.youtubeVideoId)}/hqdefault.jpg`;
-  return '';
-}
-
 function collectLinkChips(channel: Channel): { key: string; url: string; label: string; type: ChannelLinkPlatform }[] {
   const seen = new Set<string>();
   const chips: { key: string; url: string; label: string; type: ChannelLinkPlatform }[] = [];
@@ -134,39 +137,64 @@ function collectLinkChips(channel: Channel): { key: string; url: string; label: 
   return chips;
 }
 
+function getStatusVariant(status: Channel['status']): 'success' | 'warning' | 'default' {
+  if (status === 'active') return 'success';
+  if (status === 'paused') return 'warning';
+  return 'default';
+}
+
+function getStageBadgeVariant(stage: PipelineStage): 'success' | 'warning' | 'info' | 'default' {
+  if (stage === 'Scheduled' || stage === 'Ready' || stage === 'Published' || stage === 'Analyzed') {
+    return 'success';
+  }
+  if (stage === 'Editing' || stage === 'Production') return 'warning';
+  if (stage === 'Scripting' || stage === 'Script Done' || stage === 'Researching' || stage === 'Approved') {
+    return 'info';
+  }
+  return 'default';
+}
+
+function getPriorityVariant(priority: PriorityLevel): 'error' | 'warning' | 'default' {
+  if (priority === 'high') return 'error';
+  if (priority === 'med') return 'warning';
+  return 'default';
+}
+
+function isPublishedOrAnalyzed(stage: PipelineStage): boolean {
+  return stage === 'Published' || stage === 'Analyzed';
+}
+
 export function ChannelOverviewSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse" aria-label="Loading channel overview">
-      <div className="h-36 sm:h-48 lg:h-52 w-full rounded-2xl bg-slate-200 dark:bg-slate-800" />
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="w-20 h-20 rounded-full bg-slate-200 dark:bg-slate-800 shrink-0" />
-        <div className="flex-1 min-w-[200px] space-y-2.5 pt-1">
-          <div className="h-6 w-52 rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-4 w-72 max-w-full rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-3.5 w-full max-w-xl rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="flex gap-2 pt-1">
-            <div className="h-7 w-24 rounded-full bg-slate-200 dark:bg-slate-800" />
-            <div className="h-7 w-24 rounded-full bg-slate-200 dark:bg-slate-800" />
+    <div className="space-y-6" aria-busy="true" aria-label="Loading channel overview">
+      <Card padding="none" className="overflow-hidden">
+        <Skeleton className="h-28 sm:h-36 lg:h-40 w-full rounded-none" />
+        <div className="p-5 flex flex-col md:flex-row md:items-start gap-4">
+          <Skeleton className="w-16 h-16 sm:w-20 sm:h-20 rounded-[var(--cs-radius-card)] shrink-0" />
+          <div className="flex-1 space-y-2.5">
+            <Skeleton className="h-6 w-52" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+            <Skeleton className="h-4 w-full max-w-xl" />
           </div>
         </div>
+      </Card>
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <Skeleton key={i} className="h-20 w-full rounded-[var(--cs-radius-card)]" />
+        ))}
       </div>
-      <VideoGridSkeleton count={8} />
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <Skeleton className="h-64 lg:col-span-2 rounded-[var(--cs-radius-card)]" />
+        <Skeleton className="h-64 rounded-[var(--cs-radius-card)]" />
+      </div>
     </div>
   );
 }
 
-function VideoGridSkeleton({ count = 12 }: { count?: number }) {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" aria-label="Loading latest videos">
-      {Array.from({ length: count }).map((_, idx) => (
-        <div key={idx} className="space-y-2 animate-pulse">
-          <div className="aspect-video w-full rounded-xl bg-slate-200 dark:bg-slate-800" />
-          <div className="h-3.5 w-11/12 rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
-        </div>
-      ))}
-    </div>
-  );
+interface StrategyRow {
+  label: string;
+  value: string;
+  multiline?: boolean;
 }
 
 export function ChannelOverviewPage({
@@ -182,30 +210,10 @@ export function ChannelOverviewPage({
   const [descExpanded, setDescExpanded] = useState(false);
   const [descTruncatable, setDescTruncatable] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [fetchingVideos, setFetchingVideos] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [newIdeaOpen, setNewIdeaOpen] = useState(false);
   const descRef = useRef<HTMLParagraphElement>(null);
-  const autoFetchedRef = useRef<Set<string>>(new Set());
 
-  const [excludeLegacy, setExcludeLegacy] = useState(true);
-
-  const linkChips = useMemo(() => collectLinkChips(channel), [channel]);
-
-  const legacyVideosCount = useMemo(
-    () => channelVideos.filter((v) => Boolean(v.youtubeVideoId) && isLegacyVideo(v)).length,
-    [channelVideos]
-  );
-
-  const latestVideos = useMemo(
-    () =>
-      channelVideos
-        .filter((v) => Boolean(v.youtubeVideoId) && (!excludeLegacy || !isLegacyVideo(v)))
-        .sort((a, b) => (b.publishedAt || b.publishAt || '').localeCompare(a.publishedAt || a.publishAt || ''))
-        .slice(0, 12),
-    [channelVideos, excludeLegacy]
-  );
-
-  // Reset per-channel UI state
   useEffect(() => {
     setBannerFailed(false);
     setAvatarFailed(false);
@@ -213,7 +221,6 @@ export function ChannelOverviewPage({
     setSyncError(null);
   }, [channel.id]);
 
-  // Measure whether description overflows 2 lines
   useEffect(() => {
     const el = descRef.current;
     if (!el || descExpanded) return;
@@ -224,38 +231,6 @@ export function ChannelOverviewPage({
     window.addEventListener('resize', checkOverflow);
     return () => window.removeEventListener('resize', checkOverflow);
   }, [channel.description, descExpanded]);
-
-  // Auto-fetch uploads from playlist once when no YouTube videos are cached yet
-  useEffect(() => {
-    if (latestVideos.length > 0) return;
-    if (!channel.uploadsPlaylistId) return;
-    if (!youtubeService.getYouTubeKeyStatus().apiKeyConfigured) return;
-    if (autoFetchedRef.current.has(channel.id)) return;
-
-    autoFetchedRef.current.add(channel.id);
-    const controller = new AbortController();
-    let active = true;
-
-    setFetchingVideos(true);
-    setSyncError(null);
-    void cacheLatestUploads(channel, { maxUploads: 50, signal: controller.signal })
-      .then(async () => {
-        if (!active) return;
-        await refreshAll();
-      })
-      .catch((err: unknown) => {
-        if (!active || (err instanceof DOMException && err.name === 'AbortError')) return;
-        setSyncError(err instanceof Error ? err.message : 'Could not load latest YouTube videos.');
-      })
-      .finally(() => {
-        if (active) setFetchingVideos(false);
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [channel, latestVideos.length, refreshAll]);
 
   async function handleSyncNow() {
     if (syncing) return;
@@ -277,12 +252,146 @@ export function ChannelOverviewPage({
     }
   }
 
-  const subsText = formatSubscriberCount(
-    channel.subscriberCount ?? channel.stats.subscribers,
-    channel.hiddenSubscriberCount
+  const linkChips = useMemo(() => collectLinkChips(channel), [channel]);
+  const safeChannelUrl = channel.url && isValidSafeUrl(channel.url) ? channel.url : '';
+  const emailChip = useMemo(
+    () => linkChips.find((chip) => chip.type === 'email'),
+    [linkChips]
   );
-  const viewsText = formatCompactNumber(channel.viewCount ?? channel.stats.totalViews);
-  const videosTotal = channel.videoCount ?? channel.stats.videoCount;
+
+  // Real derived stats (never invent missing numbers as zero)
+  const hasSubscribers =
+    channel.hiddenSubscriberCount ||
+    typeof channel.subscriberCount === 'number' ||
+    typeof channel.stats?.subscribers === 'number';
+  const subsValue = hasSubscribers
+    ? formatSubscriberCount(
+        channel.subscriberCount ?? channel.stats.subscribers,
+        channel.hiddenSubscriberCount
+      )
+    : '—';
+
+  const viewsRaw = channel.viewCount ?? channel.stats?.totalViews;
+  const viewsValue = typeof viewsRaw === 'number' && Number.isFinite(viewsRaw) ? formatCompactNumber(viewsRaw) : '—';
+
+  const videosRaw = channel.videoCount ?? channel.stats?.videoCount;
+  const videosValue =
+    typeof videosRaw === 'number' && Number.isFinite(videosRaw) ? videosRaw.toLocaleString() : '—';
+
+  const lastUpload = useMemo(() => {
+    const publishedDates = channelVideos
+      .filter((v) => isPublishedOrAnalyzed(v.stage) || Boolean(v.youtubeVideoId))
+      .map((v) => v.publishedAt || '')
+      .filter(Boolean)
+      .sort((a, b) => b.localeCompare(a));
+    return publishedDates[0] || '';
+  }, [channelVideos]);
+
+  const upcomingVideos = useMemo(
+    () =>
+      channelVideos
+        .filter((v) => !isPublishedOrAnalyzed(v.stage) && Boolean(v.publishAt))
+        .sort((a, b) => (a.publishAt || '').localeCompare(b.publishAt || '')),
+    [channelVideos]
+  );
+
+  const nextPlannedDate = upcomingVideos[0]?.publishAt || '';
+
+  const recentWork = useMemo(
+    () =>
+      channelVideos
+        .filter((v) => !isPublishedOrAnalyzed(v.stage))
+        .sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt))
+        .slice(0, 6),
+    [channelVideos]
+  );
+
+  // Content pipeline overview derived directly from actual video stages
+  const pipelineBuckets = useMemo(() => {
+    const counts = {
+      ideas: 0,
+      researching: 0,
+      scripting: 0,
+      production: 0,
+      ready: 0,
+      published: 0,
+    };
+    for (const v of channelVideos) {
+      switch (v.stage) {
+        case 'Idea':
+        case 'Approved':
+          counts.ideas += 1;
+          break;
+        case 'Researching':
+          counts.researching += 1;
+          break;
+        case 'Scripting':
+        case 'Script Done':
+          counts.scripting += 1;
+          break;
+        case 'Production':
+        case 'Editing':
+          counts.production += 1;
+          break;
+        case 'Ready':
+        case 'Scheduled':
+          counts.ready += 1;
+          break;
+        case 'Published':
+        case 'Analyzed':
+          counts.published += 1;
+          break;
+      }
+    }
+    return [
+      { key: 'ideas', label: 'Ideas', count: counts.ideas, to: `/channel/${channel.id}/ideas?stage=Idea`, hint: 'Idea & Approved' },
+      { key: 'researching', label: 'Researching', count: counts.researching, to: `/channel/${channel.id}/ideas?stage=Researching`, hint: 'Active research' },
+      { key: 'scripting', label: 'Scripting', count: counts.scripting, to: `/channel/${channel.id}/ideas?stage=Scripting`, hint: 'Scripting & Done' },
+      { key: 'production', label: 'Editing / Production', count: counts.production, to: `/channel/${channel.id}/ideas?stage=Editing`, hint: 'Production & Editing' },
+      { key: 'ready', label: 'Ready', count: counts.ready, to: `/channel/${channel.id}/ideas?stage=Ready`, hint: 'Ready & Scheduled' },
+      { key: 'published', label: 'Published', count: counts.published, to: `/channel/${channel.id}/videos`, hint: 'Published & Analyzed' },
+    ];
+  }, [channelVideos, channel.id]);
+
+  // Strategy / Channel Bible — strictly existing supported fields only
+  const strategyRows = useMemo<StrategyRow[]>(() => {
+    const details = channel.bibleDetails || {};
+    const rows: StrategyRow[] = [];
+    const push = (label: string, value?: string, multiline = false) => {
+      const clean = (value || '').trim();
+      if (clean) rows.push({ label, value: clean, multiline });
+    };
+
+    push('Niche', channel.niche);
+    push('Target audience', details.targetAudience);
+    push('Language', details.language || channel.language);
+
+    const scheduleParts: string[] = [];
+    if (channel.uploadsPerWeek > 0) scheduleParts.push(`${channel.uploadsPerWeek}/week`);
+    if (channel.uploadDays && channel.uploadDays.length > 0) {
+      scheduleParts.push(channel.uploadDays.join(', '));
+    }
+    if (channel.preferredUploadTime) scheduleParts.push(`at ${channel.preferredUploadTime}`);
+    if (scheduleParts.length > 0) {
+      rows.push({ label: 'Publishing cadence', value: scheduleParts.join(' · ') });
+    }
+
+    push('Tone & brand voice', details.tone, true);
+    push('Script structure', details.scriptStructure, true);
+    push('Title style', details.titleStyle, true);
+    push('Thumbnail style', details.thumbnailStyle, true);
+    push('CTA template', details.ctaTemplate);
+    push('Banned topics & rules', details.bannedTopics, true);
+    if (details.extraNotes?.trim()) {
+      push('Additional guidelines', details.extraNotes, true);
+    } else if (channel.bible?.trim() && rows.length <= 4) {
+      push('Channel bible notes', channel.bible, true);
+    }
+    return rows;
+  }, [channel]);
+
+  const pillars = Array.isArray(channel.pillars) ? channel.pillars.filter(Boolean) : [];
+  const hasStrategy = strategyRows.length > 0 || pillars.length > 0 || Boolean(channel.keywords?.trim());
 
   const initials = channel.name
     .split(/\s+/)
@@ -290,240 +399,519 @@ export function ChannelOverviewPage({
     .map((w) => w[0]?.toUpperCase() || '')
     .join('');
 
+  const statItems = [
+    { label: 'Subscribers', value: subsValue },
+    { label: 'Total views', value: viewsValue },
+    { label: 'Total videos', value: videosValue },
+    { label: 'Last upload', value: lastUpload ? formatDateShort(lastUpload) : 'Unavailable' },
+    { label: 'Next planned', value: nextPlannedDate ? formatDateShort(nextPlannedDate) : 'None' },
+    { label: 'Last synced', value: channel.lastSyncedAt ? formatRelativeAge(channel.lastSyncedAt) : 'Never', title: channel.lastSyncedAt ? formatDateTime(channel.lastSyncedAt) : undefined },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* 1. Banner image (gradient fallback in channel color) */}
-      <div
-        className="h-36 sm:h-48 lg:h-52 w-full overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800"
-        style={
-          !channel.bannerUrl || bannerFailed
-            ? { backgroundImage: `linear-gradient(135deg, ${channel.color || '#2563EB'} 0%, #0f172a 100%)` }
-            : undefined
-        }
-      >
-        {channel.bannerUrl && !bannerFailed && (
-          <img
-            src={channel.bannerUrl}
-            alt={`${channel.name} banner`}
-            referrerPolicy="no-referrer"
-            onError={() => setBannerFailed(true)}
-            className="w-full h-full object-cover"
-          />
-        )}
-      </div>
-
-      {/* 2–5. Channel header block */}
-      <section className="flex flex-col md:flex-row md:items-start gap-4 md:gap-5">
-        <div className="shrink-0">
-          {channel.avatarUrl && !avatarFailed ? (
+      {/* Section A — Channel identity header */}
+      <Card padding="none" className="overflow-hidden">
+        <div
+          className="h-28 sm:h-36 lg:h-40 w-full relative overflow-hidden bg-surface-secondary border-b border-line-subtle"
+          style={
+            !channel.bannerUrl || bannerFailed
+              ? {
+                  backgroundColor: 'var(--cs-surface-secondary)',
+                  backgroundImage: channel.color
+                    ? `linear-gradient(120deg, ${channel.color}28 0%, transparent 60%)`
+                    : undefined,
+                }
+              : undefined
+          }
+        >
+          {channel.bannerUrl && !bannerFailed && (
             <img
-              src={channel.avatarUrl}
-              alt={channel.name}
+              src={channel.bannerUrl}
+              alt={`${channel.name} banner`}
               referrerPolicy="no-referrer"
-              onError={() => setAvatarFailed(true)}
-              className="w-20 h-20 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-800 bg-slate-200 dark:bg-slate-800"
+              onError={() => setBannerFailed(true)}
+              className="w-full h-full object-cover"
             />
-          ) : (
-            <div
-              className="w-20 h-20 rounded-full flex items-center justify-center font-display text-2xl font-bold text-white ring-1 ring-slate-200 dark:ring-slate-800 select-none"
-              style={{ backgroundColor: channel.color || '#2563EB' }}
-              aria-label={channel.name}
-            >
-              {initials || 'C'}
-            </div>
           )}
         </div>
 
-        <div className="min-w-0 flex-1 space-y-2.5">
-          {/* Name + handle + stats + country */}
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                {channel.name}
-              </h1>
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: channel.color }}
-                aria-hidden="true"
-              />
-            </div>
+        <div className="p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-start gap-4 min-w-0 flex-1">
+              <div className="shrink-0 -mt-12 sm:-mt-14 relative z-10">
+                {channel.avatarUrl && !avatarFailed ? (
+                  <img
+                    src={channel.avatarUrl}
+                    alt={channel.name}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-[var(--cs-radius-card)] object-cover border-2 border-surface bg-surface-secondary shadow-[var(--cs-shadow-sm)]"
+                  />
+                ) : (
+                  <div
+                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-[var(--cs-radius-card)] flex items-center justify-center font-display text-xl sm:text-2xl font-bold text-white border-2 border-surface shadow-[var(--cs-shadow-sm)] select-none"
+                    style={{ backgroundColor: channel.color || '#FF0033' }}
+                    aria-label={channel.name}
+                  >
+                    {initials || 'C'}
+                  </div>
+                )}
+              </div>
 
-            <p className="text-sm text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="font-medium text-slate-700 dark:text-slate-300">{channel.handle}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{subsText === 'Hidden' ? 'Hidden subscribers' : `${subsText} subscribers`}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{viewsText} views</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{videosTotal.toLocaleString()} videos</span>
-              {channel.country && (
-                <>
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="cs-page-title text-[22px] sm:text-[26px]">{channel.name}</h1>
+                  <Badge variant={getStatusVariant(channel.status)} size="sm" className="capitalize">
+                    {channel.status}
+                  </Badge>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-fg-secondary">
+                  <span className="font-mono font-medium text-fg">{channel.handle}</span>
+                  {channel.country && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{channel.country}</span>
+                    </>
+                  )}
                   <span aria-hidden="true">·</span>
-                  <span>{channel.country}</span>
-                </>
-              )}
-            </p>
-          </div>
+                  <span className="font-mono tabular-nums">{subsValue === 'Hidden' ? 'Hidden subs' : `${subsValue} subs`}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">{viewsValue} views</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">{videosValue} videos</span>
+                  {emailChip && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <a
+                        href={emailChip.url}
+                        className="inline-flex items-center gap-1 hover:text-fg transition-colors"
+                      >
+                        <Mail className="w-3 h-3" aria-hidden="true" />
+                        <span>{emailChip.url.replace(/^mailto:/i, '')}</span>
+                      </a>
+                    </>
+                  )}
+                </div>
 
-          {/* 3. Description (2 lines + ...more toggle) */}
-          {channel.description && (
-            <div className="max-w-3xl text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              <p
-                ref={descRef}
-                className={cn('whitespace-pre-line break-words', !descExpanded && 'line-clamp-2')}
-              >
-                {channel.description}
-              </p>
-              {(descTruncatable || descExpanded) && (
-                <button
-                  type="button"
-                  onClick={() => setDescExpanded((prev) => !prev)}
-                  className="mt-1 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:underline"
-                >
-                  {descExpanded ? 'Show less' : '...more'}
-                </button>
-              )}
+                {channel.description && (
+                  <div className="max-w-3xl text-sm text-fg-secondary leading-relaxed">
+                    <p
+                      ref={descRef}
+                      className={cn('whitespace-pre-line break-words', !descExpanded && 'line-clamp-2')}
+                    >
+                      {channel.description}
+                    </p>
+                    {(descTruncatable || descExpanded) && (
+                      <button
+                        type="button"
+                        onClick={() => setDescExpanded((prev) => !prev)}
+                        className="mt-1 text-xs font-medium text-fg hover:underline"
+                      >
+                        {descExpanded ? 'Show less' : 'Show more'}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {linkChips.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {linkChips.map((chip) => (
+                      <a
+                        key={chip.key}
+                        href={chip.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-[var(--cs-radius-sm)] border border-line bg-surface-secondary/70 px-2.5 py-1 text-xs font-medium text-fg-secondary hover:text-fg hover:border-line-strong transition-colors"
+                      >
+                        <LinkIcon type={chip.type} />
+                        <span>{chip.label}</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          )}
 
-          {/* 4. Link chips */}
-          {linkChips.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              {linkChips.map((chip) => (
+            {/* Clear action hierarchy */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0 lg:pt-1">
+              <Button
+                variant="primary"
+                size="sm"
+                loading={syncing}
+                leftIcon={<RefreshCw className={cn('w-3.5 h-3.5', syncing && 'animate-spin')} aria-hidden="true" />}
+                onClick={() => void handleSyncNow()}
+              >
+                {syncing ? 'Syncing…' : 'Sync now'}
+              </Button>
+              <Link
+                to={`/channel/${channel.id}/settings`}
+                className="inline-flex items-center justify-center gap-1.5 h-[var(--cs-control-sm)] px-3 rounded-[var(--cs-radius-button)] border border-line bg-surface text-[13px] font-medium text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors whitespace-nowrap"
+              >
+                <Pencil className="w-3.5 h-3.5 text-fg-secondary" aria-hidden="true" />
+                Edit details
+              </Link>
+              <Link
+                to={`/channel/${channel.id}/import`}
+                className="inline-flex items-center justify-center gap-1.5 h-[var(--cs-control-sm)] px-3 rounded-[var(--cs-radius-button)] border border-line bg-surface text-[13px] font-medium text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors whitespace-nowrap"
+              >
+                <FileUp className="w-3.5 h-3.5 text-fg-secondary" aria-hidden="true" />
+                Import Notion
+              </Link>
+              {safeChannelUrl && (
                 <a
-                  key={chip.key}
-                  href={chip.url}
+                  href={safeChannelUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#13161C] px-3 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 h-[var(--cs-control-sm)] px-3 rounded-[var(--cs-radius-button)] text-[13px] font-medium text-fg-secondary hover:bg-surface-hover hover:text-fg transition-colors whitespace-nowrap"
                 >
-                  <LinkIcon type={chip.type} />
-                  <span>{chip.label}</span>
+                  YouTube
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
-              ))}
+              )}
             </div>
-          )}
-
-          {/* 5. Sync now + Import from Notion + last synced */}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              disabled={syncing || fetchingVideos}
-              onClick={() => void handleSyncNow()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <RefreshCw className={cn('w-3.5 h-3.5', (syncing || fetchingVideos) && 'animate-spin')} />
-              {syncing ? 'Syncing…' : 'Sync now'}
-            </button>
-            <Link
-              to={`/channel/${channel.id}/import`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
-              Import from Notion
-            </Link>
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              Last synced: {channel.lastSyncedAt ? formatDateTime(channel.lastSyncedAt) : 'Never'}
-            </span>
           </div>
         </div>
-      </section>
+      </Card>
 
       {syncError && <ErrorBanner message={syncError} onRetry={() => void handleSyncNow()} />}
 
-      {/* 6. Latest videos */}
-      <section className="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Latest videos
-          </h2>
-          <div className="flex items-center gap-3">
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={excludeLegacy}
-                onChange={(e) => setExcludeLegacy(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-              />
-              Exclude legacy{legacyVideosCount > 0 ? ` (${legacyVideosCount})` : ''}
-            </label>
-            <Link
-              to={`/channel/${channel.id}/videos`}
-              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
+      {/* Section B — Channel performance summary */}
+      <section aria-label="Channel performance summary" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+        {statItems.map((item) => (
+          <Card key={item.label} padding="sm" className="space-y-1">
+            <p className="text-[11px] font-medium text-fg-secondary truncate">{item.label}</p>
+            <p
+              title={item.title}
+              className="font-mono text-base sm:text-lg font-semibold tabular-nums text-fg truncate"
             >
-              View all
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+              {item.value}
+            </p>
+          </Card>
+        ))}
+      </section>
+
+      {/* Section D — Content pipeline overview */}
+      <Card padding="md" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle>Content pipeline</CardTitle>
+            <p className="text-xs text-fg-secondary mt-0.5">
+              Live video counts grouped from your production workflow.
+            </p>
           </div>
+          <Link
+            to={`/channel/${channel.id}/ideas`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-fg-secondary hover:text-fg transition-colors"
+          >
+            Open Ideas
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
         </div>
 
-        {(fetchingVideos || syncing) && latestVideos.length === 0 ? (
-          <VideoGridSkeleton count={12} />
-        ) : latestVideos.length === 0 ? (
-          <EmptyState
-            title="No cached videos yet"
-            description={
-              channel.youtubeChannelId || channel.uploadsPlaylistId
-                ? 'Click Sync now to fetch and cache the latest uploads from YouTube.'
-                : 'Link this channel to YouTube or click Sync now to load its latest uploads.'
-            }
-            actionLabel="Sync now"
-            onAction={() => void handleSyncNow()}
-          />
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {latestVideos.map((video) => {
-              const href = getYouTubeHref(video);
-              const thumb = getVideoThumbnail(video);
-              const duration = formatIsoDuration(video.duration);
-              const views = video.performance?.views;
-              const published = video.publishedAt || video.publishAt;
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {pipelineBuckets.map((bucket) => (
+            <Link
+              key={bucket.key}
+              to={bucket.to}
+              className="group rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/50 px-3.5 py-3 hover:border-line-strong hover:bg-surface-elevated transition-colors"
+            >
+              <p className="text-xs font-medium text-fg-secondary group-hover:text-fg transition-colors truncate">
+                {bucket.label}
+              </p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-fg">
+                {bucket.count}
+              </p>
+              <p className="mt-0.5 text-[11px] text-fg-muted truncate">{bucket.hint}</p>
+            </Link>
+          ))}
+        </div>
+      </Card>
 
-              return (
-                <a
-                  key={video.id}
-                  href={href || '#'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex flex-col gap-2 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-xl"
-                >
-                  <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-slate-200 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-800">
-                    {thumb ? (
-                      <img
-                        src={thumb}
-                        alt={video.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400">
-                        <ExternalLink className="w-5 h-5" />
-                      </div>
-                    )}
-                    {duration && (
-                      <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-mono tabular-nums font-medium text-white leading-none">
-                        {duration}
+      {/* Sections C & E/F — Strategy + Schedule & Recent Work */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Section C — Channel Strategy / Channel Bible */}
+        <Card padding="md" className="xl:col-span-7 space-y-4">
+          <CardHeader className="items-center">
+            <div className="min-w-0">
+              <CardTitle>Channel strategy &amp; bible</CardTitle>
+              <p className="text-xs text-fg-secondary mt-0.5">
+                Positioning, voice, pillars, and editorial rules powering this channel.
+              </p>
+            </div>
+            <Link
+              to={`/channel/${channel.id}/settings`}
+              className="inline-flex items-center gap-1.5 h-[var(--cs-control-sm)] px-3 rounded-[var(--cs-radius-button)] border border-line bg-surface text-xs font-medium text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors shrink-0 whitespace-nowrap"
+            >
+              <Pencil className="w-3.5 h-3.5 text-fg-secondary" aria-hidden="true" />
+              Edit strategy
+            </Link>
+          </CardHeader>
+
+          {!hasStrategy ? (
+            <EmptyState
+              title="No channel strategy recorded yet"
+              description="Add tone, target audience, content pillars, script structure, and visual guidelines in Channel Settings."
+            />
+          ) : (
+            <div className="space-y-4">
+              {/* Brand identity strip */}
+              <div className="flex flex-wrap items-center gap-4 pb-3 border-b border-line-subtle text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-fg-muted">Brand colour</span>
+                  <span
+                    className="w-4 h-4 rounded-[var(--cs-radius-xs)] border border-line shrink-0"
+                    style={{ backgroundColor: channel.color || '#FF0033' }}
+                    aria-hidden="true"
+                  />
+                  <span className="font-mono text-fg">{channel.color || 'Default'}</span>
+                </div>
+                {typeof channel.subscriberGoal === 'number' && channel.subscriberGoal > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-fg-muted">Subscriber goal</span>
+                    <span className="font-mono font-medium tabular-nums text-fg">
+                      {formatCompactNumber(channel.subscriberGoal)}
+                    </span>
+                  </div>
+                )}
+                {typeof channel.monthlyUploadsGoal === 'number' && channel.monthlyUploadsGoal > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-fg-muted">Monthly uploads goal</span>
+                    <span className="font-mono font-medium tabular-nums text-fg">
+                      {channel.monthlyUploadsGoal}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Content pillars */}
+              {pillars.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-fg-secondary">Content pillars</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {pillars.map((pillar) => (
+                      <Badge key={pillar} variant="default" size="md">
+                        {pillar}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Strategy fields */}
+              {strategyRows.length > 0 && (
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 pt-1">
+                  {strategyRows.map((row) => (
+                    <div
+                      key={row.label}
+                      className={cn(
+                        'space-y-1 min-w-0',
+                        row.multiline && row.value.length > 140 && 'sm:col-span-2'
+                      )}
+                    >
+                      <dt className="text-xs font-medium text-fg-muted">{row.label}</dt>
+                      <dd className="text-sm text-fg leading-relaxed whitespace-pre-line break-words">
+                        {row.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+
+              {channel.keywords?.trim() && (
+                <div className="pt-3 border-t border-line-subtle space-y-1">
+                  <p className="text-xs font-medium text-fg-muted">Channel keywords</p>
+                  <p className="text-xs text-fg-secondary leading-relaxed break-words">
+                    {channel.keywords}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+
+        {/* Right column: Upcoming publishing + Recent work */}
+        <div className="xl:col-span-5 space-y-5">
+          {/* Section E — Upcoming publishing */}
+          <Card padding="md" className="space-y-3.5">
+            <CardHeader className="items-center">
+              <div className="min-w-0">
+                <CardTitle>Upcoming publishing</CardTitle>
+                <p className="text-xs text-fg-secondary mt-0.5">
+                  Planned videos awaiting release.
+                </p>
+              </div>
+              <Link
+                to={`/channel/${channel.id}/calendar`}
+                className="inline-flex items-center gap-1 text-xs font-medium text-fg-secondary hover:text-fg transition-colors shrink-0"
+              >
+                Calendar
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </CardHeader>
+
+            {upcomingVideos.length === 0 ? (
+              <div className="rounded-[var(--cs-radius-button)] border border-dashed border-line-strong bg-surface-secondary/40 px-4 py-6 text-center space-y-2">
+                <p className="text-sm font-medium text-fg">No videos scheduled</p>
+                <p className="text-xs text-fg-secondary">
+                  Assign a planned date to an idea to see it in the upcoming release queue.
+                </p>
+                <div className="pt-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+                    onClick={() => setNewIdeaOpen(true)}
+                  >
+                    Create idea
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="divide-y divide-line-subtle">
+                {upcomingVideos.slice(0, 6).map((v) => (
+                  <Link
+                    key={v.id}
+                    to={`/channel/${channel.id}/ideas/${v.id}`}
+                    className="group block py-3 first:pt-1 last:pb-0 hover:bg-surface-hover/50 -mx-2 px-2 rounded-[var(--cs-radius-sm)] transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-sm font-medium text-fg group-hover:text-accent transition-colors line-clamp-1 min-w-0">
+                        {v.title}
+                      </p>
+                      <span className="font-mono text-[11px] tabular-nums text-fg-secondary shrink-0 whitespace-nowrap">
+                        {formatDateShort(v.publishAt)}
                       </span>
-                    )}
-                  </div>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <Badge variant={getStageBadgeVariant(v.stage)} size="sm">
+                        {v.stage}
+                      </Badge>
+                      <Badge variant={getPriorityVariant(v.priority)} size="sm" className="capitalize">
+                        {v.priority}
+                      </Badge>
+                      {v.format && (
+                        <Badge variant="default" size="sm" className="capitalize">
+                          {v.format}
+                        </Badge>
+                      )}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </Card>
 
-                  <div className="space-y-1 min-w-0">
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                      {video.title}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums flex items-center gap-1.5">
-                      {typeof views === 'number' && <span>{formatCompactNumber(views)} views</span>}
-                      {typeof views === 'number' && published && <span aria-hidden="true">·</span>}
-                      {published && <span>{formatDateShort(published)}</span>}
-                    </p>
-                  </div>
-                </a>
-              );
-            })}
-          </div>
-        )}
-      </section>
+          {/* Section F — Recent work */}
+          <Card padding="md" className="space-y-3.5">
+            <CardHeader className="items-center">
+              <div className="min-w-0">
+                <CardTitle>Recent work</CardTitle>
+                <p className="text-xs text-fg-secondary mt-0.5">
+                  Recently updated ideas and drafts in progress.
+                </p>
+              </div>
+              <Link
+                to={`/channel/${channel.id}/ideas`}
+                className="inline-flex items-center gap-1 text-xs font-medium text-fg-secondary hover:text-fg transition-colors shrink-0"
+              >
+                All ideas
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </CardHeader>
+
+            {recentWork.length === 0 ? (
+              <div className="rounded-[var(--cs-radius-button)] border border-dashed border-line-strong bg-surface-secondary/40 px-4 py-6 text-center space-y-1">
+                <p className="text-sm font-medium text-fg">No active ideas yet</p>
+                <p className="text-xs text-fg-secondary">
+                  Start capturing video ideas to track scripts, research, and production progress.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-line-subtle">
+                {recentWork.map((v) => (
+                  <Link
+                    key={v.id}
+                    to={`/channel/${channel.id}/ideas/${v.id}`}
+                    className="group flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0 hover:bg-surface-hover/50 -mx-2 px-2 rounded-[var(--cs-radius-sm)] transition-colors"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="text-sm font-medium text-fg group-hover:text-accent transition-colors truncate">
+                        {v.title}
+                      </p>
+                      <div className="flex items-center gap-2 text-[11px] text-fg-muted">
+                        <span>{v.stage}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                          <Clock className="w-3 h-3" aria-hidden="true" />
+                          {formatRelativeAge(v.updatedAt || v.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+                    <Badge variant={getPriorityVariant(v.priority)} size="sm" className="capitalize">
+                      {v.priority}
+                    </Badge>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      {/* Section G — Quick actions */}
+      <Card padding="md" className="space-y-3">
+        <CardTitle>Quick actions</CardTitle>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setNewIdeaOpen(true)}
+            className="flex items-center gap-2.5 rounded-[var(--cs-radius-button)] border border-line bg-accent text-accent-fg px-3.5 py-2.5 text-sm font-medium hover:bg-accent-hover transition-colors text-left"
+          >
+            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">Create idea</span>
+          </button>
+
+          <Link
+            to={`/channel/${channel.id}/ideas`}
+            className="flex items-center gap-2.5 rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/50 px-3.5 py-2.5 text-sm font-medium text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors"
+          >
+            <Lightbulb className="w-4 h-4 text-fg-secondary shrink-0" aria-hidden="true" />
+            <span className="truncate">Open Ideas</span>
+          </Link>
+
+          <Link
+            to={`/channel/${channel.id}/calendar`}
+            className="flex items-center gap-2.5 rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/50 px-3.5 py-2.5 text-sm font-medium text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors"
+          >
+            <CalendarDays className="w-4 h-4 text-fg-secondary shrink-0" aria-hidden="true" />
+            <span className="truncate">Open Calendar</span>
+          </Link>
+
+          <Link
+            to={`/channel/${channel.id}/competitors`}
+            className="flex items-center gap-2.5 rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/50 px-3.5 py-2.5 text-sm font-medium text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors"
+          >
+            <Users className="w-4 h-4 text-fg-secondary shrink-0" aria-hidden="true" />
+            <span className="truncate">Open Competitors</span>
+          </Link>
+
+          <Link
+            to={`/channel/${channel.id}/assets`}
+            className="flex items-center gap-2.5 rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/50 px-3.5 py-2.5 text-sm font-medium text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors"
+          >
+            <FolderOpen className="w-4 h-4 text-fg-secondary shrink-0" aria-hidden="true" />
+            <span className="truncate">Open Assets</span>
+          </Link>
+        </div>
+      </Card>
+
+      <NewIdeaModal
+        open={newIdeaOpen}
+        channelId={channel.id}
+        onClose={() => setNewIdeaOpen(false)}
+      />
     </div>
   );
 }

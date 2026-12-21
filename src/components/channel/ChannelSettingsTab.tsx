@@ -15,10 +15,24 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { ChannelAvatar, ErrorBanner, Modal } from '@/src/components/ui/Primitives';
+import {
+  Button,
+  Card,
+  ChannelAvatar,
+  ErrorBanner,
+  IconButton,
+  Input,
+  Modal,
+  Select,
+  Textarea,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { deleteChannelWithRelatedData } from '@/src/data/dataCleanup';
-import { createTrackedWriteBatch, extractPermissionFields, extractPermissionSummary } from '@/src/data/firestoreDebug';
+import {
+  createTrackedWriteBatch,
+  extractPermissionFields,
+  extractPermissionSummary,
+} from '@/src/data/firestoreDebug';
 import { refreshChannelInfo } from '@/src/data/youtubeSync';
 import { formatChannelBible } from '@/src/services/aiService';
 import { CHANNEL_COLOR_PRESETS, WEEKDAYS } from '@/src/lib/constants';
@@ -65,7 +79,9 @@ function buildInitialBibleDetails(channel: Channel): {
   const existing = channel.bibleDetails || {};
   const legacyText = (channel.bible || '').trim();
   const hasStructuredExtra = Boolean(existing.extraNotes?.trim());
-  const hasAnyStructured = Object.values(existing).some((v) => typeof v === 'string' && v.trim().length > 0);
+  const hasAnyStructured = Object.values(existing).some(
+    (v) => typeof v === 'string' && v.trim().length > 0
+  );
   const shouldMigrateLegacy = Boolean(legacyText) && !hasStructuredExtra && !hasAnyStructured;
 
   return {
@@ -82,6 +98,18 @@ function buildInitialBibleDetails(channel: Channel): {
       extraNotes: shouldMigrateLegacy ? legacyText : existing.extraNotes || '',
     },
   };
+}
+
+function SuccessNotice({ message }: { message: string }) {
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-2 rounded-[var(--cs-radius-button)] border border-[var(--cs-success-border)] bg-success-soft px-3.5 py-2.5 text-xs text-success-text"
+    >
+      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+      <span>{message}</span>
+    </div>
+  );
 }
 
 export function ChannelSettingsTab({ channel }: { channel: Channel }) {
@@ -228,12 +256,16 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
   // Structured bible
   const initialBible = buildInitialBibleDetails(channel);
   const [migratedLegacyBible, setMigratedLegacyBible] = useState(initialBible.migratedLegacyBible);
-  const [bibleDetails, setBibleDetails] = useState<Required<ChannelBibleDetails>>(initialBible.details);
+  const [bibleDetails, setBibleDetails] = useState<Required<ChannelBibleDetails>>(
+    initialBible.details
+  );
 
   // Upload schedule
   const [uploadsPerWeek, setUploadsPerWeek] = useState(channel.uploadsPerWeek);
   const [uploadDays, setUploadDays] = useState<string[]>(channel.uploadDays || []);
-  const [preferredUploadTime, setPreferredUploadTime] = useState(channel.preferredUploadTime || '');
+  const [preferredUploadTime, setPreferredUploadTime] = useState(
+    channel.preferredUploadTime || ''
+  );
 
   // Goals
   const [subscriberGoal, setSubscriberGoal] = useState<string>(
@@ -248,8 +280,8 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
   );
 
   // Links (manualLinks editor)
-  const [manualLinks, setManualLinks] = useState<ManualChannelLink[]>(
-    () => (channel.manualLinks || []).map((l) => ({ label: l.label, url: l.url }))
+  const [manualLinks, setManualLinks] = useState<ManualChannelLink[]>(() =>
+    (channel.manualLinks || []).map((l) => ({ label: l.label, url: l.url }))
   );
 
   // Content pillars
@@ -491,7 +523,10 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
         setDeleteStatus(`Deleting ${progress.collection} (${progress.deletedSoFar} removed)…`);
       });
       await refreshAll();
-      notify(`Deleted "${channel.name}" and ${result.totalDeleted - 1 >= 0 ? result.totalDeleted - 1 : 0} related records.`, 'info');
+      notify(
+        `Deleted "${channel.name}" and ${result.totalDeleted - 1 >= 0 ? result.totalDeleted - 1 : 0} related records.`,
+        'info'
+      );
       navigate('/');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to delete channel and related data.';
@@ -510,7 +545,7 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
   return (
     <div className="max-w-3xl space-y-6 pb-8">
       {/* 1. Channel Info (Read Only) */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      <Card padding="md" className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3.5 min-w-0">
             <ChannelAvatar
@@ -520,285 +555,227 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
               size="md"
             />
             <div className="min-w-0">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
-                Channel info
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <h2 className="cs-section-title truncate">Channel info</h2>
+              <p className="text-xs text-fg-secondary">
                 Read-only metadata synced from YouTube · Last synced:{' '}
-                <span className="font-mono tabular-nums">
+                <span className="font-mono tabular-nums text-fg">
                   {channel.lastSyncedAt ? formatDateTime(channel.lastSyncedAt) : 'Never'}
                 </span>
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={refreshingInfo}
+          <Button
+            variant="outline"
+            size="sm"
+            loading={refreshingInfo}
             onClick={() => void handleRefreshInfo()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+            leftIcon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            <RefreshCw className={cn('w-3.5 h-3.5', refreshingInfo && 'animate-spin')} />
             {refreshingInfo ? 'Refreshing…' : 'Refresh channel info'}
-          </button>
+          </Button>
         </div>
 
         {infoError && <ErrorBanner message={infoError} />}
-        {infoSuccess && (
-          <div
-            role="status"
-            className="flex items-center gap-2 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/30 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200"
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{infoSuccess}</span>
-          </div>
-        )}
+        {infoSuccess && <SuccessNotice message={infoSuccess} />}
 
-        <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-xs pt-2 border-t border-slate-100 dark:border-slate-800/80">
+        <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-xs pt-3 border-t border-line-subtle">
           <div>
-            <dt className="text-slate-400 dark:text-slate-500">Title / Name</dt>
-            <dd className="mt-0.5 font-medium text-slate-900 dark:text-slate-100 truncate">
+            <dt className="text-fg-muted">Title / Name</dt>
+            <dd className="mt-0.5 font-medium text-fg truncate">
               {channel.title || channel.name}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-400 dark:text-slate-500">Handle</dt>
-            <dd className="mt-0.5 font-mono text-slate-900 dark:text-slate-100 truncate">
-              {channel.handle}
-            </dd>
+            <dt className="text-fg-muted">Handle</dt>
+            <dd className="mt-0.5 font-mono text-fg truncate">{channel.handle}</dd>
           </div>
           <div>
-            <dt className="text-slate-400 dark:text-slate-500">YouTube ID</dt>
-            <dd className="mt-0.5 font-mono text-slate-900 dark:text-slate-100 truncate">
+            <dt className="text-fg-muted">YouTube ID</dt>
+            <dd className="mt-0.5 font-mono text-fg truncate">
               {channel.youtubeChannelId || '—'}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-400 dark:text-slate-500">Subscribers</dt>
-            <dd className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-              {formatSubscriberCount(channel.subscriberCount ?? channel.stats.subscribers, channel.hiddenSubscriberCount)}
+            <dt className="text-fg-muted">Subscribers</dt>
+            <dd className="mt-0.5 font-mono font-semibold tabular-nums text-fg">
+              {formatSubscriberCount(
+                channel.subscriberCount ?? channel.stats.subscribers,
+                channel.hiddenSubscriberCount
+              )}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-400 dark:text-slate-500">Total views</dt>
-            <dd className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+            <dt className="text-fg-muted">Total views</dt>
+            <dd className="mt-0.5 font-mono font-semibold tabular-nums text-fg">
               {formatCompactNumber(channel.viewCount ?? channel.stats.totalViews)}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-400 dark:text-slate-500">Video count</dt>
-            <dd className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+            <dt className="text-fg-muted">Video count</dt>
+            <dd className="mt-0.5 font-mono font-semibold tabular-nums text-fg">
               {formatCompactNumber(channel.videoCount ?? channel.stats.videoCount)}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-400 dark:text-slate-500">Country</dt>
-            <dd className="mt-0.5 text-slate-900 dark:text-slate-100">{channel.country || '—'}</dd>
+            <dt className="text-fg-muted">Country</dt>
+            <dd className="mt-0.5 text-fg">{channel.country || '—'}</dd>
           </div>
           <div>
-            <dt className="text-slate-400 dark:text-slate-500">Created on YouTube</dt>
-            <dd className="mt-0.5 font-mono text-slate-900 dark:text-slate-100">
+            <dt className="text-fg-muted">Created on YouTube</dt>
+            <dd className="mt-0.5 font-mono tabular-nums text-fg">
               {channel.channelPublishedAt ? formatDateShort(channel.channelPublishedAt) : '—'}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-400 dark:text-slate-500">Channel URL</dt>
+            <dt className="text-fg-muted">Channel URL</dt>
             <dd className="mt-0.5 truncate">
               {safeChannelUrl ? (
                 <a
                   href={safeChannelUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline"
+                  className="inline-flex items-center gap-1 text-info-text hover:underline"
                 >
-                  Open YouTube <ExternalLink className="w-3 h-3" />
+                  Open YouTube <ExternalLink className="w-3 h-3" aria-hidden="true" />
                 </a>
               ) : (
-                <span className="text-slate-400">—</span>
+                <span className="text-fg-muted">—</span>
               )}
             </dd>
           </div>
         </dl>
 
         {channel.keywords && (
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs">
-            <p className="text-slate-400 dark:text-slate-500 mb-1">Channel keywords</p>
-            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{channel.keywords}</p>
+          <div className="pt-3 border-t border-line-subtle text-xs">
+            <p className="text-fg-muted mb-1">Channel keywords</p>
+            <p className="text-fg-secondary leading-relaxed">{channel.keywords}</p>
           </div>
         )}
-      </section>
+      </Card>
 
       <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
         {/* 2. Channel Bible (Structured) */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+        <Card padding="md" className="space-y-4">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Channel bible
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h2 className="cs-section-title">Channel bible</h2>
+            <p className="text-xs text-fg-secondary mt-0.5">
               Structured brand and editorial rules automatically included in every AI prompt for this channel.
             </p>
           </div>
 
           {migratedLegacyBible && (
-            <div className="rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50/70 dark:bg-blue-950/30 px-3.5 py-2.5 text-xs text-blue-900 dark:text-blue-200">
+            <div className="rounded-[var(--cs-radius-button)] border border-[var(--cs-info-border)] bg-info-soft px-3.5 py-2.5 text-xs text-info-text leading-relaxed">
               Your existing plain-text channel bible has been moved into <strong>Extra notes</strong> below so no data is lost. Click <strong>Save settings</strong> to store it in the structured format.
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="bible-tone" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Tone &amp; voice
-              </label>
-              <textarea
-                id="bible-tone"
-                value={bibleDetails.tone}
-                onChange={(e) => updateBibleField('tone', e.target.value)}
-                rows={2}
-                maxLength={2000}
-                placeholder="Calm, analytical, evidence-driven. Avoid hype adjectives."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm resize-y"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="bible-audience" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Target audience
-              </label>
-              <textarea
-                id="bible-audience"
-                value={bibleDetails.targetAudience}
-                onChange={(e) => updateBibleField('targetAudience', e.target.value)}
-                rows={2}
-                maxLength={2000}
-                placeholder="Intermediate builders and curious engineers aged 22–40."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm resize-y"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="bible-language" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Language
-              </label>
-              <input
-                id="bible-language"
-                type="text"
-                value={bibleDetails.language}
-                onChange={(e) => updateBibleField('language', e.target.value)}
-                maxLength={60}
-                placeholder="English"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="bible-cta" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                CTA template
-              </label>
-              <input
-                id="bible-cta"
-                type="text"
-                value={bibleDetails.ctaTemplate}
-                onChange={(e) => updateBibleField('ctaTemplate', e.target.value)}
-                maxLength={2000}
-                placeholder="If you want the full breakdown PDF, check the link in the description."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="bible-script" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Script structure
-            </label>
-            <textarea
-              id="bible-script"
-              value={bibleDetails.scriptStructure}
-              onChange={(e) => updateBibleField('scriptStructure', e.target.value)}
-              rows={3}
-              maxLength={4000}
-              placeholder="Cold open with proof (0:00–0:20) → Stakes → 3 chapters with [B-ROLL] cues → Payoff & CTA."
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm resize-y"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="bible-title" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Title style
-              </label>
-              <textarea
-                id="bible-title"
-                value={bibleDetails.titleStyle}
-                onChange={(e) => updateBibleField('titleStyle', e.target.value)}
-                rows={2}
-                maxLength={2000}
-                placeholder="Concrete noun + surprising constraint, under 58 characters."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm resize-y"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="bible-thumb" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Thumbnail style
-              </label>
-              <textarea
-                id="bible-thumb"
-                value={bibleDetails.thumbnailStyle}
-                onChange={(e) => updateBibleField('thumbnailStyle', e.target.value)}
-                rows={2}
-                maxLength={2000}
-                placeholder="High contrast close-up, max 3 words overlay, never repeat title."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm resize-y"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="bible-banned" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Banned topics &amp; rules
-            </label>
-            <textarea
-              id="bible-banned"
-              value={bibleDetails.bannedTopics}
-              onChange={(e) => updateBibleField('bannedTopics', e.target.value)}
+            <Textarea
+              id="bible-tone"
+              label="Tone & voice"
+              value={bibleDetails.tone}
+              onChange={(e) => updateBibleField('tone', e.target.value)}
               rows={2}
               maxLength={2000}
-              placeholder="No rumor leaks without specs, no generic top-10 affiliate lists, no clickbait."
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm resize-y"
+              placeholder="Calm, analytical, evidence-driven. Avoid hype adjectives."
+            />
+
+            <Textarea
+              id="bible-audience"
+              label="Target audience"
+              value={bibleDetails.targetAudience}
+              onChange={(e) => updateBibleField('targetAudience', e.target.value)}
+              rows={2}
+              maxLength={2000}
+              placeholder="Intermediate builders and curious engineers aged 22–40."
+            />
+
+            <Input
+              id="bible-language"
+              label="Language"
+              type="text"
+              value={bibleDetails.language}
+              onChange={(e) => updateBibleField('language', e.target.value)}
+              maxLength={60}
+              placeholder="English"
+            />
+
+            <Input
+              id="bible-cta"
+              label="CTA template"
+              type="text"
+              value={bibleDetails.ctaTemplate}
+              onChange={(e) => updateBibleField('ctaTemplate', e.target.value)}
+              maxLength={2000}
+              placeholder="If you want the full breakdown PDF, check the link in the description."
             />
           </div>
 
-          <div>
-            <label htmlFor="bible-extra" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Extra notes
-            </label>
-            <textarea
-              id="bible-extra"
-              value={bibleDetails.extraNotes}
-              onChange={(e) => updateBibleField('extraNotes', e.target.value)}
-              rows={4}
-              maxLength={15000}
-              placeholder="Any additional channel guidelines, recurring segments, or sponsor rules."
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm resize-y"
+          <Textarea
+            id="bible-script"
+            label="Script structure"
+            value={bibleDetails.scriptStructure}
+            onChange={(e) => updateBibleField('scriptStructure', e.target.value)}
+            rows={3}
+            maxLength={4000}
+            placeholder="Cold open with proof (0:00–0:20) → Stakes → 3 chapters with [B-ROLL] cues → Payoff & CTA."
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Textarea
+              id="bible-title"
+              label="Title style"
+              value={bibleDetails.titleStyle}
+              onChange={(e) => updateBibleField('titleStyle', e.target.value)}
+              rows={2}
+              maxLength={2000}
+              placeholder="Concrete noun + surprising constraint, under 58 characters."
+            />
+
+            <Textarea
+              id="bible-thumb"
+              label="Thumbnail style"
+              value={bibleDetails.thumbnailStyle}
+              onChange={(e) => updateBibleField('thumbnailStyle', e.target.value)}
+              rows={2}
+              maxLength={2000}
+              placeholder="High contrast close-up, max 3 words overlay, never repeat title."
             />
           </div>
-        </section>
+
+          <Textarea
+            id="bible-banned"
+            label="Banned topics & rules"
+            value={bibleDetails.bannedTopics}
+            onChange={(e) => updateBibleField('bannedTopics', e.target.value)}
+            rows={2}
+            maxLength={2000}
+            placeholder="No rumor leaks without specs, no generic top-10 affiliate lists, no clickbait."
+          />
+
+          <Textarea
+            id="bible-extra"
+            label="Extra notes"
+            value={bibleDetails.extraNotes}
+            onChange={(e) => updateBibleField('extraNotes', e.target.value)}
+            rows={4}
+            maxLength={15000}
+            placeholder="Any additional channel guidelines, recurring segments, or sponsor rules."
+          />
+        </Card>
 
         {/* 2b. Content Pillars */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+        <Card padding="md" className="space-y-4">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Pillars
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h2 className="cs-section-title">Pillars</h2>
+            <p className="text-xs text-fg-secondary mt-0.5">
               Recurring content themes shown in idea create/edit forms (up to 12).
             </p>
           </div>
 
           <div className="flex gap-2">
-            <input
+            <Input
               type="text"
               aria-label="New content pillar"
               value={newPillar}
@@ -811,21 +788,21 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
                 }
               }}
               placeholder="e.g., Deep dives, Tutorials, Reviews"
-              className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
+              wrapperClassName="flex-1"
             />
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="md"
               onClick={addPillar}
               disabled={!newPillar.trim() || pillars.length >= 12}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+              leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
             >
-              <Plus className="w-3.5 h-3.5" />
               Add
-            </button>
+            </Button>
           </div>
 
           {pillars.length === 0 ? (
-            <p className="text-xs text-slate-400 dark:text-slate-500">
+            <p className="text-xs text-fg-muted">
               No pillars yet. Add themes like &ldquo;Benchmarks&rdquo; or &ldquo;Behind the scenes&rdquo;.
             </p>
           ) : (
@@ -833,60 +810,52 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
               {pillars.map((pillar, idx) => (
                 <li
                   key={`${pillar}-${idx}`}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0D11] px-3 py-1.5"
+                  className="flex items-center justify-between gap-2 rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/70 px-3 py-1.5"
                 >
-                  <span className="text-sm text-slate-900 dark:text-slate-100 truncate">
-                    {pillar}
-                  </span>
+                  <span className="text-sm text-fg truncate">{pillar}</span>
                   <div className="flex items-center gap-0.5 shrink-0">
-                    <button
-                      type="button"
+                    <IconButton
+                      label={`Move ${pillar} up`}
+                      variant="ghost"
+                      size="sm"
                       onClick={() => movePillar(idx, -1)}
                       disabled={idx === 0}
-                      aria-label={`Move ${pillar} up`}
-                      className="p-1 rounded text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-30"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
+                      icon={<ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />}
+                    />
+                    <IconButton
+                      label={`Move ${pillar} down`}
+                      variant="ghost"
+                      size="sm"
                       onClick={() => movePillar(idx, 1)}
                       disabled={idx === pillars.length - 1}
-                      aria-label={`Move ${pillar} down`}
-                      className="p-1 rounded text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-30"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
+                      icon={<ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />}
+                    />
+                    <IconButton
+                      label={`Remove ${pillar}`}
+                      variant="ghost"
+                      size="sm"
                       onClick={() => removePillar(idx)}
-                      aria-label={`Remove ${pillar}`}
-                      className="p-1 rounded text-slate-400 hover:text-red-600"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                      className="hover:text-danger-text hover:bg-danger-soft"
+                      icon={<X className="w-3.5 h-3.5" aria-hidden="true" />}
+                    />
                   </div>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Card>
 
         {/* 3. Upload Schedule */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+        <Card padding="md" className="space-y-4">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Upload schedule
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h2 className="cs-section-title">Upload schedule</h2>
+            <p className="text-xs text-fg-secondary mt-0.5">
               Highlighted on the calendar and used to calculate pacing targets.
             </p>
           </div>
 
           <div>
-            <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Upload days
-            </span>
+            <span className="block text-[13px] font-medium text-fg mb-1.5">Upload days</span>
             <div className="flex flex-wrap gap-1.5">
               {WEEKDAYS.map((day) => {
                 const active = uploadDays.includes(day);
@@ -895,11 +864,12 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
                     key={day}
                     type="button"
                     onClick={() => toggleDay(day)}
+                    aria-pressed={active}
                     className={cn(
-                      'px-3 py-1.5 text-xs font-medium rounded-md border transition-colors',
+                      'px-3 py-1.5 text-xs font-medium rounded-[var(--cs-radius-sm)] border transition-colors',
                       active
-                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900'
-                        : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'bg-fg text-bg border-fg'
+                        : 'border-line bg-surface text-fg-secondary hover:text-fg hover:bg-surface-hover'
                     )}
                   >
                     {day}
@@ -910,107 +880,87 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="pref-upload-time" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Preferred upload time
-              </label>
-              <input
-                id="pref-upload-time"
-                type="time"
-                value={preferredUploadTime}
-                onChange={(e) => {
-                  setPreferredUploadTime(e.target.value);
-                  setSaveSuccess(null);
-                }}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono tabular-nums"
-              />
-            </div>
+            <Input
+              id="pref-upload-time"
+              label="Preferred upload time"
+              type="time"
+              mono
+              value={preferredUploadTime}
+              onChange={(e) => {
+                setPreferredUploadTime(e.target.value);
+                setSaveSuccess(null);
+              }}
+            />
 
-            <div>
-              <label htmlFor="uploads-per-week" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Uploads per week
-              </label>
-              <input
-                id="uploads-per-week"
-                type="number"
-                min={0}
-                max={28}
-                value={uploadsPerWeek}
-                onChange={(e) => {
-                  setUploadsPerWeek(Number(e.target.value));
-                  setSaveSuccess(null);
-                }}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono tabular-nums"
-              />
-            </div>
+            <Input
+              id="uploads-per-week"
+              label="Uploads per week"
+              type="number"
+              min={0}
+              max={28}
+              mono
+              value={uploadsPerWeek}
+              onChange={(e) => {
+                setUploadsPerWeek(Number(e.target.value));
+                setSaveSuccess(null);
+              }}
+            />
           </div>
-        </section>
+        </Card>
 
         {/* 4. Goals */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+        <Card padding="md" className="space-y-4">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Goals
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h2 className="cs-section-title">Goals</h2>
+            <p className="text-xs text-fg-secondary mt-0.5">
               Targets for channel growth and monthly output.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="sub-goal" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Subscribers target
-              </label>
-              <input
-                id="sub-goal"
-                type="number"
-                min={0}
-                value={subscriberGoal}
-                onChange={(e) => {
-                  setSubscriberGoal(e.target.value);
-                  setSaveSuccess(null);
-                }}
-                placeholder="e.g. 100000"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono tabular-nums"
-              />
-            </div>
-            <div>
-              <label htmlFor="monthly-uploads-goal" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Monthly uploads target
-              </label>
-              <input
-                id="monthly-uploads-goal"
-                type="number"
-                min={0}
-                value={monthlyUploadsGoal}
-                onChange={(e) => {
-                  setMonthlyUploadsGoal(e.target.value);
-                  setSaveSuccess(null);
-                }}
-                placeholder="e.g. 8"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono tabular-nums"
-              />
-            </div>
+            <Input
+              id="sub-goal"
+              label="Subscribers target"
+              type="number"
+              min={0}
+              mono
+              value={subscriberGoal}
+              onChange={(e) => {
+                setSubscriberGoal(e.target.value);
+                setSaveSuccess(null);
+              }}
+              placeholder="e.g. 100000"
+            />
+            <Input
+              id="monthly-uploads-goal"
+              label="Monthly uploads target"
+              type="number"
+              min={0}
+              mono
+              value={monthlyUploadsGoal}
+              onChange={(e) => {
+                setMonthlyUploadsGoal(e.target.value);
+                setSaveSuccess(null);
+              }}
+              placeholder="e.g. 8"
+            />
           </div>
-        </section>
+        </Card>
 
         {/* 5. Links */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-5">
+        <Card padding="md" className="space-y-5">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Links
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h2 className="cs-section-title">Links</h2>
+            <p className="text-xs text-fg-secondary mt-0.5">
               Auto-detected links from your YouTube description (read only) plus custom manual links.
             </p>
           </div>
 
           <div className="space-y-2">
-            <h3 className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            <h3 className="text-xs font-medium text-fg-secondary">
               Auto links ({autoLinks.length})
             </h3>
             {autoLinks.length === 0 ? (
-              <p className="text-xs text-slate-400 dark:text-slate-500">
+              <p className="text-xs text-fg-muted">
                 No links detected in the synced YouTube description.
               </p>
             ) : (
@@ -1021,101 +971,95 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
                     href={lnk.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0D11] text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/70 text-fg hover:border-line-strong hover:text-info-text transition-colors"
                   >
                     <span className="font-medium">{LINK_PLATFORM_LABELS[lnk.type] || lnk.type}</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400" />
+                    <ExternalLink className="w-3 h-3 text-fg-muted" aria-hidden="true" />
                   </a>
                 ))}
               </div>
             )}
           </div>
 
-          <div className="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="space-y-2.5 pt-3 border-t border-line-subtle">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              <h3 className="text-xs font-medium text-fg-secondary">
                 Manual links ({manualLinks.length})
               </h3>
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={addManualLinkRow}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                leftIcon={<Plus className="w-3 h-3" aria-hidden="true" />}
               >
-                <Plus className="w-3 h-3" />
                 Add link
-              </button>
+              </Button>
             </div>
 
             {manualLinks.length === 0 ? (
-              <p className="text-xs text-slate-400 dark:text-slate-500">
+              <p className="text-xs text-fg-muted">
                 No manual links added yet. Click &ldquo;Add link&rdquo; to add custom social or sponsor links.
               </p>
             ) : (
               <div className="space-y-2">
                 {manualLinks.map((lnk, idx) => (
                   <div key={idx} className="flex flex-col sm:flex-row gap-2">
-                    <input
+                    <Input
                       type="text"
+                      size="sm"
                       aria-label={`Link ${idx + 1} label`}
                       value={lnk.label}
                       onChange={(e) => updateManualLinkRow(idx, { label: e.target.value })}
                       placeholder="Label (e.g. Newsletter)"
                       maxLength={100}
-                      className="sm:w-44 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-1.5 text-sm"
+                      wrapperClassName="sm:w-44"
                     />
-                    <input
+                    <Input
                       type="text"
+                      size="sm"
                       aria-label={`Link ${idx + 1} URL`}
                       value={lnk.url}
                       onChange={(e) => updateManualLinkRow(idx, { url: e.target.value })}
                       placeholder="https://... or mailto:..."
                       maxLength={500}
-                      className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-1.5 text-sm"
+                      wrapperClassName="flex-1"
                     />
-                    <button
-                      type="button"
+                    <IconButton
+                      label={`Remove link ${lnk.label || idx + 1}`}
+                      variant="ghost"
+                      size="sm"
                       onClick={() => removeManualLinkRow(idx)}
-                      aria-label={`Remove link ${lnk.label || idx + 1}`}
-                      className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 self-start sm:self-center"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      className="self-start sm:self-center hover:text-danger-text hover:bg-danger-soft"
+                      icon={<Trash2 className="w-4 h-4" aria-hidden="true" />}
+                    />
                   </div>
                 ))}
               </div>
             )}
           </div>
-        </section>
+        </Card>
 
         {/* 6. Status & Accent Color */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-            Status
-          </h2>
+        <Card padding="md" className="space-y-4">
+          <h2 className="cs-section-title">Status</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              id="channel-status"
+              label="Channel status"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value as ChannelStatus);
+                setSaveSuccess(null);
+              }}
+              options={[
+                { value: 'active', label: 'Active' },
+                { value: 'paused', label: 'Paused' },
+                { value: 'planned', label: 'Planned' },
+              ]}
+            />
             <div>
-              <label htmlFor="channel-status" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Channel status
-              </label>
-              <select
-                id="channel-status"
-                value={status}
-                onChange={(e) => {
-                  setStatus(e.target.value as ChannelStatus);
-                  setSaveSuccess(null);
-                }}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              >
-                <option value="active">Active</option>
-                <option value="paused">Paused</option>
-                <option value="planned">Planned</option>
-              </select>
-            </div>
-            <div>
-              <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Accent color
-              </span>
-              <div className="flex flex-wrap gap-2 pt-0.5">
+              <span className="block text-[13px] font-medium text-fg mb-2">Accent color</span>
+              <div className="flex flex-wrap gap-2">
                 {CHANNEL_COLOR_PRESETS.map((hex) => (
                   <button
                     key={hex}
@@ -1125,10 +1069,11 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
                       setSaveSuccess(null);
                     }}
                     aria-label={`Color ${hex}`}
+                    aria-pressed={color === hex}
                     className={cn(
-                      'w-7 h-7 rounded-lg transition-opacity',
+                      'w-7 h-7 rounded-[var(--cs-radius-button)] transition-opacity',
                       color === hex
-                        ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#13161C]'
+                        ? 'ring-2 ring-offset-2 ring-fg ring-offset-surface'
                         : 'opacity-80 hover:opacity-100'
                     )}
                     style={{ backgroundColor: hex }}
@@ -1137,102 +1082,86 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
               </div>
             </div>
           </div>
-        </section>
+        </Card>
 
         {/* Save Bar with Clear Success / Error Messages */}
         <div className="space-y-3">
           {saveError && <ErrorBanner message={saveError} />}
-          {saveSuccess && (
-            <div
-              role="status"
-              className="flex items-center gap-2 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200"
-            >
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{saveSuccess}</span>
-            </div>
-          )}
+          {saveSuccess && <SuccessNotice message={saveSuccess} />}
           <div className="flex justify-end">
-            <button
+            <Button
               type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+              variant="primary"
+              size="md"
+              loading={saving}
+              leftIcon={<Save className="w-4 h-4" aria-hidden="true" />}
             >
-              {saving ? (
-                <RefreshCw className="w-4 h-4 animate-spin" />
-              ) : (
-                <Save className="w-4 h-4" />
-              )}
               {saving ? 'Saving…' : 'Save settings'}
-            </button>
+            </Button>
           </div>
         </div>
       </form>
 
       {/* 7. Mark older videos as legacy */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      <Card padding="md" className="space-y-4">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
-            <Archive className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Mark older videos as legacy
-            </h2>
+            <Archive className="w-4 h-4 text-fg-secondary shrink-0" aria-hidden="true" />
+            <h2 className="cs-section-title">Mark older videos as legacy</h2>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fg-secondary leading-relaxed">
             Adds the <span className="font-mono">legacy</span> tag to every published video of this channel with a publish date before the cut-off date. Only each video&apos;s tags and updatedAt fields are updated.
           </p>
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label
-              htmlFor="legacy-cutoff-date"
-              className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-            >
-              Cut-off date
-            </label>
-            <input
-              id="legacy-cutoff-date"
-              type="date"
-              value={legacyCutoffDate}
-              disabled={legacyBusy}
-              onChange={(e) => {
-                setLegacyCutoffDate(e.target.value);
-                setLegacyError(null);
-                setLegacySuccess(null);
-              }}
-              className="h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 text-sm font-mono"
-            />
-          </div>
+          <Input
+            id="legacy-cutoff-date"
+            label="Cut-off date"
+            type="date"
+            size="sm"
+            mono
+            value={legacyCutoffDate}
+            disabled={legacyBusy}
+            wrapperClassName="w-44"
+            onChange={(e) => {
+              setLegacyCutoffDate(e.target.value);
+              setLegacyError(null);
+              setLegacySuccess(null);
+            }}
+          />
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={legacyBusy}
             disabled={legacyBusy || !legacyCutoffDate || legacyMatches.toTag.length === 0}
             onClick={() => void handleApplyLegacyTag()}
-            className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
           >
-            {legacyBusy && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
             Mark {legacyMatches.toTag.length} video{legacyMatches.toTag.length === 1 ? '' : 's'} as legacy
-          </button>
+          </Button>
 
           {legacyUndoEntries.length > 0 && (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={legacyBusy}
               onClick={() => void handleUndoLegacyTag()}
-              className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+              leftIcon={<Undo2 className="w-3.5 h-3.5" aria-hidden="true" />}
             >
-              <Undo2 className="w-3.5 h-3.5" />
               Undo ({legacyUndoEntries.length})
-            </button>
+            </Button>
           )}
         </div>
 
         {legacyCutoffDate && (
-          <p className="text-xs text-slate-600 dark:text-slate-300">
-            <span className="font-mono font-semibold tabular-nums">{legacyMatches.toTag.length}</span>{' '}
+          <p className="text-xs text-fg-secondary">
+            <span className="font-mono font-semibold tabular-nums text-fg">
+              {legacyMatches.toTag.length}
+            </span>{' '}
             published video{legacyMatches.toTag.length === 1 ? '' : 's'} before{' '}
-            <span className="font-mono">{legacyCutoffDate}</span> will be tagged as{' '}
-            <span className="font-mono">legacy</span>
+            <span className="font-mono text-fg">{legacyCutoffDate}</span> will be tagged as{' '}
+            <span className="font-mono text-fg">legacy</span>
             {legacyMatches.alreadyTagged > 0
               ? ` (${legacyMatches.alreadyTagged} already tagged).`
               : '.'}
@@ -1240,96 +1169,91 @@ export function ChannelSettingsTab({ channel }: { channel: Channel }) {
         )}
 
         {legacyError && <ErrorBanner message={legacyError} />}
-        {legacySuccess && (
-          <div
-            role="status"
-            className="flex items-center gap-2 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-2.5 text-xs text-emerald-800 dark:text-emerald-200"
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{legacySuccess}</span>
-          </div>
-        )}
-      </section>
+        {legacySuccess && <SuccessNotice message={legacySuccess} />}
+      </Card>
 
       {/* 8. Danger Zone */}
-      <section className="rounded-xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-[#13161C] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
+      <Card
+        padding="md"
+        className="border-[var(--cs-error-border)] flex flex-wrap items-center justify-between gap-4"
+      >
+        <div className="space-y-0.5 max-w-xl">
+          <div className="flex items-center gap-2 text-danger-text">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <h2 className="font-display text-sm font-semibold">Danger zone — Delete channel</h2>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fg-secondary leading-relaxed">
             Permanently deletes this channel and all related videos, scripts, thumbnails, assets, channel notes, import batches, competitors, competitor videos, snapshots, tasks, and activity logs.
           </p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => {
             setTypedName('');
             setDeleteError(null);
             setConfirmDeleteOpen(true);
           }}
-          className="px-3.5 py-2 text-xs font-medium rounded-lg border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 whitespace-nowrap"
+          className="border-[var(--cs-error-border)] text-danger-text hover:bg-danger-soft hover:border-danger"
         >
           Delete channel
-        </button>
-      </section>
+        </Button>
+      </Card>
 
-      {/* Type-to-confirm Delete Modal */}
+      {/* Type-to-confirm Delete Modal (retains live batch progress status) */}
       <Modal
         open={confirmDeleteOpen}
         title="Delete channel and all related data"
         onClose={() => !deleting && setConfirmDeleteOpen(false)}
         maxWidth="max-w-md"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              size="md"
+              disabled={deleting}
+              onClick={() => setConfirmDeleteOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="md"
+              loading={deleting}
+              disabled={!deleteMatchesName || deleting}
+              onClick={() => void handleConfirmDelete()}
+            >
+              {deleting ? 'Deleting…' : 'Delete permanently'}
+            </Button>
+          </>
+        }
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            This will permanently delete <strong className="font-semibold text-slate-900 dark:text-slate-100">{channel.name}</strong> and all of its videos, script versions, thumbnails, assets, channel notes, import batches, competitors, competitor videos, snapshots, tasks, and activity logs in batches. This cannot be undone.
+          <p className="text-sm text-fg-secondary leading-relaxed">
+            This will permanently delete{' '}
+            <strong className="font-semibold text-fg">{channel.name}</strong> and all of its videos, script versions, thumbnails, assets, channel notes, import batches, competitors, competitor videos, snapshots, tasks, and activity logs in batches. This cannot be undone.
           </p>
 
-          <div className="space-y-1.5">
-            <label htmlFor="confirm-channel-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Type <span className="font-mono font-semibold text-red-600 dark:text-red-400">{channel.name}</span> to confirm
-            </label>
-            <input
-              id="confirm-channel-name"
-              type="text"
-              value={typedName}
-              onChange={(e) => setTypedName(e.target.value)}
-              placeholder={channel.name}
-              disabled={deleting}
-              autoComplete="off"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-            />
-          </div>
+          <Input
+            id="confirm-channel-name"
+            label={`Type "${channel.name}" to confirm`}
+            type="text"
+            mono
+            value={typedName}
+            onChange={(e) => setTypedName(e.target.value)}
+            placeholder={channel.name}
+            disabled={deleting}
+            autoComplete="off"
+          />
 
           {deleteStatus && (
-            <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-mono text-fg-secondary">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
               <span>{deleteStatus}</span>
             </div>
           )}
 
           {deleteError && <ErrorBanner message={deleteError} />}
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={() => setConfirmDeleteOpen(false)}
-              className="px-4 py-2 text-sm rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={!deleteMatchesName || deleting}
-              onClick={() => void handleConfirmDelete()}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
-            >
-              {deleting ? 'Deleting…' : 'Delete permanently'}
-            </button>
-          </div>
         </div>
       </Modal>
     </div>

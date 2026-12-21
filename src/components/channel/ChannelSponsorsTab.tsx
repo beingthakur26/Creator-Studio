@@ -11,10 +11,24 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { EmptyState, ErrorBanner, LoadingRows, Modal } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  IconButton,
+  Input,
+  LoadingRows,
+  Modal,
+  Select,
+  Tabs,
+  Textarea,
+  type BadgeVariant,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { channelNoteRepo } from '@/src/data/repositories';
-import { cn, formatDateShort, isValidSafeUrl } from '@/src/lib/utils';
+import { formatDateShort, isValidSafeUrl } from '@/src/lib/utils';
 import type { Channel, ChannelNote, Video } from '@/src/types/models';
 
 const SPONSOR_TAG = 'sponsor-deal';
@@ -28,13 +42,13 @@ export type SponsorStatus =
   | 'published'
   | 'paid';
 
-const SPONSOR_STATUSES: { value: SponsorStatus; label: string; color: string }[] = [
-  { value: 'lead', label: 'Lead', color: 'text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800' },
-  { value: 'negotiating', label: 'Negotiating', color: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40' },
-  { value: 'confirmed', label: 'Confirmed', color: 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40' },
-  { value: 'filmed', label: 'Filmed', color: 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40' },
-  { value: 'published', label: 'Published', color: 'text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/40' },
-  { value: 'paid', label: 'Paid', color: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40' },
+const SPONSOR_STATUSES: { value: SponsorStatus; label: string; variant: BadgeVariant }[] = [
+  { value: 'lead', label: 'Lead', variant: 'default' },
+  { value: 'negotiating', label: 'Negotiating', variant: 'warning' },
+  { value: 'confirmed', label: 'Confirmed', variant: 'info' },
+  { value: 'filmed', label: 'Filmed', variant: 'info' },
+  { value: 'published', label: 'Published', variant: 'accent' },
+  { value: 'paid', label: 'Paid', variant: 'success' },
 ];
 
 interface SponsorDeal {
@@ -165,7 +179,9 @@ export function ChannelSponsorsTab({
       setDeals(rows.map(parseSponsorNote).filter((d): d is SponsorDeal => Boolean(d)));
       setAffiliates(rows.map(parseAffiliateNote).filter((a): a is AffiliateLink => Boolean(a)));
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load sponsors and affiliate links.');
+      setError(
+        err instanceof Error ? err.message : 'Failed to load sponsors and affiliate links.'
+      );
     } finally {
       setLoading(false);
     }
@@ -181,7 +197,8 @@ export function ChannelSponsorsTab({
     let pipeline = 0;
     for (const d of deals) {
       if (d.status === 'paid') paid += d.amount;
-      else if (d.status === 'confirmed' || d.status === 'filmed' || d.status === 'published') committed += d.amount;
+      else if (d.status === 'confirmed' || d.status === 'filmed' || d.status === 'published')
+        committed += d.amount;
       else pipeline += d.amount;
     }
     const primaryCurrency = deals[0]?.currency || 'USD';
@@ -371,69 +388,61 @@ export function ChannelSponsorsTab({
 
       {/* Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4">
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Paid</span>
-          <p className="mt-1 font-display text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+        <Card padding="sm">
+          <span className="text-[11px] font-medium text-fg-secondary">Paid</span>
+          <p className="mt-1 font-display text-2xl font-semibold font-mono tabular-nums text-success-text">
             {formatMoney(totals.paid, totals.currency)}
           </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4">
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+        </Card>
+        <Card padding="sm">
+          <span className="text-[11px] font-medium text-fg-secondary">
             Confirmed / in progress
           </span>
-          <p className="mt-1 font-display text-2xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400">
+          <p className="mt-1 font-display text-2xl font-semibold font-mono tabular-nums text-info-text">
             {formatMoney(totals.committed, totals.currency)}
           </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4">
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+        </Card>
+        <Card padding="sm">
+          <span className="text-[11px] font-medium text-fg-secondary">
             Pipeline (leads &amp; negotiating)
           </span>
-          <p className="mt-1 font-display text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+          <p className="mt-1 font-display text-2xl font-semibold font-mono tabular-nums text-fg">
             {formatMoney(totals.pipeline, totals.currency)}
           </p>
-        </div>
+        </Card>
       </div>
 
       {/* Sub-tabs & action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-0.5">
-          <button
-            type="button"
-            onClick={() => setSection('deals')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
-              section === 'deals'
-                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-            )}
-          >
-            <Handshake className="w-3.5 h-3.5" />
-            Brand deals ({deals.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('affiliates')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
-              section === 'affiliates'
-                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-            )}
-          >
-            <Link2 className="w-3.5 h-3.5" />
-            Affiliate links ({affiliates.length})
-          </button>
-        </div>
+        <Tabs<'deals' | 'affiliates'>
+          variant="segmented"
+          ariaLabel="Sponsors section"
+          value={section}
+          onChange={setSection}
+          items={[
+            {
+              value: 'deals',
+              label: 'Brand deals',
+              count: deals.length,
+              icon: <Handshake className="w-3.5 h-3.5" />,
+            },
+            {
+              value: 'affiliates',
+              label: 'Affiliate links',
+              count: affiliates.length,
+              icon: <Link2 className="w-3.5 h-3.5" />,
+            },
+          ]}
+        />
 
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="sm"
           onClick={section === 'deals' ? openNewDeal : openNewAffiliate}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-blue-600 text-white hover:bg-blue-700"
+          leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
         >
-          <Plus className="w-3.5 h-3.5" />
           {section === 'deals' ? 'Add sponsor deal' : 'Add affiliate link'}
-        </button>
+        </Button>
       </div>
 
       {/* Deals list */}
@@ -446,37 +455,38 @@ export function ChannelSponsorsTab({
             onAction={openNewDeal}
           />
         ) : (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+          <Card padding="none" className="divide-y divide-line-subtle overflow-hidden">
             {deals.map((deal) => {
-              const statusMeta = SPONSOR_STATUSES.find((s) => s.value === deal.status) || SPONSOR_STATUSES[0];
+              const statusMeta =
+                SPONSOR_STATUSES.find((s) => s.value === deal.status) || SPONSOR_STATUSES[0];
               const linkedVid = deal.videoId ? videoMap.get(deal.videoId) : undefined;
               return (
                 <div
                   key={deal.noteId}
-                  className="p-4 flex flex-wrap items-start justify-between gap-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors"
+                  className="p-4 flex flex-wrap items-start justify-between gap-4 hover:bg-surface-hover/50 transition-colors"
                 >
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {deal.brand}
-                      </h4>
-                      <span className={cn('px-2 py-0.5 rounded text-[11px] font-medium', statusMeta.color)}>
+                      <h4 className="font-display text-sm font-semibold text-fg">{deal.brand}</h4>
+                      <Badge variant={statusMeta.variant} size="sm">
                         {statusMeta.label}
-                      </span>
+                      </Badge>
                       {deal.dueDate && (
-                        <span className="text-[11px] font-mono text-slate-500">
+                        <span className="text-[11px] font-mono tabular-nums text-fg-muted">
                           Due {formatDateShort(deal.dueDate)}
                         </span>
                       )}
                     </div>
                     {deal.deliverables && (
-                      <p className="text-xs text-slate-600 dark:text-slate-300">{deal.deliverables}</p>
+                      <p className="text-xs text-fg-secondary leading-relaxed">
+                        {deal.deliverables}
+                      </p>
                     )}
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-fg-muted">
                       {linkedVid && (
                         <Link
                           to={`/channel/${channel.id}/ideas/${linkedVid.id}`}
-                          className="text-blue-600 dark:text-blue-400 hover:underline truncate max-w-[240px]"
+                          className="text-info-text hover:underline truncate max-w-[240px]"
                         >
                           {linkedVid.title}
                         </Link>
@@ -487,39 +497,38 @@ export function ChannelSponsorsTab({
                           href={deal.trackingUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
+                          className="inline-flex items-center gap-1 hover:text-fg transition-colors"
                         >
-                          Tracking link <ExternalLink className="w-3 h-3" />
+                          Tracking link <ExternalLink className="w-3 h-3" aria-hidden="true" />
                         </a>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono tabular-nums text-sm font-semibold text-fg mr-1">
                       {formatMoney(deal.amount, deal.currency)}
                     </span>
-                    <button
-                      type="button"
+                    <IconButton
+                      label={`Edit ${deal.brand}`}
+                      variant="ghost"
+                      size="sm"
                       onClick={() => openEditDeal(deal)}
-                      aria-label={`Edit ${deal.brand}`}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
+                      icon={<Pencil className="w-3.5 h-3.5" aria-hidden="true" />}
+                    />
+                    <IconButton
+                      label={`Delete ${deal.brand}`}
+                      variant="ghost"
+                      size="sm"
                       onClick={() => void handleDeleteDeal(deal)}
-                      aria-label={`Delete ${deal.brand}`}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      className="hover:text-danger-text hover:bg-danger-soft"
+                      icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                    />
                   </div>
                 </div>
               );
             })}
-          </div>
+          </Card>
         )
       ) : affiliates.length === 0 ? (
         <EmptyState
@@ -531,76 +540,89 @@ export function ChannelSponsorsTab({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {affiliates.map((aff) => (
-            <div
-              key={aff.noteId}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-1.5">
+            <Card key={aff.noteId} padding="sm" className="flex flex-col justify-between gap-3">
+              <div className="space-y-1.5 min-w-0">
                 <div className="flex items-start justify-between gap-2">
-                  <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <h4 className="font-display text-sm font-semibold text-fg truncate">
                     {aff.label}
                   </h4>
                   {aff.commission && (
-                    <span className="inline-flex items-center gap-0.5 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
-                      <DollarSign className="w-3 h-3" />
+                    <Badge
+                      variant="success"
+                      size="sm"
+                      mono
+                      icon={<DollarSign className="w-3 h-3" />}
+                    >
                       {aff.commission}
-                    </span>
+                    </Badge>
                   )}
                 </div>
-                <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">
-                  {aff.url}
-                </p>
+                <p className="text-xs font-mono text-fg-secondary truncate">{aff.url}</p>
                 {aff.code && (
-                  <p className="text-xs text-slate-700 dark:text-slate-300">
-                    Promo code: <span className="font-mono font-semibold">{aff.code}</span>
+                  <p className="text-xs text-fg-secondary">
+                    Promo code:{' '}
+                    <span className="font-mono font-semibold text-fg">{aff.code}</span>
                   </p>
                 )}
                 {aff.notes && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{aff.notes}</p>
+                  <p className="text-xs text-fg-muted line-clamp-2 leading-relaxed">{aff.notes}</p>
                 )}
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
+              <div className="flex items-center justify-between pt-2.5 border-t border-line-subtle gap-2">
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => void copyValue(aff.url, `url_${aff.noteId}`, 'affiliate link')}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                    leftIcon={
+                      copiedId === `url_${aff.noteId}` ? (
+                        <Check className="w-3.5 h-3.5 text-success-text" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      )
+                    }
+                    className="px-2 text-info-text hover:text-info-text"
                   >
-                    {copiedId === `url_${aff.noteId}` ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     Copy link
-                  </button>
+                  </Button>
                   {aff.code && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() => void copyValue(aff.code, `code_${aff.noteId}`, 'promo code')}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:underline"
+                      leftIcon={
+                        copiedId === `code_${aff.noteId}` ? (
+                          <Check className="w-3.5 h-3.5 text-success-text" aria-hidden="true" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        )
+                      }
+                      className="px-2"
                     >
-                      {copiedId === `code_${aff.noteId}` ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                       Copy code
-                    </button>
+                    </Button>
                   )}
                 </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <IconButton
+                    label={`Edit ${aff.label}`}
+                    variant="ghost"
+                    size="sm"
                     onClick={() => openEditAffiliate(aff)}
-                    aria-label={`Edit ${aff.label}`}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
+                    icon={<Pencil className="w-3.5 h-3.5" aria-hidden="true" />}
+                  />
+                  <IconButton
+                    label={`Delete ${aff.label}`}
+                    variant="ghost"
+                    size="sm"
                     onClick={() => void handleDeleteAffiliate(aff)}
-                    aria-label={`Delete ${aff.label}`}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-red-600"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                    className="hover:text-danger-text hover:bg-danger-soft"
+                    icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                  />
                 </div>
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}
@@ -611,151 +633,120 @@ export function ChannelSponsorsTab({
         title={editingDeal ? 'Edit sponsor deal' : 'Add sponsor deal'}
         onClose={() => !saving && setDealModalOpen(false)}
         maxWidth="max-w-lg"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              size="md"
+              disabled={saving}
+              onClick={() => setDealModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" form="channel-sponsor-deal-form" variant="primary" size="md" loading={saving}>
+              {saving ? 'Saving…' : 'Save deal'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={(e) => void handleSaveDeal(e)} className="space-y-3.5">
+        <form
+          id="channel-sponsor-deal-form"
+          onSubmit={(e) => void handleSaveDeal(e)}
+          className="space-y-3.5"
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium mb-1">Brand name</label>
-              <input
-                type="text"
-                required
-                value={brand}
-                onChange={(e) => setBrand(e.target.value)}
-                placeholder="e.g. NordVPN"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as SponsorStatus)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              >
-                {SPONSOR_STATUSES.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Input
+              label="Brand name"
+              type="text"
+              required
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+              placeholder="e.g. NordVPN"
+            />
+            <Select
+              label="Status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as SponsorStatus)}
+              options={SPONSOR_STATUSES.map((s) => ({ value: s.value, label: s.label }))}
+            />
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-medium mb-1">Amount</label>
-              <input
-                type="number"
-                min={0}
-                step="1"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="1500"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Currency</label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono"
-              >
-                <option value="USD">USD</option>
-                <option value="INR">INR</option>
-                <option value="EUR">EUR</option>
-                <option value="GBP">GBP</option>
-              </select>
-            </div>
-            <div className="col-span-2 sm:col-span-1">
-              <label className="block text-xs font-medium mb-1">Due date</label>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium mb-1">Linked video (optional)</label>
-            <select
-              value={videoId}
-              onChange={(e) => setVideoId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-            >
-              <option value="">Not linked yet</option>
-              {channelVideos.slice(0, 100).map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium mb-1">Deliverables</label>
-            <input
-              type="text"
-              value={deliverables}
-              onChange={(e) => setDeliverables(e.target.value)}
-              placeholder="e.g. 60s mid-roll integration + pinned comment"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
+            <Input
+              label="Amount"
+              type="number"
+              min={0}
+              step="1"
+              mono
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="1500"
+            />
+            <Select
+              label="Currency"
+              mono
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              options={[
+                { value: 'USD', label: 'USD' },
+                { value: 'INR', label: 'INR' },
+                { value: 'EUR', label: 'EUR' },
+                { value: 'GBP', label: 'GBP' },
+              ]}
+            />
+            <Input
+              label="Due date"
+              type="date"
+              mono
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              wrapperClassName="col-span-2 sm:col-span-1"
             />
           </div>
+
+          <Select
+            label="Linked video (optional)"
+            value={videoId}
+            onChange={(e) => setVideoId(e.target.value)}
+            placeholder="Not linked yet"
+            options={channelVideos.slice(0, 100).map((v) => ({
+              value: v.id,
+              label: v.title,
+            }))}
+          />
+
+          <Input
+            label="Deliverables"
+            type="text"
+            value={deliverables}
+            onChange={(e) => setDeliverables(e.target.value)}
+            placeholder="e.g. 60s mid-roll integration + pinned comment"
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium mb-1">Contact email</label>
-              <input
-                type="email"
-                value={contactEmail}
-                onChange={(e) => setContactEmail(e.target.value)}
-                placeholder="deals@brand.com"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Tracking / brief URL</label>
-              <input
-                type="url"
-                value={trackingUrl}
-                onChange={(e) => setTrackingUrl(e.target.value)}
-                placeholder="https://..."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium mb-1">Notes</label>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Approval dates, talking points, payment terms…"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
+            <Input
+              label="Contact email"
+              type="email"
+              value={contactEmail}
+              onChange={(e) => setContactEmail(e.target.value)}
+              placeholder="deals@brand.com"
+            />
+            <Input
+              label="Tracking / brief URL"
+              type="url"
+              value={trackingUrl}
+              onChange={(e) => setTrackingUrl(e.target.value)}
+              placeholder="https://..."
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => setDealModalOpen(false)}
-              className="px-4 py-2 text-sm rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {saving ? 'Saving…' : 'Save deal'}
-            </button>
-          </div>
+          <Textarea
+            label="Notes"
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Approval dates, talking points, payment terms…"
+          />
         </form>
       </Modal>
 
@@ -765,80 +756,67 @@ export function ChannelSponsorsTab({
         title={editingAff ? 'Edit affiliate link' : 'Add affiliate link'}
         onClose={() => !saving && setAffModalOpen(false)}
         maxWidth="max-w-lg"
-      >
-        <form onSubmit={(e) => void handleSaveAffiliate(e)} className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-medium mb-1">Product / program name</label>
-            <input
-              type="text"
-              required
-              value={affLabel}
-              onChange={(e) => setAffLabel(e.target.value)}
-              placeholder="e.g. Epidemic Sound"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1">Affiliate URL</label>
-            <input
-              type="url"
-              required
-              value={affUrl}
-              onChange={(e) => setAffUrl(e.target.value)}
-              placeholder="https://..."
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium mb-1">Promo code (optional)</label>
-              <input
-                type="text"
-                value={affCode}
-                onChange={(e) => setAffCode(e.target.value)}
-                placeholder="STUDIO10"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Commission rate</label>
-              <input
-                type="text"
-                value={affCommission}
-                onChange={(e) => setAffCommission(e.target.value)}
-                placeholder="e.g. 20% recurring"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1">Notes</label>
-            <textarea
-              rows={2}
-              value={affNotes}
-              onChange={(e) => setAffNotes(e.target.value)}
-              placeholder="Disclosure reminder, payout threshold…"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              size="md"
               disabled={saving}
               onClick={() => setAffModalOpen(false)}
-              className="px-4 py-2 text-sm rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-            >
+            </Button>
+            <Button type="submit" form="channel-affiliate-form" variant="primary" size="md" loading={saving}>
               {saving ? 'Saving…' : 'Save link'}
-            </button>
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="channel-affiliate-form"
+          onSubmit={(e) => void handleSaveAffiliate(e)}
+          className="space-y-3.5"
+        >
+          <Input
+            label="Product / program name"
+            type="text"
+            required
+            value={affLabel}
+            onChange={(e) => setAffLabel(e.target.value)}
+            placeholder="e.g. Epidemic Sound"
+          />
+          <Input
+            label="Affiliate URL"
+            type="url"
+            required
+            value={affUrl}
+            onChange={(e) => setAffUrl(e.target.value)}
+            placeholder="https://..."
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Promo code (optional)"
+              type="text"
+              mono
+              value={affCode}
+              onChange={(e) => setAffCode(e.target.value)}
+              placeholder="STUDIO10"
+            />
+            <Input
+              label="Commission rate"
+              type="text"
+              value={affCommission}
+              onChange={(e) => setAffCommission(e.target.value)}
+              placeholder="e.g. 20% recurring"
+            />
           </div>
+          <Textarea
+            label="Notes"
+            rows={2}
+            value={affNotes}
+            onChange={(e) => setAffNotes(e.target.value)}
+            placeholder="Disclosure reminder, payout threshold…"
+          />
         </form>
       </Modal>
     </div>

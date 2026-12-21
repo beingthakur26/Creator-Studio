@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, matchPath, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
 import { ChannelAnalyticsTab } from '@/src/components/channel/ChannelAnalyticsTab';
 import { ChannelAssetsTab } from '@/src/components/channel/ChannelAssetsTab';
 import { ChannelCalendarView } from '@/src/components/channel/ChannelCalendarView';
@@ -11,17 +11,48 @@ import { ChannelOverviewPage, ChannelOverviewSkeleton } from '@/src/components/c
 import { ChannelPublishedVideosPage } from '@/src/components/channel/ChannelPublishedVideosPage';
 import { ChannelSettingsTab } from '@/src/components/channel/ChannelSettingsTab';
 import { ChannelSponsorsTab } from '@/src/components/channel/ChannelSponsorsTab';
-import { ChannelAvatar, EmptyState, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  ChannelAvatar,
+  EmptyState,
+  ErrorBanner,
+  LoadingRows,
+} from '@/src/components/ui/Primitives';
 import { VideoDetailPage } from '@/src/pages/VideoDetailPage';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
-import { cn, formatCompactNumber, formatDateTime, formatSubscriberCount } from '@/src/lib/utils';
+import {
+  cn,
+  formatCompactNumber,
+  formatDateTime,
+  formatSubscriberCount,
+  isValidSafeUrl,
+} from '@/src/lib/utils';
 import type { Channel, ChannelSnapshot, Video } from '@/src/types/models';
 
 export interface ChannelOutletContext {
   channel: Channel;
   channelVideos: Video[];
   channelSnapshots: ChannelSnapshot[];
+}
+
+const SECTION_LABELS: Record<string, string> = {
+  ideas: 'Ideas',
+  videos: 'Videos',
+  calendar: 'Calendar',
+  competitors: 'Competitors',
+  analytics: 'Analytics',
+  assets: 'Assets',
+  sponsors: 'Sponsors',
+  settings: 'Settings',
+  import: 'Import from Notion',
+};
+
+function getStatusVariant(status: Channel['status']): 'success' | 'warning' | 'default' {
+  if (status === 'active') return 'success';
+  if (status === 'paused') return 'warning';
+  return 'default';
 }
 
 export function ChannelPage() {
@@ -33,9 +64,10 @@ export function ChannelPage() {
     matchPath('/channel/:id/overview', location.pathname) ||
       matchPath('/channel/:id', location.pathname)
   );
-  const isIdeaDetail = Boolean(
-    matchPath('/channel/:id/ideas/:videoId', location.pathname)
-  );
+  const isIdeaDetail = Boolean(matchPath('/channel/:id/ideas/:videoId', location.pathname));
+  const sectionMatch = matchPath('/channel/:id/:section', location.pathname);
+  const activeSection = sectionMatch?.params.section || '';
+  const sectionLabel = SECTION_LABELS[activeSection] || '';
 
   const channel = useMemo(() => channels.find((c) => c.id === id), [channels, id]);
   const channelVideos = useMemo(() => videos.filter((v) => v.channelId === id), [videos, id]);
@@ -43,11 +75,9 @@ export function ChannelPage() {
 
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [bannerFailed, setBannerFailed] = useState(false);
 
   useEffect(() => {
     setSyncError(null);
-    setBannerFailed(false);
   }, [id]);
 
   if (loading && !channel) {
@@ -56,10 +86,17 @@ export function ChannelPage() {
   if (!channel) {
     return (
       <div className="space-y-4">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
-          <ArrowLeft className="w-4 h-4" /> Dashboard
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-fg-secondary hover:text-fg transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          All channels
         </Link>
-        <EmptyState title="Channel not found" description="This channel may have been deleted or does not exist." />
+        <EmptyState
+          title="Channel not found"
+          description="This channel may have been deleted or does not exist."
+        />
       </div>
     );
   }
@@ -88,65 +125,73 @@ export function ChannelPage() {
     return <Outlet context={{ channel, channelVideos, channelSnapshots } satisfies ChannelOutletContext} />;
   }
 
+  const subsRaw = channel.subscriberCount ?? channel.stats.subscribers;
+  const viewsRaw = channel.viewCount ?? channel.stats.totalViews;
+  const safeChannelUrl = channel.url && isValidSafeUrl(channel.url) ? channel.url : '';
+
   return (
     <div className="space-y-6">
-      {channel.bannerUrl && !bannerFailed && (
-        <div className="h-28 sm:h-36 w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-200 dark:bg-slate-800">
-          <img
-            src={channel.bannerUrl}
-            alt={`${channel.name} banner`}
-            referrerPolicy="no-referrer"
-            onError={() => setBannerFailed(true)}
-            className="w-full h-full object-cover"
-          />
+      {/* Compact channel workspace header for sub-pages */}
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between pb-5 border-b border-line-subtle">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="md" />
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="cs-page-title text-[20px] sm:text-[22px] truncate">
+                {sectionLabel ? sectionLabel : channel.name}
+              </h1>
+              <Badge variant={getStatusVariant(channel.status)} size="sm" className="capitalize">
+                {channel.status}
+              </Badge>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-secondary">
+              <Link
+                to={`/channel/${channel.id}/overview`}
+                className="font-medium text-fg hover:text-accent transition-colors truncate"
+              >
+                {channel.name}
+              </Link>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-[11px]">{channel.handle}</span>
+              <span aria-hidden="true" className="hidden sm:inline">·</span>
+              <span className="hidden sm:inline font-mono text-[11px] tabular-nums">
+                {formatSubscriberCount(subsRaw, channel.hiddenSubscriberCount)} subs
+              </span>
+              <span aria-hidden="true" className="hidden sm:inline">·</span>
+              <span className="hidden sm:inline font-mono text-[11px] tabular-nums">
+                {formatCompactNumber(viewsRaw)} views
+              </span>
+              <span aria-hidden="true" className="hidden md:inline">·</span>
+              <span className="hidden md:inline font-mono text-[11px] tabular-nums text-fg-muted">
+                Synced {channel.lastSyncedAt ? formatDateTime(channel.lastSyncedAt) : 'Never'}
+              </span>
+            </div>
+          </div>
         </div>
-      )}
 
-      {/* Header */}
-      <div className="flex flex-wrap items-center gap-4">
-        <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="lg" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
-              {channel.name}
-            </h1>
-            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: channel.color }} aria-hidden="true" />
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {channel.handle} · {channel.niche} · {channel.language}
-          </p>
-          <p className="mt-0.5 text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
-            Last synced: {channel.lastSyncedAt ? formatDateTime(channel.lastSyncedAt) : 'Never'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-4 sm:gap-5">
-          <div className="flex items-center gap-5 font-mono tabular-nums text-right">
-            <div>
-              <p className="text-[11px] text-slate-500 font-sans">Subscribers</p>
-              <p className="text-lg font-semibold">
-                {formatSubscriberCount(channel.subscriberCount ?? channel.stats.subscribers, channel.hiddenSubscriberCount)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] text-slate-500 font-sans">Views</p>
-              <p className="text-lg font-semibold">{formatCompactNumber(channel.stats.totalViews)}</p>
-            </div>
-            <div>
-              <p className="text-[11px] text-slate-500 font-sans">Videos</p>
-              <p className="text-lg font-semibold">{channelVideos.length}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={syncing}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {safeChannelUrl && (
+            <a
+              href={safeChannelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 h-[var(--cs-control-sm)] px-3 rounded-[var(--cs-radius-button)] border border-line bg-surface text-[13px] font-medium text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors whitespace-nowrap"
+            >
+              YouTube
+              <ExternalLink className="w-3.5 h-3.5 text-fg-secondary" aria-hidden="true" />
+            </a>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            loading={syncing}
+            leftIcon={<RefreshCw className={cn('w-3.5 h-3.5', syncing && 'animate-spin')} aria-hidden="true" />}
             onClick={() => void handleSyncNow()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
-            <RefreshCw className={cn('w-3.5 h-3.5', syncing && 'animate-spin')} />
             {syncing ? 'Syncing…' : 'Sync now'}
-          </button>
+          </Button>
         </div>
-      </div>
+      </header>
 
       {syncError && <ErrorBanner message={syncError} onRetry={() => void handleSyncNow()} />}
 

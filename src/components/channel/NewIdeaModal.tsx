@@ -1,6 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Star } from 'lucide-react';
-import { Modal } from '@/src/components/ui/Primitives';
+import {
+  Button,
+  Input,
+  Modal,
+  Select,
+  Textarea,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { IDEA_STAGES, PRIORITY_OPTIONS } from '@/src/lib/constants';
 import { cn, isValidSafeUrl } from '@/src/lib/utils';
@@ -116,99 +122,68 @@ export function NewIdeaModal({
     }
   }
 
-  const inputClass =
-    'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500';
-  const labelClass = 'block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5';
-
   return (
     <Modal open={open} title="New idea" onClose={onClose} maxWidth="max-w-2xl">
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <div>
-          <label htmlFor="ni-title" className={labelClass}>
-            Working title
-          </label>
-          <input
-            id="ni-title"
-            type="text"
-            autoFocus
-            required
-            maxLength={200}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g., Why Modern OLED Panels Age Differently"
-            className={inputClass}
-          />
-        </div>
+        <Input
+          id="ni-title"
+          label="Working title"
+          type="text"
+          autoFocus
+          required
+          maxLength={200}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g., Why Modern OLED Panels Age Differently"
+        />
 
-        <div>
-          <label htmlFor="ni-summary" className={labelClass}>
-            Summary <span className="font-normal text-slate-400">(optional)</span>
-          </label>
-          <textarea
-            id="ni-summary"
-            rows={2}
-            maxLength={2000}
-            value={summary}
-            onChange={(e) => setSummary(e.target.value)}
-            placeholder="Core takeaway and why viewers will care..."
-            className={cn(inputClass, 'resize-none')}
-          />
-        </div>
+        <Textarea
+          id="ni-summary"
+          label="Summary (optional)"
+          rows={2}
+          maxLength={2000}
+          value={summary}
+          onChange={(e) => setSummary(e.target.value)}
+          placeholder="Core takeaway and why viewers will care..."
+        />
 
-        <div>
-          <label htmlFor="ni-hook" className={labelClass}>
-            Opening hook <span className="font-normal text-slate-400">(optional)</span>
-          </label>
-          <textarea
-            id="ni-hook"
-            rows={2}
-            maxLength={2000}
-            value={hook}
-            onChange={(e) => setHook(e.target.value)}
-            placeholder="First 15 seconds visual moment or tension..."
-            className={cn(inputClass, 'resize-none')}
-          />
-        </div>
+        <Textarea
+          id="ni-hook"
+          label="Opening hook (optional)"
+          rows={2}
+          maxLength={2000}
+          value={hook}
+          onChange={(e) => setHook(e.target.value)}
+          placeholder="First 15 seconds visual moment or tension..."
+        />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="ni-angle" className={labelClass}>
-              Angle <span className="font-normal text-slate-400">(optional)</span>
-            </label>
-            <input
-              id="ni-angle"
-              type="text"
-              maxLength={500}
-              value={angle}
-              onChange={(e) => setAngle(e.target.value)}
-              placeholder="e.g., Myth-busting benchmark"
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="ni-cta" className={labelClass}>
-              Call to action <span className="font-normal text-slate-400">(optional)</span>
-            </label>
-            <input
-              id="ni-cta"
-              type="text"
-              maxLength={500}
-              value={cta}
-              onChange={(e) => setCta(e.target.value)}
-              placeholder="e.g., Watch the comparison playlist next"
-              className={inputClass}
-            />
-          </div>
+          <Input
+            id="ni-angle"
+            label="Angle (optional)"
+            type="text"
+            maxLength={500}
+            value={angle}
+            onChange={(e) => setAngle(e.target.value)}
+            placeholder="e.g., Myth-busting benchmark"
+          />
+          <Input
+            id="ni-cta"
+            label="Call to action (optional)"
+            type="text"
+            maxLength={500}
+            value={cta}
+            onChange={(e) => setCta(e.target.value)}
+            placeholder="e.g., Watch the comparison playlist next"
+          />
         </div>
 
-        <div>
-          <label htmlFor="ni-pillar" className={labelClass}>
-            Pillar <span className="font-normal text-slate-400">(optional)</span>
-          </label>
+        <div className="space-y-2">
           {channelPillars.length > 0 ? (
-            <div className="space-y-2">
-              <select
+            <>
+              <Select
                 id="ni-pillar"
+                label="Pillar (optional)"
                 value={customPillarMode ? '__custom__' : pillar}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -220,125 +195,90 @@ export function NewIdeaModal({
                     setPillar(val);
                   }
                 }}
-                className={inputClass}
-              >
-                <option value="">None</option>
-                {channelPillars.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-                <option value="__custom__">Custom…</option>
-              </select>
+                options={[
+                  { value: '', label: 'None' },
+                  ...channelPillars.map((p) => ({ value: p, label: p })),
+                  { value: '__custom__', label: 'Custom…' },
+                ]}
+              />
               {customPillarMode && (
-                <input
+                <Input
                   type="text"
                   aria-label="Custom pillar"
                   maxLength={60}
                   value={pillar}
                   onChange={(e) => setPillar(e.target.value)}
                   placeholder="Enter a pillar name…"
-                  className={inputClass}
                 />
               )}
-            </div>
+            </>
           ) : (
-            <input
+            <Input
               id="ni-pillar"
+              label="Pillar (optional)"
               type="text"
               maxLength={60}
               value={pillar}
               onChange={(e) => setPillar(e.target.value)}
               placeholder="e.g., Tutorials, Deep dives"
-              className={inputClass}
             />
           )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label htmlFor="ni-stage" className={labelClass}>
-              Stage
-            </label>
-            <select
-              id="ni-stage"
-              value={stage}
-              onChange={(e) => setStage(e.target.value as PipelineStage)}
-              className={inputClass}
-            >
-              {IDEA_STAGES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="ni-priority" className={labelClass}>
-              Priority
-            </label>
-            <select
-              id="ni-priority"
-              value={priority}
-              onChange={(e) => setPriority(e.target.value as PriorityLevel)}
-              className={inputClass}
-            >
-              {PRIORITY_OPTIONS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="ni-format" className={labelClass}>
-              Format <span className="font-normal text-slate-400">(optional)</span>
-            </label>
-            <select
-              id="ni-format"
-              value={format}
-              onChange={(e) => setFormat(e.target.value as '' | VideoFormat)}
-              className={inputClass}
-            >
-              <option value="">Not set</option>
-              <option value="long">Long</option>
-              <option value="short">Short</option>
-            </select>
-          </div>
+          <Select
+            id="ni-stage"
+            label="Stage"
+            value={stage}
+            onChange={(e) => setStage(e.target.value as PipelineStage)}
+            options={IDEA_STAGES.map((s) => ({ value: s, label: s }))}
+          />
+          <Select
+            id="ni-priority"
+            label="Priority"
+            value={priority}
+            onChange={(e) => setPriority(e.target.value as PriorityLevel)}
+            options={PRIORITY_OPTIONS.map((p) => ({ value: p.value, label: p.label }))}
+          />
+          <Select
+            id="ni-format"
+            label="Format (optional)"
+            value={format}
+            onChange={(e) => setFormat(e.target.value as '' | VideoFormat)}
+            options={[
+              { value: '', label: 'Not set' },
+              { value: 'long', label: 'Long' },
+              { value: 'short', label: 'Short' },
+            ]}
+          />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label htmlFor="ni-length" className={labelClass}>
-              Target length (min)
-            </label>
-            <input
-              id="ni-length"
-              type="number"
-              min={0}
-              max={1440}
-              step="0.5"
-              value={targetLength}
-              onChange={(e) => setTargetLength(e.target.value)}
-              placeholder="e.g., 12"
-              className={cn(inputClass, 'font-mono tabular-nums')}
-            />
-          </div>
-          <div>
-            <label htmlFor="ni-publish" className={labelClass}>
-              Planned date
-            </label>
-            <input
-              id="ni-publish"
-              type="date"
-              value={publishAt}
-              onChange={(e) => setPublishAt(e.target.value)}
-              className={cn(inputClass, 'font-mono')}
-            />
-          </div>
-          <div>
-            <span className={labelClass}>Score (1–5)</span>
-            <div className="flex items-center gap-1 h-[38px]">
+          <Input
+            id="ni-length"
+            label="Target length (min)"
+            type="number"
+            mono
+            min={0}
+            max={1440}
+            step="0.5"
+            value={targetLength}
+            onChange={(e) => setTargetLength(e.target.value)}
+            placeholder="e.g., 12"
+          />
+          <Input
+            id="ni-publish"
+            label="Planned date"
+            type="date"
+            mono
+            value={publishAt}
+            onChange={(e) => setPublishAt(e.target.value)}
+          />
+          <div className="space-y-1.5">
+            <span className="block text-[13px] font-medium text-fg leading-snug">
+              Score (1–5)
+            </span>
+            <div className="flex items-center gap-1 h-[var(--cs-control-md)]">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button
                   key={n}
@@ -347,13 +287,13 @@ export function NewIdeaModal({
                   aria-label={`Score ${n} out of 5`}
                   aria-pressed={score === n}
                   className={cn(
-                    'p-1.5 rounded-md border transition-colors',
+                    'p-1.5 rounded-[var(--cs-radius-sm)] border transition-colors',
                     score !== null && n <= score
-                      ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-500'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-amber-500'
+                      ? 'border-[var(--cs-warning-border)] bg-warning-soft text-warning-text'
+                      : 'border-line text-fg-muted hover:text-warning-text hover:border-line-strong'
                   )}
                 >
-                  <Star className={cn('w-4 h-4', score !== null && n <= score && 'fill-current')} />
+                  <Star className={cn('w-4 h-4', score !== null && n <= score && 'fill-current')} aria-hidden="true" />
                 </button>
               ))}
             </div>
@@ -361,50 +301,38 @@ export function NewIdeaModal({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="ni-keywords" className={labelClass}>
-              Keywords <span className="font-normal text-slate-400">(comma separated)</span>
-            </label>
-            <input
-              id="ni-keywords"
-              type="text"
-              value={keywordsText}
-              onChange={(e) => setKeywordsText(e.target.value)}
-              placeholder="oled burn-in, display tech, monitor test"
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="ni-ref" className={labelClass}>
-              Reference URL <span className="font-normal text-slate-400">(optional)</span>
-            </label>
-            <input
-              id="ni-ref"
-              type="url"
-              maxLength={500}
-              value={referenceUrl}
-              onChange={(e) => setReferenceUrl(e.target.value)}
-              placeholder="https://..."
-              className={inputClass}
-            />
-          </div>
+          <Input
+            id="ni-keywords"
+            label="Keywords (comma separated)"
+            type="text"
+            value={keywordsText}
+            onChange={(e) => setKeywordsText(e.target.value)}
+            placeholder="oled burn-in, display tech, monitor test"
+          />
+          <Input
+            id="ni-ref"
+            label="Reference URL (optional)"
+            type="url"
+            maxLength={500}
+            value={referenceUrl}
+            onChange={(e) => setReferenceUrl(e.target.value)}
+            placeholder="https://..."
+          />
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-medium rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-line-subtle">
+          <Button variant="outline" size="md" onClick={onClose}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            disabled={saving || !title.trim()}
-            className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            variant="primary"
+            size="md"
+            loading={saving}
+            disabled={!title.trim()}
           >
             {saving ? 'Saving…' : 'Create idea'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

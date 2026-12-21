@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type TouchEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Columns3, GripVertical, Plus, Table2 } from 'lucide-react';
-import { EmptyState } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Input,
+  Select,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { PIPELINE_STAGES } from '@/src/lib/constants';
 import { cn, formatDateShort, getChecklistProgress } from '@/src/lib/utils';
@@ -24,6 +37,12 @@ interface TouchOrigin {
 const LONG_PRESS_MS = 180;
 const MOVE_CANCEL_PX = 10;
 const AUTO_SCROLL_EDGE_PX = 48;
+
+function getPriorityVariant(priority: PriorityLevel): 'error' | 'warning' | 'default' {
+  if (priority === 'high') return 'error';
+  if (priority === 'med') return 'warning';
+  return 'default';
+}
 
 export function ChannelVideosTab({
   channel,
@@ -231,93 +250,82 @@ export function ChannelVideosTab({
   return (
     <div className="space-y-4">
       {!embedded && (
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70">
-            <button
-              type="button"
-              onClick={() => setView('kanban')}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap',
-                view === 'kanban'
-                  ? 'bg-white dark:bg-[#13161C] text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              )}
-            >
-              <Columns3 className="w-3.5 h-3.5" />
-              Board
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('table')}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap',
-                view === 'table'
-                  ? 'bg-white dark:bg-[#13161C] text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              )}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              Table
-            </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Tabs<'kanban' | 'table'>
+              variant="segmented"
+              ariaLabel="Pipeline view mode"
+              value={view}
+              onChange={setView}
+              items={[
+                { value: 'kanban', label: 'Board', icon: <Columns3 className="w-3.5 h-3.5" /> },
+                { value: 'table', label: 'Table', icon: <Table2 className="w-3.5 h-3.5" /> },
+              ]}
+            />
+
+            <div className="w-40">
+              <Input
+                type="search"
+                size="sm"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filter title…"
+              />
+            </div>
+
+            <div className="w-36">
+              <Select
+                size="sm"
+                aria-label="Filter by stage"
+                value={stageFilter}
+                onChange={(e) => setStageFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All stages' },
+                  ...PIPELINE_STAGES.map((s) => ({ value: s, label: s })),
+                ]}
+              />
+            </div>
+
+            <div className="w-36">
+              <Select
+                size="sm"
+                aria-label="Filter by priority"
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All priorities' },
+                  { value: 'high', label: 'High' },
+                  { value: 'med', label: 'Medium' },
+                  { value: 'low', label: 'Low' },
+                ]}
+              />
+            </div>
+
+            {batchTags.length > 0 && (
+              <div className="w-36">
+                <Select
+                  size="sm"
+                  aria-label="Filter by batch"
+                  value={batchFilter}
+                  onChange={(e) => setBatchFilter(e.target.value)}
+                  options={[
+                    { value: 'all', label: 'All batches' },
+                    ...batchTags.map((b) => ({ value: b, label: b })),
+                  ]}
+                />
+              </div>
+            )}
           </div>
 
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter title…"
-            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] text-xs w-40"
-          />
-
-          <select
-            aria-label="Filter by stage"
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] text-xs"
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+            onClick={() => openQuickAdd(channel.id)}
           >
-            <option value="all">All stages</option>
-            {PIPELINE_STAGES.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter by priority"
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] text-xs"
-          >
-            <option value="all">All priorities</option>
-            <option value="high">High</option>
-            <option value="med">Medium</option>
-            <option value="low">Low</option>
-          </select>
-
-          {batchTags.length > 0 && (
-            <select
-              aria-label="Filter by batch"
-              value={batchFilter}
-              onChange={(e) => setBatchFilter(e.target.value)}
-              className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] text-xs"
-            >
-              <option value="all">All batches</option>
-              {batchTags.map((b) => (
-                <option key={b} value={b}>{b}</option>
-              ))}
-            </select>
-          )}
+            New video
+          </Button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => openQuickAdd(channel.id)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors whitespace-nowrap"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          New video
-        </button>
-      </div>
       )}
 
       {!embedded && videos.length === 0 ? (
@@ -331,10 +339,7 @@ export function ChannelVideosTab({
         <>
           <div
             ref={scrollContainerRef}
-            className={cn(
-              'flex gap-3 overflow-x-auto pb-3',
-              !touchDrag && 'snap-x'
-            )}
+            className={cn('flex gap-3 overflow-x-auto pb-3', !touchDrag && 'snap-x')}
           >
             {activeStages.map((stage) => {
               const stageVideos = displayedVideos.filter((v) => v.stage === stage);
@@ -355,18 +360,18 @@ export function ChannelVideosTab({
                   }}
                   onDrop={(e) => void handleDrop(stage, e)}
                   className={cn(
-                    'w-64 shrink-0 rounded-xl border p-2.5 flex flex-col gap-2 min-h-[220px] transition-colors',
+                    'w-[268px] shrink-0 rounded-[var(--cs-radius-card)] border p-2.5 flex flex-col gap-2 min-h-[240px] transition-colors',
                     !touchDrag && 'snap-start',
                     isOver
-                      ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-[#101318]'
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-line bg-surface-secondary/70'
                   )}
                 >
-                  <div className="flex items-center justify-between px-1 py-0.5">
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
+                  <div className="flex items-center justify-between px-1.5 py-1">
+                    <span className="text-xs font-semibold text-fg truncate">
                       {stage}
                     </span>
-                    <span className="font-mono tabular-nums text-[11px] text-slate-500">
+                    <span className="font-mono tabular-nums text-[11px] text-fg-muted">
                       {stageVideos.length}
                     </span>
                   </div>
@@ -377,7 +382,7 @@ export function ChannelVideosTab({
                       return (
                         <Link
                           key={v.id}
-                          to={`/video/${v.id}`}
+                          to={`/channel/${v.channelId}/ideas/${v.id}`}
                           draggable
                           onClick={(e) => {
                             if (suppressClickRef.current) {
@@ -399,12 +404,12 @@ export function ChannelVideosTab({
                           }}
                           onTouchStart={(e) => handleCardTouchStart(e, v, false)}
                           className={cn(
-                            'block rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-3 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-grab active:cursor-grabbing select-none',
+                            'block rounded-[var(--cs-radius-button)] border border-line bg-surface p-3 hover:border-line-strong hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing select-none',
                             draggingId === v.id && 'opacity-40'
                           )}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 flex-1 min-w-0">
+                            <p className="text-sm font-medium text-fg leading-snug line-clamp-2 flex-1 min-w-0">
                               {v.title}
                             </p>
                             <button
@@ -416,20 +421,28 @@ export function ChannelVideosTab({
                                 e.stopPropagation();
                               }}
                               onTouchStart={(e) => handleCardTouchStart(e, v, true)}
-                              className="p-0.5 -mr-1 -mt-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 touch-none cursor-grab active:cursor-grabbing shrink-0"
+                              className="p-0.5 -mr-1 -mt-0.5 text-fg-muted hover:text-fg touch-none cursor-grab active:cursor-grabbing shrink-0"
                             >
-                              <GripVertical className="w-4 h-4" />
+                              <GripVertical className="w-4 h-4" aria-hidden="true" />
                             </button>
                           </div>
-                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className={v.priority === 'high' ? 'text-red-600 dark:text-red-400 font-medium' : ''}>
-                              {v.priority as PriorityLevel}
-                              {v.batchTag ? ` · ${v.batchTag}` : ''}
+                          <div className="mt-2.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Badge variant={getPriorityVariant(v.priority)} size="sm" className="capitalize">
+                                {v.priority}
+                              </Badge>
+                              {v.batchTag && (
+                                <span className="text-[11px] text-fg-muted truncate">
+                                  {v.batchTag}
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono tabular-nums text-[11px] text-fg-secondary shrink-0">
+                              {prog.done}/{prog.total}
                             </span>
-                            <span className="font-mono tabular-nums">{prog.done}/{prog.total}</span>
                           </div>
                           {v.publishAt && (
-                            <p className="mt-1.5 text-[11px] font-mono tabular-nums text-slate-500">
+                            <p className="mt-1.5 font-mono text-[11px] tabular-nums text-fg-muted">
                               {formatDateShort(v.publishAt)}
                             </p>
                           )}
@@ -444,68 +457,70 @@ export function ChannelVideosTab({
 
           {touchDrag && (
             <div
-              className="fixed z-50 pointer-events-none w-56 rounded-lg border-2 border-blue-500 bg-white dark:bg-[#13161C] p-3 shadow-2xl opacity-95 -translate-x-1/2 -translate-y-1/2"
+              className="fixed z-[var(--cs-z-dropdown)] pointer-events-none w-56 rounded-[var(--cs-radius-button)] border-2 border-accent bg-surface p-3 shadow-[var(--cs-shadow-lg)] opacity-95 -translate-x-1/2 -translate-y-1/2"
               style={{ left: touchDrag.x, top: touchDrag.y }}
             >
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">
+              <p className="text-sm font-medium text-fg leading-snug line-clamp-2">
                 {touchDrag.title}
               </p>
             </div>
           )}
         </>
       ) : (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-              <tr>
-                <th className="text-left font-medium px-4 py-2.5">Title</th>
-                <th className="text-left font-medium px-4 py-2.5">Stage</th>
-                <th className="text-left font-medium px-4 py-2.5">Priority</th>
-                <th className="text-left font-medium px-4 py-2.5">Batch</th>
-                <th className="text-left font-medium px-4 py-2.5">Publish</th>
-                <th className="text-right font-medium px-4 py-2.5">Checklist</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {filtered.map((v) => {
-                const prog = getChecklistProgress(v.checklist);
-                return (
-                  <tr key={v.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                    <td className="px-4 py-2.5 max-w-sm">
-                      <Link to={`/video/${v.id}`} className="font-medium text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 truncate block">
-                        {v.title}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-2.5 whitespace-nowrap">
-                      <select
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Title</TableHead>
+              <TableHead>Stage</TableHead>
+              <TableHead>Priority</TableHead>
+              <TableHead>Batch</TableHead>
+              <TableHead>Publish</TableHead>
+              <TableHead align="right">Checklist</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filtered.map((v) => {
+              const prog = getChecklistProgress(v.checklist);
+              return (
+                <TableRow key={v.id} interactive>
+                  <TableCell className="max-w-sm">
+                    <Link
+                      to={`/channel/${v.channelId}/ideas/${v.id}`}
+                      className="font-medium text-fg hover:text-accent truncate block transition-colors"
+                    >
+                      {v.title}
+                    </Link>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <div className="w-36">
+                      <Select
+                        size="sm"
                         aria-label={`Stage for ${v.title}`}
                         value={v.stage}
                         onChange={(e) => void moveVideoStage(v.id, e.target.value as PipelineStage)}
-                        className="rounded border border-slate-200 dark:border-slate-700 bg-transparent px-2 py-1 text-xs"
-                      >
-                        {PIPELINE_STAGES.map((s) => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        options={PIPELINE_STAGES.map((s) => ({ value: s, label: s }))}
+                      />
+                    </div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <Badge variant={getPriorityVariant(v.priority)} size="sm" className="capitalize">
                       {v.priority}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-slate-500 whitespace-nowrap">
-                      {v.batchTag || '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                      {formatDateShort(v.publishAt)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-xs text-slate-600 dark:text-slate-300">
-                      {prog.done}/{prog.total}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    </Badge>
+                  </TableCell>
+                  <TableCell muted className="whitespace-nowrap">
+                    {v.batchTag || '—'}
+                  </TableCell>
+                  <TableCell mono muted className="whitespace-nowrap">
+                    {formatDateShort(v.publishAt)}
+                  </TableCell>
+                  <TableCell align="right" mono muted>
+                    {prog.done}/{prog.total}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </div>
   );
