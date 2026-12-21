@@ -78,22 +78,25 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
     }
   }
 
+  const fieldClass =
+    'w-full rounded-[var(--cs-radius-input)] border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-fg-muted hover:border-line-strong focus:border-[var(--cs-focus-ring)] focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--cs-focus-ring)] transition-colors';
+
   return (
     <div className="max-w-2xl mx-auto py-8">
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] shadow-sm overflow-hidden">
+      <div className="rounded-[var(--cs-radius-card)] border border-line bg-surface shadow-[var(--cs-shadow-sm)] overflow-hidden">
         {/* Progress bar */}
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="px-6 py-4 border-b border-line-subtle flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <img src="/icon.svg" alt="" className="w-6 h-6 rounded-md" />
-            <span className="font-display text-sm font-bold">Welcome to Channel Studio</span>
+            <img src="/icon.svg" alt="" className="w-6 h-6 rounded-[6px] border border-line-subtle" />
+            <span className="font-display text-sm font-semibold text-fg">Welcome to Channel Studio</span>
           </div>
-          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500">
+          <div className="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted" aria-label={`Step ${step} of 3`}>
             {[1, 2, 3].map((n) => (
               <span
                 key={n}
                 className={cn(
                   'w-6 h-1.5 rounded-full transition-colors',
-                  step >= n ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-800'
+                  step >= n ? 'bg-accent' : 'bg-surface-secondary border border-line-subtle'
                 )}
               />
             ))}
@@ -104,34 +107,34 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
           {step === 1 && (
             <div className="space-y-6">
               <div className="space-y-2">
-                <h1 className="font-display text-2xl font-bold tracking-tight">
+                <h1 className="font-display text-2xl font-bold tracking-tight text-fg">
                   Your private multi-channel workspace
                 </h1>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                <p className="text-sm text-fg-secondary leading-relaxed">
                   Plan ideas, write versioned scripts, manage thumbnails, sync YouTube &amp; Google Drive, run post-publish reviews, and share read-only briefs with editors—all isolated to your Google account.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-1">
-                  <Tv className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  <p className="font-semibold">Unlimited channels</p>
-                  <p className="text-slate-500 dark:text-slate-400">One calendar, pipeline, and bible per channel.</p>
+                <div className="rounded-[var(--cs-radius-button)] border border-line-subtle bg-surface-secondary/50 p-3.5 space-y-1">
+                  <Tv className="w-4 h-4 text-accent" aria-hidden="true" />
+                  <p className="font-semibold text-fg">Unlimited channels</p>
+                  <p className="text-fg-secondary">One calendar, pipeline, and bible per channel.</p>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-1">
-                  <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  <p className="font-semibold">AI script &amp; coach</p>
-                  <p className="text-slate-500 dark:text-slate-400">Hook analyzer, Shorts finder, and post-mortem coach.</p>
+                <div className="rounded-[var(--cs-radius-button)] border border-line-subtle bg-surface-secondary/50 p-3.5 space-y-1">
+                  <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
+                  <p className="font-semibold text-fg">AI script &amp; coach</p>
+                  <p className="text-fg-secondary">Hook analyzer, Shorts finder, and post-mortem coach.</p>
                 </div>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-1">
-                  <Bell className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  <p className="font-semibold">Smart reminders</p>
-                  <p className="text-slate-500 dark:text-slate-400">Browser, Discord, Telegram, and email digests.</p>
+                <div className="rounded-[var(--cs-radius-button)] border border-line-subtle bg-surface-secondary/50 p-3.5 space-y-1">
+                  <Bell className="w-4 h-4 text-accent" aria-hidden="true" />
+                  <p className="font-semibold text-fg">Smart reminders</p>
+                  <p className="text-fg-secondary">Browser, Discord, Telegram, and email digests.</p>
                 </div>
               </div>
 
               {error && (
-                <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-lg px-3 py-2">
+                <p role="alert" className="text-xs text-danger-text bg-danger-soft border border-[var(--cs-danger-border)] rounded-[var(--cs-radius-button)] px-3 py-2">
                   {error}
                 </p>
               )}
@@ -141,18 +144,18 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                   type="button"
                   disabled={seeding}
                   onClick={() => void handleLoadDemo()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 h-[var(--cs-control-md)] px-4 text-sm font-medium rounded-[var(--cs-radius-button)] border border-line bg-surface text-fg hover:bg-surface-hover disabled:opacity-50 transition-colors"
                 >
-                  {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
+                  {seeding ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Database className="w-4 h-4" aria-hidden="true" />}
                   {seeding ? 'Loading sample data…' : 'Explore with sample data'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                  className="inline-flex items-center gap-2 h-[var(--cs-control-md)] px-5 text-sm font-medium rounded-[var(--cs-radius-button)] bg-accent text-accent-fg hover:bg-accent-hover transition-colors"
                 >
                   Create my first channel
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -161,15 +164,15 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
           {step === 2 && (
             <form onSubmit={(e) => void handleCreateFirstChannel(e)} className="space-y-4">
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-bold tracking-tight">Create your first channel</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <h2 className="font-display text-xl font-bold tracking-tight text-fg">Create your first channel</h2>
+                <p className="text-xs text-fg-secondary">
                   You can connect your YouTube Channel ID and customize your Channel Bible anytime in Channel Settings.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label htmlFor="ob-name" className="block text-xs font-medium mb-1">
+                  <label htmlFor="ob-name" className="block text-xs font-medium text-fg-secondary mb-1">
                     Channel name *
                   </label>
                   <input
@@ -179,11 +182,11 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Tech Explained"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
+                    className={fieldClass}
                   />
                 </div>
                 <div>
-                  <label htmlFor="ob-handle" className="block text-xs font-medium mb-1">
+                  <label htmlFor="ob-handle" className="block text-xs font-medium text-fg-secondary mb-1">
                     Handle
                   </label>
                   <input
@@ -192,11 +195,11 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                     value={handle}
                     onChange={(e) => setHandle(e.target.value)}
                     placeholder="@techexplained"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
+                    className={fieldClass}
                   />
                 </div>
                 <div>
-                  <label htmlFor="ob-niche" className="block text-xs font-medium mb-1">
+                  <label htmlFor="ob-niche" className="block text-xs font-medium text-fg-secondary mb-1">
                     Niche / topic
                   </label>
                   <input
@@ -205,11 +208,11 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                     value={niche}
                     onChange={(e) => setNiche(e.target.value)}
                     placeholder="e.g. Consumer tech reviews"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
+                    className={fieldClass}
                   />
                 </div>
                 <div>
-                  <label htmlFor="ob-lang" className="block text-xs font-medium mb-1">
+                  <label htmlFor="ob-lang" className="block text-xs font-medium text-fg-secondary mb-1">
                     Primary language
                   </label>
                   <input
@@ -218,25 +221,26 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
                     placeholder="English"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
+                    className={fieldClass}
                   />
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1.5">
-                  <span className="block text-xs font-medium">Accent color</span>
+                  <span className="block text-xs font-medium text-fg-secondary">Accent color</span>
                   <div className="flex items-center gap-2">
                     {CHANNEL_COLOR_PRESETS.map((preset) => (
                       <button
                         key={preset}
                         type="button"
                         aria-label={`Select color ${preset}`}
+                        aria-pressed={color === preset}
                         onClick={() => setColor(preset)}
                         style={{ backgroundColor: preset }}
                         className={cn(
                           'w-6 h-6 rounded-full transition-transform',
-                          color === preset ? 'ring-2 ring-offset-2 ring-blue-500 scale-110' : 'opacity-80 hover:opacity-100'
+                          color === preset ? 'ring-2 ring-offset-2 ring-offset-surface ring-[var(--cs-focus-ring)] scale-110' : 'opacity-80 hover:opacity-100'
                         )}
                       />
                     ))}
@@ -244,7 +248,7 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                 </div>
 
                 <div>
-                  <label htmlFor="ob-cadence" className="block text-xs font-medium mb-1">
+                  <label htmlFor="ob-cadence" className="block text-xs font-medium text-fg-secondary mb-1">
                     Uploads / week
                   </label>
                   <input
@@ -254,13 +258,13 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                     max={28}
                     value={uploadsPerWeek}
                     onChange={(e) => setUploadsPerWeek(e.target.value)}
-                    className="w-24 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-1.5 text-sm font-mono"
+                    className={cn(fieldClass, 'w-24 font-mono tabular-nums')}
                   />
                 </div>
               </div>
 
               {error && (
-                <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-lg px-3 py-2">
+                <p role="alert" className="text-xs text-danger-text bg-danger-soft border border-[var(--cs-danger-border)] rounded-[var(--cs-radius-button)] px-3 py-2">
                   {error}
                 </p>
               )}
@@ -269,16 +273,16 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="px-4 py-2 text-sm text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  className="px-4 py-2 text-sm text-fg-secondary hover:text-fg transition-colors"
                 >
                   Back
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 h-[var(--cs-control-md)] px-5 text-sm font-medium rounded-[var(--cs-radius-button)] bg-accent text-accent-fg hover:bg-accent-hover disabled:opacity-50 transition-colors"
                 >
-                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                   {saving ? 'Creating…' : 'Create channel'}
                 </button>
               </div>
@@ -287,10 +291,10 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
 
           {step === 3 && (
             <div className="space-y-5 text-center">
-              <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+              <CheckCircle2 className="w-10 h-10 text-success-text mx-auto" aria-hidden="true" />
               <div className="space-y-1">
-                <h2 className="font-display text-2xl font-bold tracking-tight">Your studio is ready</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <h2 className="font-display text-2xl font-bold tracking-tight text-fg">Your studio is ready</h2>
+                <p className="text-sm text-fg-secondary">
                   Add your first video idea or jump straight into your new channel dashboard.
                 </p>
               </div>
@@ -301,9 +305,9 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                     onDismiss();
                     openQuickAdd(createdChannelId || undefined);
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                  className="inline-flex items-center gap-2 h-[var(--cs-control-md)] px-4 text-sm font-medium rounded-[var(--cs-radius-button)] bg-accent text-accent-fg hover:bg-accent-hover transition-colors"
                 >
-                  <Lightbulb className="w-4 h-4" />
+                  <Lightbulb className="w-4 h-4" aria-hidden="true" />
                   Add first idea
                 </button>
                 <button
@@ -312,10 +316,10 @@ export function OnboardingWizard({ onDismiss }: { onDismiss: () => void }) {
                     onDismiss();
                     if (createdChannelId) navigate(`/channel/${createdChannelId}/overview`);
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-2 h-[var(--cs-control-md)] px-4 text-sm font-medium rounded-[var(--cs-radius-button)] border border-line bg-surface text-fg hover:bg-surface-hover transition-colors"
                 >
                   Open channel overview
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             </div>

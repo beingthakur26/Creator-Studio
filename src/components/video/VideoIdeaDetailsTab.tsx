@@ -154,12 +154,12 @@ export function VideoIdeaDetailsTab({
   }
 
   const inputClass =
-    'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500';
-  const labelClass = 'block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5';
+    'w-full rounded-[var(--cs-radius-input)] border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-fg-muted hover:border-line-strong focus:border-[var(--cs-focus-ring)] focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--cs-focus-ring)] transition-colors';
+  const labelClass = 'block text-xs font-medium text-fg-secondary mb-1.5';
 
   return (
     <form onSubmit={(e) => void handleSave(e)} className="max-w-3xl space-y-5">
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
+      <div className="rounded-[var(--cs-radius-card)] border border-line bg-surface p-5 space-y-4">
         <div>
           <label htmlFor="vd-title" className={labelClass}>
             Working title
@@ -312,18 +312,18 @@ export function VideoIdeaDetailsTab({
                 className={cn(
                   'p-1.5 rounded-md border transition-colors',
                   score !== null && n <= score
-                    ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-500'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-amber-500'
+                    ? 'border-[var(--cs-warning-border)] bg-warning-soft text-warning-text'
+                    : 'border-line text-fg-muted hover:text-warning-text hover:border-line-strong'
                 )}
               >
-                <Star className={cn('w-4 h-4', score !== null && n <= score && 'fill-current')} />
+                <Star className={cn('w-4 h-4', score !== null && n <= score && 'fill-current')} aria-hidden="true" />
               </button>
             ))}
             {score !== null && (
               <button
                 type="button"
                 onClick={() => setScore(null)}
-                className="ml-2 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
+                className="ml-2 text-xs text-fg-secondary hover:text-fg transition-colors"
               >
                 Clear
               </button>
@@ -333,7 +333,7 @@ export function VideoIdeaDetailsTab({
 
         <div>
           <label htmlFor="vd-keywords" className={labelClass}>
-            Keywords <span className="font-normal text-slate-400">(comma separated)</span>
+            Keywords <span className="font-normal text-fg-muted">(comma separated)</span>
           </label>
           <input
             id="vd-keywords"
@@ -365,9 +365,9 @@ export function VideoIdeaDetailsTab({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Open reference URL"
-                className="px-3 rounded-lg border border-slate-300 dark:border-slate-700 flex items-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="px-3 rounded-[var(--cs-radius-button)] border border-line bg-surface flex items-center text-fg-secondary hover:bg-surface-hover hover:text-fg transition-colors"
               >
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
               </a>
             )}
           </div>
@@ -376,9 +376,9 @@ export function VideoIdeaDetailsTab({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 h-[var(--cs-control-md)] px-4 text-sm font-medium rounded-[var(--cs-radius-button)] bg-accent text-accent-fg hover:bg-accent-hover disabled:opacity-50 transition-colors"
         >
-          <Save className="w-4 h-4" />
+          <Save className="w-4 h-4" aria-hidden="true" />
           {saving ? 'Saving…' : 'Save details'}
         </button>
       </div>

@@ -800,6 +800,16 @@ function sendJson2(res, status, body, extraHeaders) {
 function checkRateLimit2(uid) {
   const now = Date.now();
   const windowStart = now - RATE_LIMIT_WINDOW_MS2;
+  if (rateBuckets2.size > 500) {
+    for (const [key, timestamps] of rateBuckets2.entries()) {
+      const active = timestamps.filter((t) => t > windowStart);
+      if (active.length === 0) {
+        rateBuckets2.delete(key);
+      } else {
+        rateBuckets2.set(key, active);
+      }
+    }
+  }
   const kept = (rateBuckets2.get(uid) ?? []).filter((t) => t > windowStart);
   if (kept.length >= RATE_LIMIT_MAX_REQUESTS2) {
     const oldest = kept[0] ?? now;

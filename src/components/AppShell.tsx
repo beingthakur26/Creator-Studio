@@ -28,6 +28,7 @@ import { useStudio } from '@/src/contexts/StudioContext';
 import { useTheme } from '@/src/hooks/useTheme';
 import { cn } from '@/src/lib/utils';
 import { AddChannelModal } from './AddChannelModal';
+import { ErrorBoundary } from './ErrorBoundary';
 import { NotificationBell } from './NotificationBell';
 import { OfflineIndicator } from './OfflineIndicator';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -561,6 +562,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen flex overflow-x-clip bg-canvas text-fg">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[var(--cs-z-toast)] focus:rounded-[var(--cs-radius-button)] focus:bg-accent focus:text-accent-fg focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:shadow-[var(--cs-shadow-md)]"
+      >
+        Skip to main content
+      </a>
       {/* Desktop persistent collapsible sidebar */}
       <aside
         className={cn(
@@ -877,8 +884,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         {/* Main page container */}
-        <main className="flex-1 px-4 md:px-6 lg:px-8 py-6 pb-24 md:pb-10 w-full max-w-[1440px] mx-auto">
-          {children}
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 px-4 md:px-6 lg:px-8 py-6 pb-24 md:pb-10 w-full max-w-[1440px] mx-auto focus:outline-none"
+        >
+          <ErrorBoundary variant="page" resetKey={location.pathname}>
+            {children}
+          </ErrorBoundary>
         </main>
       </div>
 

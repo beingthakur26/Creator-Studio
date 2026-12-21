@@ -1,16 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, matchPath, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
-import { ChannelAnalyticsTab } from '@/src/components/channel/ChannelAnalyticsTab';
-import { ChannelAssetsTab } from '@/src/components/channel/ChannelAssetsTab';
-import { ChannelCalendarView } from '@/src/components/channel/ChannelCalendarView';
-import { ChannelCompetitorsTab } from '@/src/components/channel/ChannelCompetitorsTab';
-import { ChannelIdeasPage } from '@/src/components/channel/ChannelIdeasPage';
-import { ChannelImportPage } from '@/src/components/channel/ChannelImportPage';
 import { ChannelOverviewPage, ChannelOverviewSkeleton } from '@/src/components/channel/ChannelOverviewPage';
-import { ChannelPublishedVideosPage } from '@/src/components/channel/ChannelPublishedVideosPage';
-import { ChannelSettingsTab } from '@/src/components/channel/ChannelSettingsTab';
-import { ChannelSponsorsTab } from '@/src/components/channel/ChannelSponsorsTab';
 import {
   Badge,
   Button,
@@ -19,7 +10,6 @@ import {
   ErrorBanner,
   LoadingRows,
 } from '@/src/components/ui/Primitives';
-import { VideoDetailPage } from '@/src/pages/VideoDetailPage';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { syncChannelFromYouTube } from '@/src/data/youtubeSync';
 import {
@@ -30,6 +20,43 @@ import {
   isValidSafeUrl,
 } from '@/src/lib/utils';
 import type { Channel, ChannelSnapshot, Video } from '@/src/types/models';
+
+const ChannelAnalyticsTab = lazy(() =>
+  import('@/src/components/channel/ChannelAnalyticsTab').then((m) => ({ default: m.ChannelAnalyticsTab }))
+);
+const ChannelAssetsTab = lazy(() =>
+  import('@/src/components/channel/ChannelAssetsTab').then((m) => ({ default: m.ChannelAssetsTab }))
+);
+const ChannelCalendarView = lazy(() =>
+  import('@/src/components/channel/ChannelCalendarView').then((m) => ({ default: m.ChannelCalendarView }))
+);
+const ChannelCompetitorsTab = lazy(() =>
+  import('@/src/components/channel/ChannelCompetitorsTab').then((m) => ({ default: m.ChannelCompetitorsTab }))
+);
+const ChannelIdeasPage = lazy(() =>
+  import('@/src/components/channel/ChannelIdeasPage').then((m) => ({ default: m.ChannelIdeasPage }))
+);
+const ChannelImportPage = lazy(() =>
+  import('@/src/components/channel/ChannelImportPage').then((m) => ({ default: m.ChannelImportPage }))
+);
+const ChannelPublishedVideosPage = lazy(() =>
+  import('@/src/components/channel/ChannelPublishedVideosPage').then((m) => ({
+    default: m.ChannelPublishedVideosPage,
+  }))
+);
+const ChannelSettingsTab = lazy(() =>
+  import('@/src/components/channel/ChannelSettingsTab').then((m) => ({ default: m.ChannelSettingsTab }))
+);
+const ChannelSponsorsTab = lazy(() =>
+  import('@/src/components/channel/ChannelSponsorsTab').then((m) => ({ default: m.ChannelSponsorsTab }))
+);
+const VideoDetailPage = lazy(() =>
+  import('@/src/pages/VideoDetailPage').then((m) => ({ default: m.VideoDetailPage }))
+);
+
+function RouteLoadingFallback() {
+  return <LoadingRows count={4} />;
+}
 
 export interface ChannelOutletContext {
   channel: Channel;
@@ -122,7 +149,11 @@ export function ChannelPage() {
   }
 
   if (isOverview || isIdeaDetail) {
-    return <Outlet context={{ channel, channelVideos, channelSnapshots } satisfies ChannelOutletContext} />;
+    return (
+      <Suspense fallback={isOverview ? <ChannelOverviewSkeleton /> : <RouteLoadingFallback />}>
+        <Outlet context={{ channel, channelVideos, channelSnapshots } satisfies ChannelOutletContext} />
+      </Suspense>
+    );
   }
 
   const subsRaw = channel.subscriberCount ?? channel.stats.subscribers;
@@ -195,7 +226,9 @@ export function ChannelPage() {
 
       {syncError && <ErrorBanner message={syncError} onRetry={() => void handleSyncNow()} />}
 
-      <Outlet context={{ channel, channelVideos, channelSnapshots } satisfies ChannelOutletContext} />
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Outlet context={{ channel, channelVideos, channelSnapshots } satisfies ChannelOutletContext} />
+      </Suspense>
     </div>
   );
 }

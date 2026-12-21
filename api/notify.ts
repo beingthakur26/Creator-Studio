@@ -64,6 +64,18 @@ function sendJson(res: NodeRes, status: number, body: Record<string, unknown>, e
 function checkRateLimit(uid: string): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
   const now = Date.now();
   const windowStart = now - RATE_LIMIT_WINDOW_MS;
+
+  if (rateBuckets.size > 500) {
+    for (const [key, timestamps] of rateBuckets.entries()) {
+      const active = timestamps.filter((t) => t > windowStart);
+      if (active.length === 0) {
+        rateBuckets.delete(key);
+      } else {
+        rateBuckets.set(key, active);
+      }
+    }
+  }
+
   const kept = (rateBuckets.get(uid) ?? []).filter((t) => t > windowStart);
   if (kept.length >= RATE_LIMIT_MAX_REQUESTS) {
     const oldest = kept[0] ?? now;
