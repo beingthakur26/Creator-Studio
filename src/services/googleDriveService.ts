@@ -5,6 +5,17 @@ export class GoogleDriveAuthError extends Error {
   }
 }
 
+export class GoogleDrivePermissionError extends Error {
+  constructor(
+    message = 'Google Drive denied access to this file or folder. Check sharing permissions or reconnect with Drive access.'
+  ) {
+    super(message);
+    this.name = 'GoogleDrivePermissionError';
+  }
+}
+
+export type DriveFilter = 'all' | 'folders' | 'videos' | 'images' | 'audio' | 'docs';
+
 export interface DriveFileItem {
   id: string;
   name: string;
@@ -18,6 +29,21 @@ export interface DriveFileItem {
 }
 
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const DOC_MIMES = [
+  'application/vnd.google-apps.document',
+  'application/vnd.google-apps.spreadsheet',
+  'application/vnd.google-apps.presentation',
+  'application/pdf',
+];
+
+export const PRODUCTION_SUBFOLDERS = [
+  'Research',
+  'Scripts',
+  'Voiceover',
+  'Thumbnails',
+  'Visual Assets',
+  'Final Video',
+] as const;
 
 export function getDriveMimeLabel(mimeType: string): string {
   if (mimeType === FOLDER_MIME) return 'Folder';
@@ -40,6 +66,73 @@ export function formatDriveSize(size?: string): string {
   return `${bytes} B`;
 }
 
+export function isGoogleDriveUrl(url?: string | null): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url.trim());
+    const host = parsed.hostname.toLowerCase();
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      (host === 'drive.google.com' ||
+        host === 'docs.google.com' ||
+        host.endsWith('.drive.google.com'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function extractDriveFileId(url?: string | null): string | null {
+  if (!url || !isGoogleDriveUrl(url)) return null;
+  const trimmed = url.trim();
+  const patterns = [
+    /\/file\/d\/([a-zA-Z0-9_-]{10,})/,
+    /\/document\/d\/([a-zA-Z0-9_-]{10,})/,
+    /\/spreadsheets\/d\/([a-zA-Z0-9_-]{10,})/,
+    /\/presentation\/d\/([a-zA-Z0-9_-]{10,})/,
+    /\/folders\/([a-zA-Z0-9_-]{10,})/,
+  ];
+  for (const re of patterns) {
+    const match = trimmed.match(re);
+    if (match?.[1]) return match[1];
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const idParam = parsed.searchParams.get('id');
+    if (idParam && /^[a-zA-Z0-9_-]{10,}$/.test(idParam)) return idParam;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function getDrivePreviewUrl(url?: string | null): string | null {
+  if (!url || !isGoogleDriveUrl(url)) return null;
+  const id = extractDriveFileId(url);
+  if (!id) return null;
+  if (url.includes('/folders/')) {
+    return `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(id)}#list`;
+  }
+  if (url.includes('docs.google.com/document/')) {
+    return `https://docs.google.com/document/d/${encodeURIComponent(id)}/preview`;
+  }
+  if (url.includes('docs.google.com/spreadsheets/')) {
+    return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/preview`;
+  }
+  if (url.includes('docs.google.com/presentation/')) {
+    return `https://docs.google.com/presentation/d/${encodeURIComponent(id)}/preview`;
+  }
+  return `https://drive.google.com/file/d/${encodeURIComponent(id)}/preview`;
+}
+
+export function getDriveCanonicalKey(url?: string | null): string {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return '';
+  const driveId = extractDriveFileId(trimmed);
+  if (driveId) return `drive:${driveId}`;
+  return trimmed.replace(/\/+$/, '').toLowerCase();
+}
+
 function escapeDriveQuery(raw: string): string {
   return raw.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
@@ -49,17 +142,32 @@ async function driveFetch<T>(
   url: string,
   init: RequestInit = {}
 ): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: 'application/json',
-      ...(init.headers || {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+        ...(init.headers || {}),
+      },
+    });
+  } catch {
+    throw new Error('Network error while contacting Google Drive. Check your connection and retry.');
+  }
 
   if (res.status === 401) {
     throw new GoogleDriveAuthError();
+  }
+
+  if (res.status === 403) {
+    const errPayload = (await res.json().catch(() => ({}))) as {
+      error?: { message?: string };
+    };
+    const msg = errPayload?.error?.message
+      ? `Permission denied by Google Drive: ${errPayload.error.message}`
+      : undefined;
+    throw new GoogleDrivePermissionError(msg);
   }
 
   const data = (await res.json().catch(() => ({}))) as T & {
@@ -77,11 +185,13 @@ export async function listDriveFiles({
   accessToken,
   search = '',
   filter = 'all',
-  pageSize = 30,
+  parentId = null,
+  pageSize = 40,
 }: {
   accessToken: string;
   search?: string;
-  filter?: 'all' | 'folders' | 'videos' | 'images' | 'audio';
+  filter?: DriveFilter;
+  parentId?: string | null;
   pageSize?: number;
 }): Promise<DriveFileItem[]> {
   const clauses: string[] = ['trashed = false'];
@@ -89,6 +199,12 @@ export async function listDriveFiles({
   const trimmed = search.trim();
   if (trimmed) {
     clauses.push(`name contains '${escapeDriveQuery(trimmed)}'`);
+  }
+
+  if (parentId) {
+    clauses.push(`'${escapeDriveQuery(parentId)}' in parents`);
+  } else if (!trimmed && filter === 'all') {
+    clauses.push(`'root' in parents`);
   }
 
   if (filter === 'folders') {
@@ -99,6 +215,8 @@ export async function listDriveFiles({
     clauses.push(`mimeType contains 'image/'`);
   } else if (filter === 'audio') {
     clauses.push(`mimeType contains 'audio/'`);
+  } else if (filter === 'docs') {
+    clauses.push(`(${DOC_MIMES.map((m) => `mimeType = '${m}'`).join(' or ')})`);
   }
 
   const url = new URL('https://www.googleapis.com/drive/v3/files');
@@ -148,11 +266,14 @@ async function findFolderByName(
   ];
   if (parentId) {
     clauses.push(`'${escapeDriveQuery(parentId)}' in parents`);
+  } else {
+    clauses.push(`'root' in parents`);
   }
 
   const url = new URL('https://www.googleapis.com/drive/v3/files');
   url.searchParams.set('q', clauses.join(' and '));
-  url.searchParams.set('pageSize', '1');
+  url.searchParams.set('orderBy', 'createdTime asc');
+  url.searchParams.set('pageSize', '5');
   url.searchParams.set('fields', 'files(id,webViewLink)');
 
   const res = await driveFetch<{ files?: { id: string; webViewLink?: string }[] }>(
@@ -195,46 +316,60 @@ async function ensureFolder(
   accessToken: string,
   name: string,
   parentId?: string
-): Promise<{ id: string; webViewLink: string }> {
+): Promise<{ id: string; webViewLink: string; reused: boolean }> {
   const existing = await findFolderByName(accessToken, name, parentId).catch((err: unknown) => {
-    if (err instanceof GoogleDriveAuthError) throw err;
+    if (err instanceof GoogleDriveAuthError || err instanceof GoogleDrivePermissionError) {
+      throw err;
+    }
     return null;
   });
-  if (existing) return existing;
-  return createFolder(accessToken, name, parentId);
+  if (existing) return { ...existing, reused: true };
+  const created = await createFolder(accessToken, name, parentId);
+  return { ...created, reused: false };
 }
 
 export async function createVideoProductionFolders({
   accessToken,
   channelName,
   videoTitle,
+  rootParentId,
 }: {
   accessToken: string;
   channelName: string;
   videoTitle: string;
+  rootParentId?: string;
 }): Promise<{
   videoFolderId: string;
   videoFolderUrl: string;
-  subfolders: { name: string; id: string; url: string }[];
+  subfolders: { name: string; id: string; url: string; reused: boolean }[];
+  createdCount: number;
+  reusedCount: number;
 }> {
   const cleanChannel = channelName.replace(/[\\/]+/g, '-').trim() || 'Channel';
   const cleanVideo = videoTitle.replace(/[\\/]+/g, '-').trim().slice(0, 90) || 'Untitled Video';
 
-  const root = await ensureFolder(accessToken, 'Channel Studio');
+  const root = rootParentId
+    ? { id: rootParentId, webViewLink: `https://drive.google.com/drive/folders/${rootParentId}`, reused: true }
+    : await ensureFolder(accessToken, 'Channel Studio');
   const chFolder = await ensureFolder(accessToken, cleanChannel, root.id);
   const vidFolder = await ensureFolder(accessToken, cleanVideo, chFolder.id);
 
-  const subNames = ['Raw', 'Assets', 'Exports', 'Thumbnails'];
   const subfolders = await Promise.all(
-    subNames.map(async (name) => {
+    PRODUCTION_SUBFOLDERS.map(async (name) => {
       const f = await ensureFolder(accessToken, name, vidFolder.id);
-      return { name, id: f.id, url: f.webViewLink };
+      return { name, id: f.id, url: f.webViewLink, reused: f.reused };
     })
   );
+
+  const allNodes = [chFolder, vidFolder, ...subfolders];
+  const createdCount = allNodes.filter((n) => !n.reused).length;
+  const reusedCount = allNodes.filter((n) => n.reused).length;
 
   return {
     videoFolderId: vidFolder.id,
     videoFolderUrl: vidFolder.webViewLink,
     subfolders,
+    createdCount,
+    reusedCount,
   };
 }

@@ -1266,25 +1266,31 @@ export function NotionImportReview({
 
       {/* Columns not mapped */}
       {plan.columnsNotMapped.length > 0 && (
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-3">
+        <section className="rounded-[var(--cs-radius-card)] border border-line bg-surface p-4 space-y-3">
           <div className="flex items-center gap-2">
-            <FileWarning className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <FileWarning className="w-4 h-4 text-fg-muted shrink-0" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-fg">
               Columns not mapped
             </h2>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fg-secondary">
             These CSV columns were not matched by explicit template rules and are ignored (never guessed).
+            {plan.columnsNotMapped.some((e) => e.databaseKey === 'performance' || e.databaseKey === 'assets') && (
+              <>
+                {' '}
+                For <strong>06 — Performance Log</strong> and <strong>07 — Brand Asset Library</strong>, mappings stay configurable and intentionally unmapped until sample CSV exports confirm their exact property names.
+              </>
+            )}
           </p>
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {plan.columnsNotMapped.map((entry) => (
               <div key={entry.databaseKey} className="text-xs">
-                <p className="font-medium text-slate-800 dark:text-slate-200">{entry.databaseName}</p>
+                <p className="font-medium text-fg">{entry.databaseName}</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   {entry.columns.map((col) => (
                     <span
                       key={col}
-                      className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0D11] px-2 py-0.5 font-mono text-[11px] text-slate-600 dark:text-slate-300"
+                      className="rounded-[var(--cs-radius-xs)] border border-line bg-surface-secondary px-2 py-0.5 font-mono text-[11px] text-fg-secondary"
                     >
                       {col}
                     </span>
@@ -1298,23 +1304,23 @@ export function NotionImportReview({
 
       {/* Not imported */}
       {plan.notImported.length > 0 && (
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-3">
-          <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <section className="rounded-[var(--cs-radius-card)] border border-line bg-surface p-4 space-y-3">
+          <h2 className="text-sm font-semibold text-fg">
             Not imported ({plan.counts.notImported})
           </h2>
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          <ul className="divide-y divide-line-subtle text-xs">
             {plan.notImported.map((entry) => (
               <li key={entry.id} className="py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-medium text-slate-900 dark:text-slate-100">{entry.category}</p>
-                  <p className="text-slate-500 dark:text-slate-400">{entry.reason}</p>
+                  <p className="font-medium text-fg">{entry.category}</p>
+                  <p className="text-fg-secondary">{entry.reason}</p>
                   {entry.samples.length > 0 && (
-                    <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                    <p className="mt-0.5 text-[11px] text-fg-muted truncate">
                       e.g., {entry.samples.slice(0, 4).join(', ')}
                     </p>
                   )}
                 </div>
-                <span className="font-mono tabular-nums font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                <span className="font-mono tabular-nums font-semibold text-fg-secondary shrink-0">
                   {entry.count}
                 </span>
               </li>
@@ -1325,16 +1331,16 @@ export function NotionImportReview({
 
       {/* Other pages (not imported by default) */}
       {plan.otherPages.length > 0 && (
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-3">
+        <section className="rounded-[var(--cs-radius-card)] border border-line bg-surface p-4 space-y-3">
           <div>
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-sm font-semibold text-fg">
               Other pages (not imported by default)
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-secondary">
               Tick any page to include it as a channel note in the import plan.
             </p>
           </div>
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
+          <ul className="divide-y divide-line-subtle max-h-72 overflow-y-auto">
             {plan.otherPages.map((pg) => {
               const checked = extraNotePageIds.has(pg.pageId);
               return (
@@ -1347,12 +1353,12 @@ export function NotionImportReview({
                       className="mt-0.5"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="font-medium text-slate-900 dark:text-slate-100">{pg.title}</span>
-                      <span className="ml-2 font-mono text-[11px] text-slate-400">
+                      <span className="font-medium text-fg">{pg.title}</span>
+                      <span className="ml-2 font-mono text-[11px] text-fg-muted">
                         {pg.bodyLength.toLocaleString()} chars
                       </span>
                       {pg.previewText && (
-                        <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        <span className="block text-[11px] text-fg-secondary truncate">
                           {pg.previewText}
                         </span>
                       )}

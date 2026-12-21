@@ -121,9 +121,18 @@ export function VideoThumbnailTab({
     setAiLoading(true);
     try {
       const ideas = await aiService.generate('thumbnailTextIdeas', {
-        channel,
+        channel: {
+          name: channel.name,
+          niche: channel.niche,
+          language: channel.language,
+          bible: channel.bible,
+          bibleDetails: channel.bibleDetails,
+          description: channel.description,
+          pillars: channel.pillars,
+        },
         title: video.title,
         hook: video.hook,
+        angle: video.angle,
       });
       setAiIdeas(ideas);
       await activityRepo.log(video.id, 'ai', `Generated ${ideas.length} thumbnail text ideas`);

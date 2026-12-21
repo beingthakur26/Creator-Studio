@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ExternalLink, FolderPlus, HardDrive, Save } from 'lucide-react';
+import { ExternalLink, FolderOpen, FolderPlus, HardDrive, Save, X } from 'lucide-react';
 import {
   Button,
   Card,
@@ -16,6 +16,8 @@ import { useStudio } from '@/src/contexts/StudioContext';
 import {
   createVideoProductionFolders,
   GoogleDriveAuthError,
+  GoogleDrivePermissionError,
+  PRODUCTION_SUBFOLDERS,
 } from '@/src/services/googleDriveService';
 import { EMPTY_EDIT_SPECS } from '@/src/lib/constants';
 import { isValidSafeUrl } from '@/src/lib/utils';
@@ -33,6 +35,8 @@ export function VideoEditNotesTab({
   const { notify } = useStudio();
   const { youtubeAccessToken, connectYouTubeAnalytics, clearYouTubeAccessToken } = useAuth();
   const [drivePickerOpen, setDrivePickerOpen] = useState(false);
+  const [parentPickerOpen, setParentPickerOpen] = useState(false);
+  const [customParent, setCustomParent] = useState<{ id: string; name: string } | null>(null);
   const [creatingFolders, setCreatingFolders] = useState(false);
   const [editNotes, setEditNotes] = useState(video.editNotes || '');
   const [driveLink, setDriveLink] = useState(video.driveLink || '');
@@ -74,17 +78,24 @@ export function VideoEditNotesTab({
         accessToken: token,
         channelName,
         videoTitle: video.title,
+        rootParentId: customParent?.id,
       });
       setDriveLink(res.videoFolderUrl);
       await onUpdated({
         driveLink: res.videoFolderUrl,
         checklist: { ...video.checklist, videoFileLinked: true },
       });
-      notify('Created Drive folder structure (Raw, Assets, Exports, Thumbnails).', 'success');
+      const summary =
+        res.createdCount === 0
+          ? `Reused existing folder structure (${PRODUCTION_SUBFOLDERS.join(', ')}).`
+          : `Ready: ${res.createdCount} created, ${res.reusedCount} reused (${PRODUCTION_SUBFOLDERS.join(', ')}).`;
+      notify(summary, 'success');
     } catch (err: unknown) {
       if (err instanceof GoogleDriveAuthError) {
         clearYouTubeAccessToken();
         notify('Google Drive session expired. Please reconnect and try again.', 'error');
+      } else if (err instanceof GoogleDrivePermissionError) {
+        notify(err.message, 'error');
       } else {
         notify(err instanceof Error ? err.message : 'Failed to create Drive folders.', 'error');
       }
@@ -125,7 +136,7 @@ export function VideoEditNotesTab({
                 </a>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -137,6 +148,24 @@ export function VideoEditNotesTab({
               <Button
                 variant="outline"
                 size="sm"
+                onClick={() => setParentPickerOpen(true)}
+                leftIcon={<FolderOpen className="w-3.5 h-3.5 text-fg-secondary" />}
+              >
+                {customParent ? `Parent: ${customParent.name}` : 'Choose parent folder'}
+              </Button>
+              {customParent && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setCustomParent(null)}
+                  leftIcon={<X className="w-3 h-3" />}
+                >
+                  Reset root
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
                 loading={creatingFolders}
                 onClick={() => void handleCreateFolders()}
                 leftIcon={<FolderPlus className="w-3.5 h-3.5 text-warning-text" />}
@@ -144,6 +173,13 @@ export function VideoEditNotesTab({
                 {creatingFolders ? 'Creating folders…' : 'Create production folders'}
               </Button>
             </div>
+            <p className="text-[11px] text-fg-secondary">
+              Creates or reuses{' '}
+              <span className="font-mono">
+                {customParent ? customParent.name : 'Channel Studio'}/{channelName}/{video.title}
+              </span>{' '}
+              with subfolders: {PRODUCTION_SUBFOLDERS.join(', ')}.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -214,6 +250,17 @@ export function VideoEditNotesTab({
             checklist: { ...video.checklist, videoFileLinked: true },
           });
           notify(`Attached "${file.name}" from Google Drive.`, 'success');
+        }}
+      />
+
+      <DrivePickerModal
+        open={parentPickerOpen}
+        title="Choose parent folder for production hierarchy"
+        defaultFilter="folders"
+        onClose={() => setParentPickerOpen(false)}
+        onSelect={(folder) => {
+          setCustomParent({ id: folder.id, name: folder.name });
+          notify(`Production folders will be created inside "${folder.name}".`, 'info');
         }}
       />
     </form>

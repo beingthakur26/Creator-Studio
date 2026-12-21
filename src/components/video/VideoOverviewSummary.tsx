@@ -1,29 +1,40 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
+  Calendar,
   CheckCircle2,
   CheckSquare,
+  Circle,
   FileText,
   FolderOpen,
   History,
   Image as ImageIcon,
+  ListTodo,
+  Plus,
   Square,
   Sparkles,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import {
   Badge,
+  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmationDialog,
+  IconButton,
+  Input,
 } from '@/src/components/ui/Primitives';
+import { useStudio } from '@/src/contexts/StudioContext';
 import { activityRepo } from '@/src/data/repositories';
 import { CHECKLIST_ITEMS } from '@/src/lib/constants';
-import { cn, formatDateTime } from '@/src/lib/utils';
-import type { ActivityLog, Video } from '@/src/types/models';
+import { cn, formatDateShort, formatDateTime } from '@/src/lib/utils';
+import type { ActivityLog, StudioTask, Video } from '@/src/types/models';
 
 export interface OverviewSummaryStats {
   researchLinksCount: number;
@@ -57,9 +68,66 @@ export function VideoOverviewSummary({
   onToggleCheck: (key: keyof Video['checklist']) => void;
   onNavigate: (section: PrimarySectionTarget) => void;
 }) {
+  const { tasks, createTask, toggleTask, deleteTask, notify } = useStudio();
   const [activity, setActivity] = useState<ActivityLog[]>([]);
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState(false);
+
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDue, setNewTaskDue] = useState('');
+  const [addingTask, setAddingTask] = useState(false);
+  const [deleteTaskTarget, setDeleteTaskTarget] = useState<StudioTask | null>(null);
+  const [deletingTask, setDeletingTask] = useState(false);
+
+  const videoTasks = useMemo(
+    () =>
+      tasks
+        .filter((t) => t.videoId === video.id)
+        .sort((a, b) => {
+          if (a.done !== b.done) return a.done ? 1 : -1;
+          if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+          if (a.dueDate) return -1;
+          if (b.dueDate) return 1;
+          return b.updatedAt.localeCompare(a.updatedAt);
+        }),
+    [tasks, video.id]
+  );
+
+  const openVideoTasksCount = useMemo(
+    () => videoTasks.filter((t) => !t.done).length,
+    [videoTasks]
+  );
+
+  async function handleAddVideoTask(e: FormEvent) {
+    e.preventDefault();
+    const clean = newTaskTitle.trim();
+    if (!clean || addingTask) return;
+    setAddingTask(true);
+    try {
+      await createTask(clean, video.channelId, video.id, newTaskDue || undefined);
+      setNewTaskTitle('');
+      setNewTaskDue('');
+      notify('Task linked to this video.', 'success');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Could not add task.', 'error');
+    } finally {
+      setAddingTask(false);
+    }
+  }
+
+  async function handleConfirmDeleteTask() {
+    if (!deleteTaskTarget || deletingTask) return;
+    setDeletingTask(true);
+    try {
+      await deleteTask(deleteTaskTarget.id);
+      setDeleteTaskTarget(null);
+      notify('Task deleted.', 'info');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Could not delete task.', 'error');
+    } finally {
+      setDeletingTask(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -246,6 +314,127 @@ export function VideoOverviewSummary({
         </CardContent>
       </Card>
 
+      {/* Linked Tasks */}
+      <Card padding="md">
+        <CardHeader className="flex-row items-center justify-between gap-2">
+          <div className="min-w-0">
+            <CardTitle className="inline-flex items-center gap-1.5">
+              <ListTodo className="w-4 h-4 text-fg-muted" />
+              Linked tasks
+            </CardTitle>
+            <CardDescription className="font-mono tabular-nums">
+              {openVideoTasksCount} open · {videoTasks.length} total
+            </CardDescription>
+          </div>
+          <Link
+            to="/tasks"
+            className="text-xs font-medium text-info-text hover:underline shrink-0"
+          >
+            All tasks
+          </Link>
+        </CardHeader>
+        <CardContent className="pt-3 space-y-3">
+          <form onSubmit={(e) => void handleAddVideoTask(e)} className="space-y-2">
+            <div className="flex items-center gap-1.5">
+              <Input
+                size="sm"
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                maxLength={200}
+                placeholder="Add task for this video…"
+                aria-label="New video task title"
+                wrapperClassName="flex-1"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                loading={addingTask}
+                disabled={!newTaskTitle.trim()}
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+              >
+                Add
+              </Button>
+            </div>
+            {newTaskTitle.trim() && (
+              <Input
+                size="sm"
+                type="date"
+                mono
+                value={newTaskDue}
+                onChange={(e) => setNewTaskDue(e.target.value)}
+                aria-label="Optional due date"
+              />
+            )}
+          </form>
+
+          {videoTasks.length === 0 ? (
+            <p className="text-xs text-fg-muted">
+              No tasks linked yet. Add one above to track it here and in My Tasks.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line-subtle">
+              {videoTasks.map((task) => {
+                const todayIso = new Date().toISOString().slice(0, 10);
+                const overdue = Boolean(!task.done && task.dueDate && task.dueDate < todayIso);
+                return (
+                  <li key={task.id} className="py-2 flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void toggleTask(task).catch((err: unknown) =>
+                            notify(err instanceof Error ? err.message : 'Failed to update task.', 'error')
+                          );
+                        }}
+                        aria-label={task.done ? 'Mark task incomplete' : 'Mark task complete'}
+                        className="mt-0.5 text-fg-muted hover:text-success shrink-0 transition-colors"
+                      >
+                        {task.done ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-success" />
+                        ) : (
+                          <Circle className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={cn(
+                            'text-xs font-medium break-words',
+                            task.done ? 'line-through text-fg-muted' : 'text-fg'
+                          )}
+                        >
+                          {task.title}
+                        </p>
+                        {task.dueDate && (
+                          <span
+                            className={cn(
+                              'inline-flex items-center gap-1 font-mono text-[10px] tabular-nums mt-0.5',
+                              overdue ? 'text-danger-text font-medium' : 'text-fg-muted'
+                            )}
+                          >
+                            <Calendar className="w-2.5 h-2.5" />
+                            {formatDateShort(task.dueDate)}
+                            {overdue ? ' · Overdue' : ''}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <IconButton
+                      label={`Delete task "${task.title}"`}
+                      size="sm"
+                      variant="ghost"
+                      icon={<Trash2 className="w-3 h-3" />}
+                      onClick={() => setDeleteTaskTarget(task)}
+                      className="text-fg-muted hover:text-danger-text hover:bg-danger-soft shrink-0"
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Recent Activity (real activityLogs only) */}
       <Card padding="md">
         <CardHeader className="flex-row items-center justify-between gap-2">
@@ -286,6 +475,21 @@ export function VideoOverviewSummary({
           )}
         </CardContent>
       </Card>
+
+      <ConfirmationDialog
+        open={Boolean(deleteTaskTarget)}
+        title="Delete task?"
+        description={
+          deleteTaskTarget
+            ? `Delete "${deleteTaskTarget.title}" from this video and My Tasks?`
+            : ''
+        }
+        confirmLabel="Delete task"
+        variant="destructive"
+        loading={deletingTask}
+        onConfirm={() => void handleConfirmDeleteTask()}
+        onClose={() => !deletingTask && setDeleteTaskTarget(null)}
+      />
     </div>
   );
 }

@@ -284,9 +284,23 @@ export function VideoScriptTab({
 
     try {
       const generated = await aiService.generate(kind, {
-        channel,
+        channel: {
+          name: channel.name,
+          niche: channel.niche,
+          language: channel.language,
+          bible: channel.bible,
+          bibleDetails: channel.bibleDetails,
+          description: channel.description,
+          pillars: channel.pillars,
+        },
         title: video.title,
         hook: video.hook,
+        summary: video.summary,
+        angle: video.angle,
+        cta: video.cta,
+        keywords: video.keywords,
+        targetLength: video.targetLength,
+        researchLinks: (video.researchLinks || []).map((l) => `${l.label}: ${l.url}`),
         notes: buildRichAiNotesContext(),
         currentScript: body,
         selection,

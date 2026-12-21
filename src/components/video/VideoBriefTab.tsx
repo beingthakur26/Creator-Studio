@@ -89,9 +89,20 @@ export function VideoBriefTab({
     setAiLoading(kind);
     try {
       const items = await aiService.generate(kind, {
-        channel,
+        channel: {
+          name: channel.name,
+          niche: channel.niche,
+          language: channel.language,
+          bible: channel.bible,
+          bibleDetails: channel.bibleDetails,
+          description: channel.description,
+          pillars: channel.pillars,
+        },
         title: draft.title || video.title,
         hook: draft.hook,
+        summary: video.summary,
+        angle: video.angle,
+        keywords: video.keywords,
         notes: video.notes,
         signal: controller.signal,
       });

@@ -31,6 +31,7 @@ import type { PipelineStage, StudioTask, Video } from '@/src/types/models';
 
 type TaskStatusTab = 'todo' | 'in_progress' | 'completed' | 'all';
 type TaskSortOption = 'due_asc' | 'updated_desc' | 'title_asc';
+type DueDateFilter = 'all' | 'overdue' | 'today' | 'upcoming' | 'nodate';
 
 const ACTIVE_PRODUCTION_STAGES = new Set<PipelineStage>([
   'Researching',
@@ -41,11 +42,28 @@ const ACTIVE_PRODUCTION_STAGES = new Set<PipelineStage>([
   'Ready',
 ]);
 
+function getTodayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function isOverdue(dueDate?: string, done?: boolean): boolean {
   if (!dueDate || done) return false;
-  const due = new Date(`${dueDate}T23:59:59`);
-  if (Number.isNaN(due.getTime())) return false;
-  return due.getTime() < Date.now();
+  return dueDate < getTodayIsoDate();
+}
+
+function matchesDueDateFilter(task: StudioTask, filter: DueDateFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'nodate') return !task.dueDate;
+  if (!task.dueDate) return false;
+  const today = getTodayIsoDate();
+  if (filter === 'overdue') return !task.done && task.dueDate < today;
+  if (filter === 'today') return task.dueDate === today;
+  if (filter === 'upcoming') return task.dueDate > today;
+  return true;
 }
 
 function isDerivedInProgress(task: StudioTask, videoMap: Map<string, Video>): boolean {
@@ -80,6 +98,7 @@ export function GlobalTasksPage() {
   const [activeTab, setActiveTab] = useState<TaskStatusTab>('todo');
   const [search, setSearch] = useState('');
   const [channelFilter, setChannelFilter] = useState('all');
+  const [dueDateFilter, setDueDateFilter] = useState<DueDateFilter>('all');
   const [sortBy, setSortBy] = useState<TaskSortOption>('due_asc');
 
   // Edit modal state
@@ -143,6 +162,8 @@ export function GlobalTasksPage() {
           }
         }
 
+        if (!matchesDueDateFilter(t, dueDateFilter)) return false;
+
         if (q) {
           const chName = t.channelId ? channelMap.get(t.channelId)?.name.toLowerCase() || '' : '';
           const vidTitle = t.videoId ? videoMap.get(t.videoId)?.title.toLowerCase() || '' : '';
@@ -162,7 +183,15 @@ export function GlobalTasksPage() {
         if (b.dueDate) return 1;
         return b.updatedAt.localeCompare(a.updatedAt);
       });
-  }, [tasks, activeTab, channelFilter, search, sortBy, channelMap, videoMap]);
+  }, [tasks, activeTab, channelFilter, dueDateFilter, search, sortBy, channelMap, videoMap]);
+
+  const hasFilters = Boolean(search.trim()) || channelFilter !== 'all' || dueDateFilter !== 'all';
+
+  function clearFilters() {
+    setSearch('');
+    setChannelFilter('all');
+    setDueDateFilter('all');
+  }
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
@@ -339,7 +368,7 @@ export function GlobalTasksPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           <Input
             size="sm"
             type="search"
@@ -367,6 +396,20 @@ export function GlobalTasksPage() {
 
           <Select
             size="sm"
+            aria-label="Filter tasks by due date"
+            value={dueDateFilter}
+            onChange={(e) => setDueDateFilter(e.target.value as DueDateFilter)}
+            options={[
+              { value: 'all', label: 'All due dates' },
+              { value: 'overdue', label: 'Overdue' },
+              { value: 'today', label: 'Due today' },
+              { value: 'upcoming', label: 'Upcoming' },
+              { value: 'nodate', label: 'No due date' },
+            ]}
+          />
+
+          <Select
+            size="sm"
             aria-label="Sort tasks"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as TaskSortOption)}
@@ -377,6 +420,14 @@ export function GlobalTasksPage() {
             ]}
           />
         </div>
+
+        {hasFilters && (
+          <div className="flex justify-end">
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Task list */}
@@ -388,10 +439,12 @@ export function GlobalTasksPage() {
           description={
             activeTab === 'in_progress'
               ? 'Open tasks linked to videos in Researching, Scripting, Production, Editing, or Ready stages appear here automatically.'
-              : search.trim() || channelFilter !== 'all'
-              ? 'No tasks match your current search or channel filter.'
+              : hasFilters
+              ? 'No tasks match your current search, channel, or due-date filter.'
               : 'Add a task above or switch tabs to view other items.'
           }
+          actionLabel={hasFilters ? 'Clear filters' : undefined}
+          onAction={hasFilters ? clearFilters : undefined}
         />
       ) : (
         <Card padding="none" className="divide-y divide-line-subtle overflow-hidden">

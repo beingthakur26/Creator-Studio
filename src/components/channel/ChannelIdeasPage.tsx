@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Calendar,
   Check,
+  ClipboardPaste,
   Columns3,
   LayoutGrid,
   Plus,
@@ -28,6 +29,7 @@ import { cn, formatDateShort, isValidSafeUrl } from '@/src/lib/utils';
 import type { Channel, PipelineStage, PriorityLevel, ThumbnailOption, Video } from '@/src/types/models';
 import { ChannelVideosTab } from './ChannelVideosTab';
 import { NewIdeaModal } from './NewIdeaModal';
+import { ChatGptImportModal } from '@/src/components/ideas/ChatGptImportModal';
 
 type IdeasViewMode = 'cards' | 'board';
 type IdeasSortOption = 'newest' | 'priority' | 'plannedDate' | 'score';
@@ -258,6 +260,7 @@ export function ChannelIdeasPage({
   const [formatFilter, setFormatFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<IdeasSortOption>('newest');
   const [newIdeaOpen, setNewIdeaOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [chosenThumbs, setChosenThumbs] = useState<Map<string, string>>(() => new Map());
 
   useEffect(() => {
@@ -463,12 +466,20 @@ export function ChannelIdeasPage({
           )}
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+        <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
           {ideas.length > 0 && (
-            <span className="font-mono text-xs tabular-nums text-fg-secondary">
+            <span className="font-mono text-xs tabular-nums text-fg-secondary mr-0.5">
               {visibleIdeas.length} of {ideas.length}
             </span>
           )}
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<ClipboardPaste className="w-3.5 h-3.5" aria-hidden="true" />}
+            onClick={() => setImportOpen(true)}
+          >
+            Import
+          </Button>
           <Button
             variant="primary"
             size="sm"
@@ -523,6 +534,12 @@ export function ChannelIdeasPage({
         open={newIdeaOpen}
         channelId={channel.id}
         onClose={() => setNewIdeaOpen(false)}
+      />
+
+      <ChatGptImportModal
+        open={importOpen}
+        defaultChannelId={channel.id}
+        onClose={() => setImportOpen(false)}
       />
     </div>
   );

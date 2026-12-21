@@ -14,7 +14,22 @@ export type AiTask =
   | 'scriptAnalyze'
   | 'scriptToShorts'
   | 'postMortemCoach'
+  | 'ideaExtract'
   | 'connectionTest';
+
+export interface ExtractedIdeaItem {
+  title: string;
+  hook?: string;
+  summary?: string;
+  angle?: string;
+  cta?: string;
+  pillar?: string;
+  format?: 'long' | 'short';
+  targetLength?: number;
+  keywords?: string[];
+  notes?: string;
+  scriptBody?: string;
+}
 
 export interface GeneratedIdea {
   title: string;
@@ -120,9 +135,18 @@ export function formatChannelBible(
 }
 
 export interface AiContext {
-  channel: Pick<Channel, 'name' | 'niche' | 'language' | 'bible' | 'bibleDetails'>;
+  channel: Pick<Channel, 'name' | 'niche' | 'language' | 'bible' | 'bibleDetails'> & {
+    description?: string;
+    pillars?: string[];
+  };
   title?: string;
   hook?: string;
+  summary?: string;
+  angle?: string;
+  cta?: string;
+  keywords?: string[];
+  targetLength?: number;
+  researchLinks?: string[];
   notes?: string;
   currentScript?: string;
   selection?: string;
@@ -196,6 +220,24 @@ const PostMortemSchema = z.object({
   }),
 });
 
+const ExtractedIdeaListSchema = z.object({
+  items: z.array(
+    z.object({
+      title: z.string().min(1),
+      hook: z.string().optional(),
+      summary: z.string().optional(),
+      angle: z.string().optional(),
+      cta: z.string().optional(),
+      pillar: z.string().optional(),
+      format: z.enum(['long', 'short']).optional(),
+      targetLength: z.number().min(0).max(1440).optional(),
+      keywords: z.array(z.string()).optional(),
+      notes: z.string().optional(),
+      scriptBody: z.string().optional(),
+    })
+  ),
+});
+
 const MODEL_STORAGE_KEY = 'cs_ai_model';
 const DEFAULT_MODEL_ID = '';
 const LEGACY_MODEL_IDS = new Set(['gemini-helium']);
@@ -235,6 +277,7 @@ export interface AiResultMap {
   scriptAnalyze: ScriptAnalysisResult;
   scriptToShorts: ShortClipIdea[];
   postMortemCoach: PostMortemResult;
+  ideaExtract: ExtractedIdeaItem[];
   connectionTest: string;
 }
 
@@ -262,14 +305,19 @@ function buildSystemInstruction(channel: AiContext['channel']): string {
       : 'Channel Bible: Maintain clear pacing, high retention hooks, grounded facts, and zero filler.';
 
   const effectiveLanguage = details?.language?.trim() || channel.language || 'English';
+  const channelDesc = channel.description?.trim();
+  const pillarsList = Array.isArray(channel.pillars) ? channel.pillars.filter(Boolean).slice(0, 12) : [];
 
   return [
     `You are a senior YouTube scriptwriter and packaging strategist working exclusively for the channel "${channel.name}".`,
     `Niche: ${channel.niche || 'General creator content'}.`,
+    channelDesc ? `Channel positioning: ${channelDesc.slice(0, 800)}` : '',
+    pillarsList.length > 0 ? `Content pillars: ${pillarsList.join(', ')}` : '',
     `Language: ${effectiveLanguage}. Always write your output in this language.`,
     bibleBlock,
     'Never invent fake analytics or pretend to be an AI chatbot. Return only the requested deliverable.',
   ]
+    .filter(Boolean)
     .join('\n\n')
     .slice(0, 22000);
 }
@@ -288,13 +336,28 @@ function buildTaskPrompt(task: AiTask, ctx: AiContext): string {
   const outlierScore = typeof ctx.outlierScore === 'number' ? ctx.outlierScore : 0;
   const weeklySummary = (ctx.weeklySummary || '').slice(0, 8000);
 
+  const summary = (ctx.summary || '').slice(0, 1500);
+  const angle = (ctx.angle || '').slice(0, 500);
+  const cta = (ctx.cta || '').slice(0, 400);
+  const keywords = Array.isArray(ctx.keywords) ? ctx.keywords.filter(Boolean).slice(0, 25).join(', ') : '';
+  const targetLength = typeof ctx.targetLength === 'number' && ctx.targetLength > 0 ? `${ctx.targetLength} min` : '';
+  const researchLinks = Array.isArray(ctx.researchLinks)
+    ? ctx.researchLinks.filter(Boolean).slice(0, 15).join('\n- ')
+    : '';
+
   switch (task) {
     case 'scriptDraft':
       return [
         'Write a complete, retention-focused YouTube video script in clean Markdown.',
         `Title: ${title}`,
         hook ? `Opening hook idea: ${hook}` : '',
+        summary ? `Concept summary: ${summary}` : '',
+        angle ? `Unique angle: ${angle}` : '',
+        targetLength ? `Target length: ${targetLength}` : '',
+        keywords ? `Target keywords: ${keywords}` : '',
+        cta ? `Planned CTA: ${cta}` : '',
         notes ? `Research / production notes:\n${notes}` : '',
+        researchLinks ? `Reference sources:\n- ${researchLinks}` : '',
         instruction ? `Extra guidance: ${instruction}` : '',
         'Include: # Title, ## Cold Open (0:00-0:30), ## Setup & Stakes, structured body sections with [B-ROLL] or [GRAPHIC] cues, and ## Payoff & Outro.',
       ]
@@ -318,6 +381,8 @@ function buildTaskPrompt(task: AiTask, ctx: AiContext): string {
         'Generate exactly 10 compelling YouTube title options for this video. Keep most titles under 60 characters so they do not truncate on mobile. Avoid clickbait clichés or banned patterns from the channel bible.',
         `Working title: ${title}`,
         hook ? `Hook: ${hook}` : '',
+        summary ? `Summary: ${summary}` : '',
+        angle ? `Angle: ${angle}` : '',
         notes ? `Notes: ${notes.slice(0, 1200)}` : '',
       ]
         .filter(Boolean)
@@ -327,6 +392,8 @@ function buildTaskPrompt(task: AiTask, ctx: AiContext): string {
       return [
         'Generate exactly 5 distinct 15-to-30-second opening hooks for this YouTube video (mix bold claim, visual tension, contradiction, story open, and fast proof).',
         `Title: ${title}`,
+        summary ? `Summary: ${summary}` : '',
+        angle ? `Angle: ${angle}` : '',
         notes ? `Notes: ${notes.slice(0, 1200)}` : '',
       ]
         .filter(Boolean)
@@ -337,6 +404,7 @@ function buildTaskPrompt(task: AiTask, ctx: AiContext): string {
         'Generate exactly 10 punchy YouTube thumbnail text overlay concepts (2 to 4 words each, high contrast, complementary to the title without repeating it).',
         `Title: ${title}`,
         hook ? `Hook: ${hook}` : '',
+        angle ? `Angle: ${angle}` : '',
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -345,6 +413,15 @@ function buildTaskPrompt(task: AiTask, ctx: AiContext): string {
       return [
         'Generate exactly 10 fresh video ideas aligned with the channel bible and niche. Score each 1 to 5 for potential reach and explain why briefly.',
         instruction ? `Direction / topic area: ${instruction}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+    case 'ideaExtract':
+      return [
+        'Extract structured YouTube video ideas from the pasted text below. CRITICAL RULE: Only extract information that is actually present in the text. Omit optional fields if they are not explicitly mentioned or clearly implied — NEVER fabricate missing hooks, pillars, keywords, durations, or scripts. If the text is a single script draft, return 1 item with scriptBody populated.',
+        instruction ? `Format hint: ${instruction}` : '',
+        `Pasted content:\n${notes.slice(0, 14000)}`,
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -523,6 +600,34 @@ function getResponseSchema(task: AiTask): Record<string, unknown> | undefined {
       ],
     };
   }
+  if (task === 'ideaExtract') {
+    return {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              hook: { type: 'string' },
+              summary: { type: 'string' },
+              angle: { type: 'string' },
+              cta: { type: 'string' },
+              pillar: { type: 'string' },
+              format: { type: 'string', enum: ['long', 'short'] },
+              targetLength: { type: 'number' },
+              keywords: { type: 'array', items: { type: 'string' } },
+              notes: { type: 'string' },
+              scriptBody: { type: 'string' },
+            },
+            required: ['title'],
+          },
+        },
+      },
+      required: ['items'],
+    };
+  }
   return undefined;
 }
 
@@ -663,6 +768,14 @@ export async function generate<T extends AiTask>(
       throw new Error('AI returned an unexpected post-mortem format. Please try again.');
     }
     return parsed.data as AiResultMap[T];
+  }
+
+  if (task === 'ideaExtract') {
+    const parsed = ExtractedIdeaListSchema.safeParse(payload.json);
+    if (!parsed.success) {
+      throw new Error('AI returned an unexpected extracted-ideas format. Please try again.');
+    }
+    return parsed.data.items as AiResultMap[T];
   }
 
   if (typeof payload.text !== 'string' || !payload.text.trim()) {
