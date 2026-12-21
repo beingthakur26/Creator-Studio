@@ -7,6 +7,7 @@ import {
   FileText,
   Sparkles,
 } from 'lucide-react';
+import { Badge, Button, Card, Textarea } from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { assetRepo, scriptRepo } from '@/src/data/repositories';
 import {
@@ -14,7 +15,6 @@ import {
   generateSeoPack,
   type SeoPackOptions,
 } from '@/src/lib/seoPack';
-import { cn } from '@/src/lib/utils';
 import type { AssetItem, Channel, Video } from '@/src/types/models';
 
 const DEFAULT_OPTIONS: SeoPackOptions = {
@@ -139,148 +139,119 @@ export function SeoPackGenerator({
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden">
+    <Card padding="none" className="overflow-hidden">
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+        className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-surface-hover/50 transition-colors"
         aria-expanded={expanded}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {expanded ? (
-            <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+            <ChevronDown className="w-4 h-4 text-fg-muted shrink-0" />
           ) : (
-            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            <ChevronRight className="w-4 h-4 text-fg-muted shrink-0" />
           )}
-          <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+          <FileText className="w-4 h-4 text-fg-secondary shrink-0" />
           <div>
-            <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Description &amp; SEO Pack Generator
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <h3 className="cs-card-title">Description &amp; SEO Pack Generator</h3>
+            <p className="text-[11px] text-fg-secondary">
               Build a structured description with chapters, links, credits, hashtags, and YouTube tag count.
             </p>
           </div>
         </div>
-        <span
-          className={cn(
-            'font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0',
-            currentTagsCount > 500
-              ? 'text-red-600 dark:text-red-400 font-semibold'
-              : 'text-slate-500 dark:text-slate-400'
-          )}
-        >
+        <Badge variant={currentTagsCount > 500 ? 'error' : 'default'} size="sm" mono>
           Tags {currentTagsCount}/500
-        </span>
+        </Badge>
       </button>
 
       {expanded && (
-        <div className="px-5 pb-5 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4">
-          {/* Section toggles */}
+        <div className="px-5 pb-5 pt-4 border-t border-line-subtle space-y-4">
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {OPTION_LABELS.map(({ key, label }) => (
-              <label key={key} className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+              <label key={key} className="inline-flex items-center gap-1.5 text-xs cursor-pointer text-fg">
                 <input
                   type="checkbox"
                   checked={options[key]}
                   onChange={() =>
                     setOptions((prev) => ({ ...prev, [key]: !prev[key] }))
                   }
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-line accent-[var(--cs-accent)]"
                 />
-                <span className="text-slate-700 dark:text-slate-300">{label}</span>
+                <span>{label}</span>
               </label>
             ))}
           </div>
 
-          {/* Above the fold preview */}
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0D11] p-3 space-y-1">
-            <p className="text-[10px] font-mono uppercase tracking-wide text-slate-400">
-              Above-the-fold preview (first ~155 chars)
-            </p>
-            <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+          <div className="rounded-[var(--cs-radius-card)] border border-line bg-surface-secondary/50 p-3 space-y-1">
+            <p className="cs-label">Above-the-fold preview (first ~155 chars)</p>
+            <p className="text-xs text-fg leading-relaxed whitespace-pre-wrap">
               {pack.aboveFoldPreview || 'Add a hook, summary, or chapters to populate the preview.'}
               {pack.description.length > 155 ? '… more' : ''}
             </p>
           </div>
 
-          {/* Generated description preview */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-fg-secondary">
               <span>Generated description draft</span>
               <span className="font-mono tabular-nums">
                 {pack.chaptersFound} chapters · {pack.hashtags.length} hashtags · {pack.description.length}/5000 chars
               </span>
             </div>
-            <textarea
-              readOnly
-              value={pack.description}
-              rows={8}
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0D11] px-3 py-2 text-xs font-mono leading-relaxed text-slate-800 dark:text-slate-200"
-            />
+            <Textarea readOnly mono value={pack.description} rows={8} />
           </div>
 
-          {/* Tag counter & preview */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 bg-slate-50/50 dark:bg-[#0B0D11]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--cs-radius-card)] border border-line px-3.5 py-2.5 bg-surface-secondary/50">
             <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-mono uppercase tracking-wide text-slate-400 block">
-                Pack tags ({pack.tags.length})
-              </span>
-              <p className="text-xs text-slate-700 dark:text-slate-300 truncate">
+              <span className="cs-label block">Pack tags ({pack.tags.length})</span>
+              <p className="text-xs text-fg truncate">
                 {pack.tagString || 'No keywords or tags yet.'}
               </p>
             </div>
-            <span
-              className={cn(
-                'font-mono tabular-nums text-xs font-semibold shrink-0',
-                pack.tagChars > 500
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-              )}
-            >
+            <Badge variant={pack.tagChars > 500 ? 'error' : 'success'} size="sm" mono>
               {pack.tagChars}/500
-            </span>
+            </Badge>
           </div>
 
-          {/* Action buttons */}
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               onClick={handleReplace}
               disabled={!pack.description}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+              leftIcon={<Sparkles className="w-3.5 h-3.5" />}
             >
-              <Sparkles className="w-3.5 h-3.5" />
               Apply to description &amp; tags
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={handleAppend}
               disabled={!pack.description}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
             >
               Append to description
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => void copyText(pack.description, 'desc', 'description')}
               disabled={!pack.description}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+              leftIcon={copiedKey === 'desc' ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
             >
-              {copiedKey === 'desc' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
               Copy description
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => void copyText(pack.tagString, 'tags', 'tags')}
               disabled={!pack.tagString}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+              leftIcon={copiedKey === 'tags' ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
             >
-              {copiedKey === 'tags' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
               Copy tags
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() =>
                 void copyText(
                   `${pack.description}${pack.tagString ? `\n\nTags:\n${pack.tagString}` : ''}`,
@@ -289,14 +260,13 @@ export function SeoPackGenerator({
                 )
               }
               disabled={!pack.description}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+              leftIcon={copiedKey === 'full' ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
             >
-              {copiedKey === 'full' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
               Copy full pack
-            </button>
+            </Button>
           </div>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

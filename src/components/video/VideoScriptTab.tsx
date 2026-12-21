@@ -1,16 +1,51 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Columns2, Eye, History, Pencil, Save, Sparkles, Square } from 'lucide-react';
-import { AiBadge, ErrorBanner, LoadingRows } from '@/src/components/ui/Primitives';
+import {
+  AlertCircle,
+  Check,
+  Columns2,
+  Eye,
+  History,
+  Loader2,
+  Pencil,
+  Save,
+  Sparkles,
+  Square,
+} from 'lucide-react';
+import {
+  AiBadge,
+  Badge,
+  Button,
+  Card,
+  ConfirmationDialog,
+  ErrorBanner,
+  LoadingRows,
+  Select,
+  Tabs,
+} from '@/src/components/ui/Primitives';
 import { ScriptAiToolsPanel } from '@/src/components/video/ScriptAiToolsPanel';
 import { activityRepo, scriptRepo } from '@/src/data/repositories';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { aiService } from '@/src/services/aiService';
-import { countWords, estimateReadTimeMinutes, formatDateTime } from '@/src/lib/utils';
+import { cn, countWords, estimateReadTimeMinutes, formatDateTime } from '@/src/lib/utils';
 import type { Channel, ScriptVersion, Video } from '@/src/types/models';
 
-export function VideoScriptTab({ video, channel }: { video: Video; channel: Channel }) {
+const SCRIPT_AUTOSAVE_MS = 1500;
+
+export function VideoScriptTab({
+  video,
+  channel,
+  onDirtyChange,
+  onStatsChange,
+  flushRef,
+}: {
+  video: Video;
+  channel: Channel;
+  onDirtyChange?: (dirty: boolean) => void;
+  onStatsChange?: (stats: { versionCount: number; latestWordCount: number }) => void;
+  flushRef?: MutableRefObject<(() => Promise<void>) | null>;
+}) {
   const { notify } = useStudio();
   const [versions, setVersions] = useState<ScriptVersion[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -19,10 +54,16 @@ export function VideoScriptTab({ video, channel }: { video: Video; channel: Chan
   const [mode, setMode] = useState<'edit' | 'preview' | 'compare'>('edit');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveState, setSaveState] = useState<'saved' | 'unsaved' | 'saving' | 'error'>('saved');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [pendingSwitchId, setPendingSwitchId] = useState<string | null>(null);
+
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const autosaveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -38,6 +79,8 @@ export function VideoScriptTab({ video, channel }: { video: Video; channel: Chan
           setActiveId(null);
           setBody('');
         }
+        setSaveState('saved');
+        setSaveError(null);
       })
       .catch(() => notify('Failed to load script versions.', 'error'))
       .finally(() => setLoading(false));
@@ -48,8 +91,134 @@ export function VideoScriptTab({ video, channel }: { video: Video; channel: Chan
   const words = countWords(body);
   const readTime = estimateReadTimeMinutes(words, 150);
 
+  const isDirty = activeVersion ? body !== activeVersion.body : body.trim().length > 0;
+  const canAutosave = Boolean(activeVersion && activeVersion.source !== 'ai');
+
+  // Keep parent informed of dirty state and live summary counts
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    onStatsChange?.({
+      versionCount: versions.length,
+      latestWordCount: versions[0] ? countWords(versions[0].body) : countWords(body),
+    });
+  }, [versions, body, onStatsChange]);
+
+  const updateCurrentManual = useCallback(
+    async (silent = false) => {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      if (!activeVersion || activeVersion.source === 'ai') {
+        if (!silent) {
+          setSaving(true);
+          setSaveState('saving');
+          setSaveError(null);
+          try {
+            const nextNum = versions.reduce((m, v) => Math.max(m, v.version), 0) + 1;
+            const created = await scriptRepo.create({
+              videoId: video.id,
+              body,
+              version: nextNum,
+              source: 'manual',
+              label: `Manual draft v${nextNum}`,
+            });
+            setVersions((prev) => [created, ...prev]);
+            setActiveId(created.id);
+            setSaveState('saved');
+            await activityRepo.log(video.id, 'edit', `Saved script v${nextNum}`);
+            notify(`Saved script v${nextNum}.`, 'success');
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : 'Failed to save script.';
+            setSaveState('error');
+            setSaveError(msg);
+            notify(msg, 'error');
+          } finally {
+            setSaving(false);
+          }
+        }
+        return;
+      }
+
+      if (body === activeVersion.body) {
+        setSaveState('saved');
+        return;
+      }
+
+      setSaving(true);
+      setSaveState('saving');
+      setSaveError(null);
+      try {
+        await scriptRepo.update(activeVersion.id, { body });
+        setVersions((prev) =>
+          prev.map((v) => (v.id === activeVersion.id ? { ...v, body } : v))
+        );
+        setSaveState('saved');
+        if (!silent) notify('Script saved.', 'success');
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to save script.';
+        setSaveState('error');
+        setSaveError(msg);
+        if (!silent) notify(msg, 'error');
+      } finally {
+        setSaving(false);
+      }
+    },
+    [activeVersion, body, versions, video.id, notify]
+  );
+
+  // Expose flush callback to VideoDetailPage
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = async () => {
+      if (isDirty) {
+        await updateCurrentManual(false);
+      }
+    };
+    return () => {
+      flushRef.current = null;
+    };
+  }, [flushRef, isDirty, updateCurrentManual]);
+
+  // Real debounced autosave for manual versions only (never overwrites AI drafts)
+  useEffect(() => {
+    if (loading) return;
+    if (!isDirty) {
+      if (saveState !== 'saving' && saveState !== 'error') {
+        setSaveState('saved');
+      }
+      return;
+    }
+
+    setSaveState('unsaved');
+    if (!canAutosave) return;
+
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+    }
+    autosaveTimerRef.current = window.setTimeout(() => {
+      void updateCurrentManual(true);
+    }, SCRIPT_AUTOSAVE_MS);
+
+    return () => {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, [body, isDirty, canAutosave, loading, updateCurrentManual]);
+
   async function saveNewManualVersion(label?: string) {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
     setSaving(true);
+    setSaveState('saving');
+    setSaveError(null);
     try {
       const nextNum = versions.reduce((m, v) => Math.max(m, v.version), 0) + 1;
       const created = await scriptRepo.create({
@@ -61,32 +230,36 @@ export function VideoScriptTab({ video, channel }: { video: Video; channel: Chan
       });
       setVersions((prev) => [created, ...prev]);
       setActiveId(created.id);
+      setSaveState('saved');
       await activityRepo.log(video.id, 'edit', `Saved script v${nextNum}`);
       notify(`Saved script v${nextNum}.`, 'success');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Failed to save script.', 'error');
+      const msg = err instanceof Error ? err.message : 'Failed to save script.';
+      setSaveState('error');
+      setSaveError(msg);
+      notify(msg, 'error');
     } finally {
       setSaving(false);
     }
   }
 
-  async function updateCurrentManual() {
-    if (!activeVersion || activeVersion.source === 'ai') {
-      await saveNewManualVersion();
-      return;
-    }
-    setSaving(true);
-    try {
-      await scriptRepo.update(activeVersion.id, { body });
-      setVersions((prev) =>
-        prev.map((v) => (v.id === activeVersion.id ? { ...v, body } : v))
-      );
-      notify('Script updated.', 'success');
-    } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Failed to update script.', 'error');
-    } finally {
-      setSaving(false);
-    }
+  function buildRichAiNotesContext() {
+    const linksText = (video.researchLinks || [])
+      .slice(0, 20)
+      .map((l) => `- ${l.label}: ${l.url}${l.note ? ` (${l.note})` : ''}`)
+      .join('\n');
+
+    return [
+      video.summary ? `Summary: ${video.summary}` : '',
+      video.angle ? `Angle: ${video.angle}` : '',
+      video.cta ? `CTA: ${video.cta}` : '',
+      video.keywords?.length ? `Keywords: ${video.keywords.join(', ')}` : '',
+      video.targetLength ? `Target length: ${video.targetLength} min` : '',
+      video.notes ? `Research notes:\n${video.notes}` : '',
+      linksText ? `Research sources:\n${linksText}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
   }
 
   async function runAiDraft(kind: 'scriptDraft' | 'improveText') {
@@ -114,7 +287,7 @@ export function VideoScriptTab({ video, channel }: { video: Video; channel: Chan
         channel,
         title: video.title,
         hook: video.hook,
-        notes: video.notes,
+        notes: buildRichAiNotesContext(),
         currentScript: body,
         selection,
         signal: controller.signal,
@@ -133,6 +306,8 @@ export function VideoScriptTab({ video, channel }: { video: Video; channel: Chan
       setActiveId(created.id);
       setBody(created.body);
       setCompareId(activeVersion?.id || null);
+      setSaveState('saved');
+      setSaveError(null);
       await activityRepo.log(
         video.id,
         'ai',
@@ -151,151 +326,205 @@ export function VideoScriptTab({ video, channel }: { video: Video; channel: Chan
     }
   }
 
+  function requestSwitchVersion(targetId: string) {
+    if (targetId === activeId) return;
+    if (isDirty) {
+      setPendingSwitchId(targetId);
+      return;
+    }
+    const target = versions.find((v) => v.id === targetId);
+    if (!target) return;
+    setActiveId(target.id);
+    setBody(target.body);
+    setSaveState('saved');
+    setSaveError(null);
+  }
+
+  function confirmSwitchVersion() {
+    if (!pendingSwitchId) return;
+    const target = versions.find((v) => v.id === pendingSwitchId);
+    setPendingSwitchId(null);
+    if (!target) return;
+    setActiveId(target.id);
+    setBody(target.body);
+    setSaveState('saved');
+    setSaveError(null);
+  }
+
   if (loading) return <LoadingRows count={4} />;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <div className="lg:col-span-9 space-y-3">
+      <div className="lg:col-span-9 space-y-4">
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70">
-            <button
-              type="button"
-              onClick={() => setMode('edit')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md ${mode === 'edit' ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}
-            >
-              <Pencil className="w-3 h-3" /> Edit
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('preview')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md ${mode === 'preview' ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}
-            >
-              <Eye className="w-3 h-3" /> Preview
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('compare')}
-              disabled={versions.length < 2}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md disabled:opacity-40 ${mode === 'compare' ? 'bg-white dark:bg-[#13161C] shadow-sm text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}
-            >
-              <Columns2 className="w-3 h-3" /> Compare
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <Tabs<'edit' | 'preview' | 'compare'>
+            variant="segmented"
+            ariaLabel="Script editor mode"
+            value={mode}
+            onChange={(next) => setMode(next)}
+            items={[
+              { value: 'edit', label: 'Edit', icon: <Pencil className="w-3.5 h-3.5" /> },
+              { value: 'preview', label: 'Preview', icon: <Eye className="w-3.5 h-3.5" /> },
+              {
+                value: 'compare',
+                label: 'Compare',
+                icon: <Columns2 className="w-3.5 h-3.5" />,
+                disabled: versions.length < 2,
+              },
+            ]}
+          />
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono tabular-nums text-xs text-slate-500">
+            <span className="font-mono tabular-nums text-xs text-fg-secondary">
               {words.toLocaleString()} words · ~{readTime}
             </span>
             {aiLoading ? (
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => abortRef.current?.abort()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400"
+                leftIcon={<Square className="w-3 h-3" />}
+                className="border-[var(--cs-error-border)] text-danger-text hover:bg-danger-soft"
               >
-                <Square className="w-3 h-3" /> Cancel AI
-              </button>
+                Cancel AI
+              </Button>
             ) : (
               <>
-                <button
-                  type="button"
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => void runAiDraft('improveText')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#13161C] hover:bg-slate-50 dark:hover:bg-slate-800"
+                  leftIcon={<Sparkles className="w-3.5 h-3.5 text-info-text" />}
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-blue-600" />
                   Improve selection
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
                   onClick={() => void runAiDraft('scriptDraft')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                  leftIcon={<Sparkles className="w-3.5 h-3.5" />}
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
                   Generate script
-                </button>
+                </Button>
               </>
             )}
           </div>
         </div>
 
         {aiError && <ErrorBanner message={aiError} />}
+        {saveError && (
+          <ErrorBanner message={saveError} onRetry={() => void updateCurrentManual(false)} />
+        )}
 
         {mode === 'edit' && (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden">
-            {activeVersion?.source === 'ai' && (
-              <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+          <Card padding="none" className="overflow-hidden">
+            {activeVersion?.source === 'ai' ? (
+              <div className="px-4 py-2.5 border-b border-line-subtle bg-info-soft flex flex-wrap items-center justify-between gap-2 text-xs text-fg-secondary">
                 <div className="flex items-center gap-2">
                   <AiBadge />
-                  <span>AI draft v{activeVersion.version} — saving edits creates a new manual version.</span>
+                  <span>
+                    AI draft v{activeVersion.version} — editing &amp; saving creates a new manual version so this AI draft stays preserved.
+                  </span>
                 </div>
               </div>
-            )}
+            ) : !activeVersion ? (
+              <div className="px-4 py-2.5 border-b border-line-subtle bg-surface-secondary/50 text-xs text-fg-secondary">
+                No saved version yet. Click <strong className="font-medium text-fg">Save</strong> to create v1 and enable autosave.
+              </div>
+            ) : null}
+
             <textarea
               ref={textareaRef}
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              rows={20}
+              rows={22}
               placeholder="Write your script in Markdown, or generate a first draft with AI…"
-              className="w-full p-4 bg-transparent text-sm leading-relaxed font-sans text-slate-900 dark:text-slate-100 focus:outline-none resize-y"
+              className="w-full p-5 bg-transparent text-sm leading-relaxed font-sans text-fg placeholder:text-fg-muted focus:outline-none resize-y"
             />
-            <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void saveNewManualVersion()}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-              >
-                Save as new version
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void updateCurrentManual()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {saving ? 'Saving…' : 'Save'}
-              </button>
+
+            <div className="px-4 py-3 border-t border-line-subtle bg-surface-secondary/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 text-xs font-mono">
+                {saveState === 'saving' && (
+                  <span className="inline-flex items-center gap-1.5 text-fg-secondary">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving…
+                  </span>
+                )}
+                {saveState === 'saved' && (
+                  <span className="inline-flex items-center gap-1.5 text-success-text">
+                    <Check className="w-3.5 h-3.5" /> Saved
+                  </span>
+                )}
+                {saveState === 'unsaved' && (
+                  <span className="inline-flex items-center gap-1.5 text-warning-text">
+                    Unsaved changes{canAutosave ? ' · autosaving…' : ' · save to keep'}
+                  </span>
+                )}
+                {saveState === 'error' && (
+                  <span className="inline-flex items-center gap-1.5 text-danger-text">
+                    <AlertCircle className="w-3.5 h-3.5" /> Save failed
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={saving}
+                  onClick={() => void saveNewManualVersion()}
+                >
+                  Save as new version
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={saving}
+                  onClick={() => void updateCurrentManual(false)}
+                  leftIcon={<Save className="w-3.5 h-3.5" />}
+                >
+                  {saving ? 'Saving…' : activeVersion?.source === 'ai' || !activeVersion ? 'Save new v' : 'Save'}
+                </Button>
+              </div>
             </div>
-          </div>
+          </Card>
         )}
 
         {mode === 'preview' && (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-6 min-h-[360px] script-prose text-sm text-slate-800 dark:text-slate-200">
+          <Card padding="lg" className="min-h-[380px] script-prose text-sm text-fg">
             {body.trim() ? (
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
             ) : (
-              <p className="text-slate-400">Nothing to preview yet.</p>
+              <p className="text-fg-muted">Nothing to preview yet.</p>
             )}
-          </div>
+          </Card>
         )}
 
         {mode === 'compare' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-2">
-              <p className="text-xs font-semibold text-slate-500 flex items-center gap-2">
-                Active: v{activeVersion?.version} {activeVersion?.source === 'ai' && <AiBadge />}
-              </p>
-              <pre className="text-xs whitespace-pre-wrap font-mono text-slate-700 dark:text-slate-300 max-h-[420px] overflow-y-auto">
+            <Card padding="md" className="space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-fg-secondary">
+                <span>Active: v{activeVersion?.version}</span>
+                {activeVersion?.source === 'ai' && <AiBadge />}
+              </div>
+              <pre className="text-xs whitespace-pre-wrap font-mono text-fg max-h-[460px] overflow-y-auto leading-relaxed">
                 {body}
               </pre>
-            </div>
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-2">
-              <select
+            </Card>
+            <Card padding="md" className="space-y-2.5">
+              <Select
+                size="sm"
                 value={compareId || ''}
                 onChange={(e) => setCompareId(e.target.value)}
-                className="text-xs rounded border border-slate-200 dark:border-slate-700 bg-transparent px-2 py-1"
-              >
-                {versions.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    v{v.version} ({v.source}) — {v.label || 'Draft'}
-                  </option>
-                ))}
-              </select>
-              <pre className="text-xs whitespace-pre-wrap font-mono text-slate-700 dark:text-slate-300 max-h-[420px] overflow-y-auto">
+                options={versions.map((v) => ({
+                  value: v.id,
+                  label: `v${v.version} (${v.source}) — ${v.label || 'Draft'}`,
+                }))}
+              />
+              <pre className="text-xs whitespace-pre-wrap font-mono text-fg max-h-[460px] overflow-y-auto leading-relaxed">
                 {compareVersion?.body || ''}
               </pre>
-            </div>
+            </Card>
           </div>
         )}
 
@@ -306,49 +535,66 @@ export function VideoScriptTab({ video, channel }: { video: Video; channel: Chan
           onInsertHook={(hookText) => {
             setMode('edit');
             setBody((prev) => `## Rewritten Hook\n${hookText}\n\n${prev}`);
-            notify('Prepended rewritten hook to the editor. Click Save to keep it.', 'info');
+            notify('Prepended rewritten hook to the editor. Review and save to keep it.', 'info');
           }}
         />
       </div>
 
       {/* Version history */}
-      <aside className="lg:col-span-3 space-y-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-          <History className="w-3.5 h-3.5" />
-          Version history ({versions.length})
+      <aside className="lg:col-span-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+            <History className="w-3.5 h-3.5 text-fg-muted" />
+            Version history
+          </div>
+          <Badge variant="default" size="sm" mono>
+            {versions.length}
+          </Badge>
         </div>
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] divide-y divide-slate-100 dark:divide-slate-800/80 max-h-[520px] overflow-y-auto">
+        <Card padding="none" className="divide-y divide-line-subtle max-h-[560px] overflow-y-auto">
           {versions.length === 0 ? (
-            <p className="p-4 text-xs text-slate-500">No saved versions yet.</p>
+            <p className="p-4 text-xs text-fg-secondary">No saved versions yet.</p>
           ) : (
-            versions.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => {
-                  setActiveId(v.id);
-                  setBody(v.body);
-                }}
-                className={`w-full text-left px-3 py-2.5 transition-colors ${
-                  v.id === activeId
-                    ? 'bg-blue-50/70 dark:bg-blue-950/30'
-                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                    v{v.version} · {v.label || 'Draft'}
-                  </span>
-                  {v.source === 'ai' && <AiBadge />}
-                </div>
-                <p className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500">
-                  {formatDateTime(v.createdAt)} · {countWords(v.body)}w
-                </p>
-              </button>
-            ))
+            versions.map((v) => {
+              const selected = v.id === activeId;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => requestSwitchVersion(v.id)}
+                  className={cn(
+                    'w-full text-left px-3.5 py-3 transition-colors border-l-2',
+                    selected
+                      ? 'bg-accent-soft border-accent'
+                      : 'border-transparent hover:bg-surface-hover'
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-fg truncate">
+                      v{v.version} · {v.label || 'Draft'}
+                    </span>
+                    {v.source === 'ai' && <AiBadge />}
+                  </div>
+                  <p className="mt-1 text-[11px] font-mono tabular-nums text-fg-secondary">
+                    {formatDateTime(v.createdAt)} · {countWords(v.body)}w
+                  </p>
+                </button>
+              );
+            })
           )}
-        </div>
+        </Card>
       </aside>
+
+      <ConfirmationDialog
+        open={Boolean(pendingSwitchId)}
+        title="Discard unsaved script changes?"
+        description="You have unsaved edits in the current script draft. Switching versions without saving will discard those changes."
+        confirmLabel="Discard & switch"
+        cancelLabel="Keep editing"
+        variant="destructive"
+        onConfirm={confirmSwitchVersion}
+        onClose={() => setPendingSwitchId(null)}
+      />
     </div>
   );
 }

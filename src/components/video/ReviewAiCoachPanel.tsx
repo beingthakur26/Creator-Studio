@@ -2,12 +2,19 @@ import { useState } from 'react';
 import {
   CheckCircle2,
   FlaskConical,
-  Loader2,
   Plus,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
-import { AiBadge, ErrorBanner } from '@/src/components/ui/Primitives';
+import {
+  AiBadge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  ErrorBanner,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { aiService, type PostMortemResult } from '@/src/services/aiService';
 import type { Channel, Video, VideoReview } from '@/src/types/models';
@@ -115,159 +122,136 @@ export function ReviewAiCoachPanel({
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <Card padding="md">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <TrendingUp className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Post-mortem AI coach
-          </h4>
+          <TrendingUp className="w-4 h-4 text-fg-secondary" />
+          <CardTitle>Post-mortem AI coach</CardTitle>
           <AiBadge />
         </div>
-        <button
-          type="button"
-          disabled={loading || reviews.length === 0}
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={loading}
+          disabled={reviews.length === 0}
           onClick={() => void handleRunCoach()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+          leftIcon={<Sparkles className="w-3.5 h-3.5" />}
         >
-          {loading ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <Sparkles className="w-3.5 h-3.5" />
-          )}
           {loading ? 'Analyzing…' : result ? 'Re-run diagnosis' : 'Analyze performance'}
-        </button>
-      </div>
+        </Button>
+      </CardHeader>
 
-      {error && <ErrorBanner message={error} />}
+      <CardContent className="pt-4 space-y-4">
+        {error && <ErrorBanner message={error} />}
 
-      {!result && !loading && (
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Turns your recorded 48h / 7d / 28d metrics into concrete CTR &amp; retention diagnoses, action tasks, and one testable experiment for the next upload.
-        </p>
-      )}
+        {!result && !loading && (
+          <p className="text-xs text-fg-secondary">
+            Turns your recorded 48h / 7d / 28d metrics into concrete CTR &amp; retention diagnoses, action tasks, and one testable experiment for the next upload.
+          </p>
+        )}
 
-      {result && (
-        <div className="space-y-4">
-          <div className="rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 p-3.5 space-y-1">
-            <p className="text-xs font-semibold text-blue-800 dark:text-blue-200">
-              Verdict: {result.verdict}
-            </p>
-            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-              {result.summary}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Packaging &amp; CTR
+        {result && (
+          <div className="space-y-4">
+            <div className="rounded-[var(--cs-radius-card)] border border-[var(--cs-info-border)] bg-info-soft p-3.5 space-y-1">
+              <p className="text-xs font-semibold text-fg">
+                Verdict: {result.verdict}
               </p>
-              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                {result.ctrDiagnosis}
+              <p className="text-xs text-fg-secondary leading-relaxed">
+                {result.summary}
               </p>
             </div>
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Retention &amp; Pacing
-              </p>
-              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                {result.retentionDiagnosis}
-              </p>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="space-y-1.5">
-              <p className="font-semibold text-emerald-700 dark:text-emerald-400">What worked</p>
-              <ul className="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-300">
-                {result.whatWorked.map((item, i) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="rounded-[var(--cs-radius-card)] border border-line bg-surface-secondary/40 p-3 space-y-1">
+                <p className="cs-label">Packaging &amp; CTR</p>
+                <p className="text-xs text-fg leading-relaxed">
+                  {result.ctrDiagnosis}
+                </p>
+              </div>
+              <div className="rounded-[var(--cs-radius-card)] border border-line bg-surface-secondary/40 p-3 space-y-1">
+                <p className="cs-label">Retention &amp; Pacing</p>
+                <p className="text-xs text-fg leading-relaxed">
+                  {result.retentionDiagnosis}
+                </p>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <p className="font-semibold text-amber-700 dark:text-amber-400">What to improve</p>
-              <ul className="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-300">
-                {result.whatToImprove.map((item, i) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
 
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-              Next video action items
-            </p>
-            <div className="space-y-1.5">
-              {result.nextVideoActions.map((action, idx) => {
-                const done = savedTasks.has(idx);
-                return (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs"
-                  >
-                    <span className="text-slate-700 dark:text-slate-200">{action}</span>
-                    <button
-                      type="button"
-                      disabled={done}
-                      onClick={() => void handleSaveActionTask(action, idx)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 shrink-0 text-[11px] font-medium"
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="space-y-1.5">
+                <p className="font-semibold text-success-text">What worked</p>
+                <ul className="list-disc pl-4 space-y-1 text-fg-secondary">
+                  {result.whatWorked.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="space-y-1.5">
+                <p className="font-semibold text-warning-text">What to improve</p>
+                <ul className="list-disc pl-4 space-y-1 text-fg-secondary">
+                  {result.whatToImprove.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-fg">Next video action items</p>
+              <div className="space-y-1.5">
+                {result.nextVideoActions.map((action, idx) => {
+                  const done = savedTasks.has(idx);
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between gap-3 rounded-[var(--cs-radius-button)] border border-line bg-surface px-3 py-2 text-xs"
                     >
-                      {done ? (
-                        <>
-                          <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Added
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-3 h-3" /> Add task
-                        </>
-                      )}
-                    </button>
-                  </div>
-                );
-              })}
+                      <span className="text-fg">{action}</span>
+                      <Button
+                        variant={done ? 'outline' : 'secondary'}
+                        size="sm"
+                        disabled={done}
+                        onClick={() => void handleSaveActionTask(action, idx)}
+                        leftIcon={done ? <CheckCircle2 className="w-3 h-3 text-success" /> : <Plus className="w-3 h-3" />}
+                      >
+                        {done ? 'Added' : 'Add task'}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
 
-          <div className="rounded-lg border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/15 p-3.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-indigo-800 dark:text-indigo-200 flex items-center gap-1.5">
-                <FlaskConical className="w-3.5 h-3.5" />
-                Recommended next experiment
-              </p>
-              <button
-                type="button"
-                disabled={experimentIdeaAdded}
-                onClick={() => void handleCreateFollowupIdea()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
-              >
-                {experimentIdeaAdded ? (
-                  <>
-                    <CheckCircle2 className="w-3 h-3" /> Idea created
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-3 h-3" /> Create follow-up idea
-                  </>
-                )}
-              </button>
-            </div>
-            <div className="text-xs space-y-1 text-slate-700 dark:text-slate-300">
-              <p>
-                <strong>Hypothesis:</strong> {result.experimentIdea.hypothesis}
-              </p>
-              <p>
-                <strong>Change:</strong> {result.experimentIdea.change}
-              </p>
-              <p>
-                <strong>Metric:</strong> {result.experimentIdea.metric}
-              </p>
+            <div className="rounded-[var(--cs-radius-card)] border border-line bg-surface-secondary/50 p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-fg flex items-center gap-1.5">
+                  <FlaskConical className="w-3.5 h-3.5 text-fg-secondary" />
+                  Recommended next experiment
+                </p>
+                <Button
+                  variant={experimentIdeaAdded ? 'outline' : 'primary'}
+                  size="sm"
+                  disabled={experimentIdeaAdded}
+                  onClick={() => void handleCreateFollowupIdea()}
+                  leftIcon={experimentIdeaAdded ? <CheckCircle2 className="w-3 h-3 text-success" /> : <Plus className="w-3 h-3" />}
+                >
+                  {experimentIdeaAdded ? 'Idea created' : 'Create follow-up idea'}
+                </Button>
+              </div>
+              <div className="text-xs space-y-1 text-fg-secondary">
+                <p>
+                  <strong className="font-medium text-fg">Hypothesis:</strong> {result.experimentIdea.hypothesis}
+                </p>
+                <p>
+                  <strong className="font-medium text-fg">Change:</strong> {result.experimentIdea.change}
+                </p>
+                <p>
+                  <strong className="font-medium text-fg">Metric:</strong> {result.experimentIdea.metric}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </section>
+        )}
+      </CardContent>
+    </Card>
   );
 }

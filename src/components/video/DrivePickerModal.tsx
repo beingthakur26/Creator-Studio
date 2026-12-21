@@ -9,7 +9,13 @@ import {
   Music,
   Search,
 } from 'lucide-react';
-import { ErrorBanner, Modal } from '@/src/components/ui/Primitives';
+import {
+  Button,
+  ErrorBanner,
+  Input,
+  Modal,
+  Tabs,
+} from '@/src/components/ui/Primitives';
 import { useAuth } from '@/src/contexts/AuthContext';
 import {
   formatDriveSize,
@@ -18,16 +24,16 @@ import {
   listDriveFiles,
   type DriveFileItem,
 } from '@/src/services/googleDriveService';
-import { cn, formatDateShort } from '@/src/lib/utils';
+import { formatDateShort } from '@/src/lib/utils';
 
 type DriveFilter = 'all' | 'folders' | 'videos' | 'images' | 'audio';
 
 function DriveItemIcon({ item }: { item: DriveFileItem }) {
-  if (item.isFolder) return <Folder className="w-4 h-4 text-amber-500 shrink-0" />;
-  if (item.mimeType.startsWith('video/')) return <Film className="w-4 h-4 text-blue-500 shrink-0" />;
-  if (item.mimeType.startsWith('image/')) return <ImageIcon className="w-4 h-4 text-emerald-500 shrink-0" />;
-  if (item.mimeType.startsWith('audio/')) return <Music className="w-4 h-4 text-violet-500 shrink-0" />;
-  return <FileIcon className="w-4 h-4 text-slate-400 shrink-0" />;
+  if (item.isFolder) return <Folder className="w-4 h-4 text-warning-text shrink-0" />;
+  if (item.mimeType.startsWith('video/')) return <Film className="w-4 h-4 text-info-text shrink-0" />;
+  if (item.mimeType.startsWith('image/')) return <ImageIcon className="w-4 h-4 text-success-text shrink-0" />;
+  if (item.mimeType.startsWith('audio/')) return <Music className="w-4 h-4 text-fg-secondary shrink-0" />;
+  return <FileIcon className="w-4 h-4 text-fg-muted shrink-0" />;
 }
 
 export function DrivePickerModal({
@@ -111,70 +117,62 @@ export function DrivePickerModal({
       <div className="space-y-4">
         {!youtubeAccessToken ? (
           <div className="py-8 text-center space-y-3">
-            <p className="text-sm text-slate-600 dark:text-slate-300">
+            <p className="text-sm text-fg-secondary">
               Connect Google Drive to browse raw footage, exports, audio, and thumbnails.
             </p>
-            <button
-              type="button"
-              disabled={connecting}
+            <Button
+              variant="primary"
+              loading={connecting}
               onClick={() => void handleConnect()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+              leftIcon={<Link2 className="w-4 h-4" />}
             >
-              {connecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />}
               Connect Google Drive
-            </button>
+            </Button>
             {error && <ErrorBanner message={error} />}
           </div>
         ) : (
           <>
             <div className="flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
+              <div className="flex-1">
+                <Input
                   type="search"
+                  size="sm"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search Drive files & folders…"
-                  className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] text-sm"
+                  leftAddon={<Search className="w-3.5 h-3.5" />}
                 />
               </div>
-              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-[#0B0D11] overflow-x-auto">
-                {(
-                  [
-                    { key: 'all', label: 'All' },
-                    { key: 'folders', label: 'Folders' },
-                    { key: 'videos', label: 'Videos' },
-                    { key: 'images', label: 'Images' },
-                    { key: 'audio', label: 'Audio' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setFilter(tab.key)}
-                    className={cn(
-                      'px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors',
-                      filter === tab.key
-                        ? 'bg-white dark:bg-[#13161C] text-slate-900 dark:text-slate-100 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              <Tabs<DriveFilter>
+                variant="segmented"
+                ariaLabel="Filter Drive items"
+                value={filter}
+                onChange={setFilter}
+                items={[
+                  { value: 'all', label: 'All' },
+                  { value: 'folders', label: 'Folders' },
+                  { value: 'videos', label: 'Videos' },
+                  { value: 'images', label: 'Images' },
+                  { value: 'audio', label: 'Audio' },
+                ]}
+              />
             </div>
 
-            {error && <ErrorBanner message={error} onRetry={() => void load(youtubeAccessToken, search, filter)} />}
+            {error && (
+              <ErrorBanner
+                message={error}
+                onRetry={() => void load(youtubeAccessToken, search, filter)}
+              />
+            )}
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800/80 max-h-80 overflow-y-auto">
+            <div className="border border-line rounded-[var(--cs-radius-card)] divide-y divide-line-subtle max-h-80 overflow-y-auto bg-surface">
               {loading ? (
-                <div className="p-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+                <div className="p-8 flex items-center justify-center gap-2 text-xs text-fg-secondary">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   Loading Google Drive files…
                 </div>
               ) : files.length === 0 ? (
-                <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                <p className="p-6 text-center text-xs text-fg-secondary">
                   No matching files found in Google Drive.
                 </p>
               ) : (
@@ -186,22 +184,22 @@ export function DrivePickerModal({
                       onSelect(item);
                       onClose();
                     }}
-                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-surface-hover transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <DriveItemIcon item={item} />
                       <div className="min-w-0">
-                        <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                        <p className="text-xs font-medium text-fg truncate">
                           {item.name}
                         </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                        <p className="text-[11px] text-fg-secondary font-mono tabular-nums">
                           {getDriveMimeLabel(item.mimeType)}
                           {item.size ? ` · ${formatDriveSize(item.size)}` : ''}
                           {item.modifiedTime ? ` · ${formatDateShort(item.modifiedTime)}` : ''}
                         </p>
                       </div>
                     </div>
-                    <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400 shrink-0">
+                    <span className="text-[11px] font-medium text-fg-secondary hover:text-fg shrink-0">
                       Attach
                     </span>
                   </button>

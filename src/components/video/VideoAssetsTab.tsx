@@ -1,30 +1,38 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, HardDrive, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  HardDrive,
+  LayoutGrid,
+  List,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import {
   AssetModal,
   AssetRightsBadge,
   getAssetTypeLabel,
   type AssetFormPayload,
 } from '@/src/components/assets/AssetModal';
-import { EmptyState, ErrorBanner, Modal } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
+  ErrorBanner,
+  IconButton,
+  Select,
+  Skeleton,
+} from '@/src/components/ui/Primitives';
 import { DrivePickerModal } from '@/src/components/video/DrivePickerModal';
 import { assetRepo } from '@/src/data/repositories';
 import { useStudio } from '@/src/contexts/StudioContext';
-import { isValidSafeUrl } from '@/src/lib/utils';
+import { ASSET_TYPES } from '@/src/lib/constants';
+import { cn, isValidSafeUrl } from '@/src/lib/utils';
 import type { AssetItem, AssetType } from '@/src/types/models';
-
-function VideoAssetsSkeleton() {
-  return (
-    <div className="space-y-2.5 animate-pulse" aria-busy="true" aria-label="Loading video assets">
-      {Array.from({ length: 3 }).map((_, i) => (
-        <div
-          key={i}
-          className="h-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C]"
-        />
-      ))}
-    </div>
-  );
-}
 
 export function VideoAssetsTab({
   channelId,
@@ -39,6 +47,9 @@ export function VideoAssetsTab({
   const [assets, setAssets] = useState<AssetItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [typeFilter, setTypeFilter] = useState<'all' | AssetType>('all');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<AssetItem | null>(null);
@@ -70,6 +81,11 @@ export function VideoAssetsTab({
       active = false;
     };
   }, [videoId]);
+
+  const filteredAssets = useMemo(() => {
+    if (typeFilter === 'all') return assets;
+    return assets.filter((a) => a.type === typeFilter);
+  }, [assets, typeFilter]);
 
   function openAdd() {
     setEditingAsset(null);
@@ -162,96 +178,137 @@ export function VideoAssetsTab({
         onAssetsChange?.(next);
         return next;
       });
-      notify(`Deleted "${deleteTarget.name}".`, 'info');
+      notify(`Removed link "${deleteTarget.name}" from this video.`, 'info');
       setDeleteTarget(null);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'Could not delete asset.', 'error');
+      notify(err instanceof Error ? err.message : 'Could not remove asset link.', 'error');
     } finally {
       setDeleting(false);
     }
   }
 
   return (
-    <div className="space-y-4 max-w-3xl">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Video assets
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Links to music, fonts, B-roll, templates, thumbnail sources, and references for this idea.
+          <h3 className="cs-card-title">Files &amp; Google Drive links</h3>
+          <p className="text-xs text-fg-secondary mt-0.5">
+            Attach music, fonts, B-roll, templates, and Drive references. Removing an entry only unlinks it here — original Drive files are never deleted.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setDriveOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            leftIcon={<HardDrive className="w-3.5 h-3.5 text-fg-secondary" />}
           >
-            <HardDrive className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
             Attach from Drive
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
             onClick={openAdd}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 whitespace-nowrap"
+            leftIcon={<Plus className="w-3.5 h-3.5" />}
           >
-            <Plus className="w-3.5 h-3.5" />
             Add asset
-          </button>
+          </Button>
         </div>
       </div>
+
+      {assets.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="w-48">
+            <Select
+              size="sm"
+              aria-label="Filter assets by type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as 'all' | AssetType)}
+              options={[
+                { value: 'all', label: `All types (${assets.length})` },
+                ...ASSET_TYPES.map((t) => ({
+                  value: t.value,
+                  label: t.label,
+                })),
+              ]}
+            />
+          </div>
+
+          <div className="inline-flex rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/50 p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-label="List view"
+              aria-pressed={viewMode === 'list'}
+              className={cn(
+                'inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-[var(--cs-radius-sm)] transition-colors',
+                viewMode === 'list'
+                  ? 'bg-surface text-fg shadow-[var(--cs-shadow-xs)]'
+                  : 'text-fg-secondary hover:text-fg'
+              )}
+            >
+              <List className="w-3.5 h-3.5" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              aria-label="Grid view"
+              aria-pressed={viewMode === 'grid'}
+              className={cn(
+                'inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-[var(--cs-radius-sm)] transition-colors',
+                viewMode === 'grid'
+                  ? 'bg-surface text-fg shadow-[var(--cs-shadow-xs)]'
+                  : 'text-fg-secondary hover:text-fg'
+              )}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              Grid
+            </button>
+          </div>
+        </div>
+      )}
 
       {loadError && <ErrorBanner message={loadError} />}
 
       {loading ? (
-        <VideoAssetsSkeleton />
+        <div className="space-y-2.5" aria-busy="true" aria-label="Loading video assets">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
       ) : assets.length === 0 ? (
         <EmptyState
           title="No assets attached yet"
-          description="Attach links to music tracks, B-roll folders, thumbnail PSDs, or reference clips specifically for this video."
+          description="Attach links to music tracks, B-roll folders, thumbnail PSDs, or Google Drive files specifically for this video."
           actionLabel="Add asset"
           onAction={openAdd}
         />
-      ) : (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] divide-y divide-slate-100 dark:divide-slate-800/80">
-          {assets.map((asset) => {
+      ) : filteredAssets.length === 0 ? (
+        <Card padding="md" className="text-center text-sm text-fg-secondary">
+          No assets match this type filter.
+        </Card>
+      ) : viewMode === 'grid' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {filteredAssets.map((asset) => {
             const safeUrl = isValidSafeUrl(asset.link);
             return (
-              <div
-                key={asset.id}
-                className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-slate-900 dark:text-slate-100 break-words">
-                      {asset.name}
-                    </span>
-                    <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+              <Card key={asset.id} padding="md" className="flex flex-col justify-between gap-3">
+                <div className="space-y-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="default" size="sm">
                       {getAssetTypeLabel(asset.type)}
-                    </span>
+                    </Badge>
                     <AssetRightsBadge status={asset.rightsStatus} />
                   </div>
+                  <p className="text-sm font-medium text-fg break-words">{asset.name}</p>
                   {asset.license && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
+                    <p className="text-xs text-fg-secondary break-words">
                       License: {asset.license}
                     </p>
                   )}
-                  {asset.sourceUrl && isValidSafeUrl(asset.sourceUrl) && (
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Source:{' '}
-                      <a
-                        href={asset.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 dark:text-blue-400 hover:underline break-all"
-                      >
-                        {asset.sourceUrl}
-                      </a>
-                    </p>
-                  )}
                   {asset.notes && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
+                    <p className="text-xs text-fg-secondary line-clamp-2 break-words">
                       {asset.notes}
                     </p>
                   )}
@@ -260,7 +317,113 @@ export function VideoAssetsTab({
                       {asset.tags.map((tag) => (
                         <span
                           key={tag}
-                          className="px-1.5 py-0.5 text-[10px] rounded bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300"
+                          className="font-mono text-[10px] px-1.5 py-0.5 rounded-[var(--cs-radius-sm)] bg-surface-secondary text-fg-secondary"
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-line-subtle">
+                  <div className="flex items-center gap-1.5">
+                    {safeUrl && (
+                      <>
+                        <a
+                          href={asset.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-fg hover:text-accent transition-colors"
+                        >
+                          Open <ExternalLink className="w-3 h-3" />
+                        </a>
+                        <IconButton
+                          label={`Copy link for ${asset.name}`}
+                          size="sm"
+                          variant="ghost"
+                          icon={
+                            copiedId === asset.id ? (
+                              <Check className="w-3.5 h-3.5 text-success" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )
+                          }
+                          onClick={() => void handleCopyLink(asset)}
+                        />
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-0.5">
+                    <IconButton
+                      label={`Edit ${asset.name}`}
+                      size="sm"
+                      variant="ghost"
+                      icon={<Pencil className="w-3.5 h-3.5" />}
+                      onClick={() => openEdit(asset)}
+                    />
+                    <IconButton
+                      label={`Remove ${asset.name}`}
+                      size="sm"
+                      variant="ghost"
+                      icon={<Trash2 className="w-3.5 h-3.5" />}
+                      onClick={() => setDeleteTarget(asset)}
+                      className="text-fg-muted hover:text-danger-text hover:bg-danger-soft"
+                    />
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        <Card padding="none" className="divide-y divide-line-subtle">
+          {filteredAssets.map((asset) => {
+            const safeUrl = isValidSafeUrl(asset.link);
+            return (
+              <div
+                key={asset.id}
+                className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-fg break-words">
+                      {asset.name}
+                    </span>
+                    <Badge variant="default" size="sm">
+                      {getAssetTypeLabel(asset.type)}
+                    </Badge>
+                    <AssetRightsBadge status={asset.rightsStatus} />
+                  </div>
+                  {asset.license && (
+                    <p className="text-xs text-fg-secondary break-words">
+                      License: {asset.license}
+                    </p>
+                  )}
+                  {asset.sourceUrl && isValidSafeUrl(asset.sourceUrl) && (
+                    <p className="text-[11px] text-fg-secondary">
+                      Source:{' '}
+                      <a
+                        href={asset.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-info-text hover:underline break-all"
+                      >
+                        {asset.sourceUrl}
+                      </a>
+                    </p>
+                  )}
+                  {asset.notes && (
+                    <p className="text-xs text-fg-secondary break-words">
+                      {asset.notes}
+                    </p>
+                  )}
+                  {asset.tags && asset.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {asset.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="font-mono text-[10px] px-1.5 py-0.5 rounded-[var(--cs-radius-sm)] bg-surface-secondary text-fg-secondary"
                         >
                           #{tag}
                         </span>
@@ -276,49 +439,46 @@ export function VideoAssetsTab({
                         href={asset.link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1 h-[var(--cs-control-sm)] px-2.5 text-xs font-medium rounded-[var(--cs-radius-button)] border border-line bg-surface text-fg hover:bg-surface-hover transition-colors whitespace-nowrap"
                       >
                         Open link
                         <ExternalLink className="w-3 h-3" />
                       </a>
-                      <button
-                        type="button"
+                      <IconButton
+                        label={`Copy link for ${asset.name}`}
+                        size="sm"
+                        variant="outline"
+                        icon={
+                          copiedId === asset.id ? (
+                            <Check className="w-3.5 h-3.5 text-success" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )
+                        }
                         onClick={() => void handleCopyLink(asset)}
-                        title="Copy link"
-                        aria-label={`Copy link for ${asset.name}`}
-                        className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-                      >
-                        {copiedId === asset.id ? (
-                          <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                      </button>
+                      />
                     </>
                   )}
-                  <button
-                    type="button"
+                  <IconButton
+                    label={`Edit ${asset.name}`}
+                    size="sm"
+                    variant="ghost"
+                    icon={<Pencil className="w-3.5 h-3.5" />}
                     onClick={() => openEdit(asset)}
-                    title="Edit asset"
-                    aria-label={`Edit ${asset.name}`}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:text-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
+                  />
+                  <IconButton
+                    label={`Remove ${asset.name}`}
+                    size="sm"
+                    variant="ghost"
+                    icon={<Trash2 className="w-3.5 h-3.5" />}
                     onClick={() => setDeleteTarget(asset)}
-                    title="Delete asset"
-                    aria-label={`Delete ${asset.name}`}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/30"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                    className="text-fg-muted hover:text-danger-text hover:bg-danger-soft"
+                  />
                 </div>
               </div>
             );
           })}
-        </div>
+        </Card>
       )}
 
       <AssetModal
@@ -330,36 +490,16 @@ export function VideoAssetsTab({
         onSave={handleSave}
       />
 
-      <Modal
+      <ConfirmationDialog
         open={Boolean(deleteTarget)}
-        title="Delete asset"
+        title="Remove asset link?"
+        description={`Remove "${deleteTarget?.name || ''}" from this video? This only removes the association inside Channel Studio and will NOT delete the original file from Google Drive.`}
+        confirmLabel="Remove link"
+        variant="destructive"
+        loading={deleting}
+        onConfirm={() => void handleConfirmDelete()}
         onClose={() => !deleting && setDeleteTarget(null)}
-        maxWidth="max-w-sm"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Delete <strong className="font-semibold text-slate-900 dark:text-slate-100">{deleteTarget?.name}</strong>? This only removes the link from this app.
-          </p>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={() => setDeleteTarget(null)}
-              className="px-4 py-2 text-sm rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={() => void handleConfirmDelete()}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
-            >
-              {deleting ? 'Deleting…' : 'Delete'}
-            </button>
-          </div>
-        </div>
-      </Modal>
+      />
 
       <DrivePickerModal
         open={driveOpen}

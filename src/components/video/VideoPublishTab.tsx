@@ -1,6 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { ExternalLink, Save } from 'lucide-react';
 import { AssetRightsWarningBanner } from '@/src/components/assets/AssetModal';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+  Textarea,
+} from '@/src/components/ui/Primitives';
 import { SeoPackGenerator } from '@/src/components/video/SeoPackGenerator';
 import { YouTubeDraftPushCard } from '@/src/components/video/YouTubeDraftPushCard';
 import { useStudio } from '@/src/contexts/StudioContext';
@@ -61,102 +71,100 @@ export function VideoPublishTab({
   }
 
   return (
-    <div className="space-y-4 max-w-4xl">
+    <div className="space-y-5">
       <AssetRightsWarningBanner count={unapprovedAssetCount} />
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <form
-        onSubmit={(e) => void handleSave(e)}
-        className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4"
-      >
-        <div>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Description</label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={7}
-            placeholder="Chapters, key links, pinned comment draft…"
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-            Tags <span className="font-normal text-slate-400">(comma separated)</span>
-          </label>
-          <input
-            type="text"
-            value={tagsText}
-            onChange={(e) => setTagsText(e.target.value)}
-            placeholder="gpu thermals, vapor chamber, laptop review"
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-          />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Publish date & time
-            </label>
-            <input
-              type="datetime-local"
-              value={publishAt}
-              onChange={(e) => setPublishAt(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              YouTube URL (once live)
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="url"
-                value={youtubeUrl}
-                onChange={(e) => setYoutubeUrl(e.target.value)}
-                placeholder="https://youtu.be/..."
-                className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-              {isValidSafeUrl(youtubeUrl) && (
-                <a
-                  href={youtubeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 rounded-lg border border-slate-300 dark:border-slate-700 flex items-center"
-                  aria-label="Open YouTube URL"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              )}
-            </div>
-          </div>
-        </div>
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" />
-          {saving ? 'Saving…' : 'Save publish details'}
-        </button>
-      </form>
 
-      <aside className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-3 h-fit">
-        <h3 className="font-display text-sm font-semibold">Launch checklist</h3>
-        <AssetRightsWarningBanner count={unapprovedAssetCount} />
-        <div className="space-y-2.5">
-          {CHECKLIST_ITEMS.map(({ key, label }) => (
-            <label key={key} className="flex items-center gap-2.5 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={checklist[key]}
-                onChange={() => void toggleCheck(key)}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <Card padding="md" className="lg:col-span-8">
+          <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
+            <CardHeader>
+              <CardTitle>Publishing details</CardTitle>
+              <CardDescription>
+                YouTube description, tags, scheduled release time, and live video link.
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="pt-2 space-y-4">
+              <Textarea
+                label="Description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={7}
+                placeholder="Chapters, key links, pinned comment draft…"
               />
-              <span className={checklist[key] ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-300'}>
-                {label}
-              </span>
-            </label>
-          ))}
-        </div>
-      </aside>
+              <Input
+                label="Tags"
+                hint="Comma separated (max 50)."
+                value={tagsText}
+                onChange={(e) => setTagsText(e.target.value)}
+                placeholder="gpu thermals, vapor chamber, laptop review"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Publish date & time"
+                  type="datetime-local"
+                  mono
+                  value={publishAt}
+                  onChange={(e) => setPublishAt(e.target.value)}
+                />
+                <div className="flex items-start gap-2">
+                  <Input
+                    label="YouTube URL (once live)"
+                    type="url"
+                    value={youtubeUrl}
+                    onChange={(e) => setYoutubeUrl(e.target.value)}
+                    placeholder="https://youtu.be/..."
+                    wrapperClassName="flex-1"
+                  />
+                  {isValidSafeUrl(youtubeUrl) && (
+                    <a
+                      href={youtubeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-[25px] h-[var(--cs-control-md)] w-[var(--cs-control-md)] rounded-[var(--cs-radius-button)] border border-line bg-surface flex items-center justify-center text-fg-secondary hover:text-fg hover:bg-surface-hover shrink-0 transition-colors"
+                      aria-label="Open YouTube URL"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  )}
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  loading={saving}
+                  leftIcon={<Save className="w-4 h-4" />}
+                >
+                  {saving ? 'Saving…' : 'Save publish details'}
+                </Button>
+              </div>
+            </CardContent>
+          </form>
+        </Card>
+
+        <Card padding="md" className="lg:col-span-4 h-fit space-y-3">
+          <CardHeader>
+            <CardTitle>Launch checklist</CardTitle>
+            <CardDescription>Verify final items before scheduling.</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-2 space-y-2.5">
+            {CHECKLIST_ITEMS.map(({ key, label }) => (
+              <label key={key} className="flex items-center gap-2.5 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={checklist[key]}
+                  onChange={() => void toggleCheck(key)}
+                  className="rounded border-line accent-[var(--cs-accent)]"
+                />
+                <span className={checklist[key] ? 'line-through text-fg-muted' : 'text-fg'}>
+                  {label}
+                </span>
+              </label>
+            ))}
+          </CardContent>
+        </Card>
       </div>
 
       <SeoPackGenerator

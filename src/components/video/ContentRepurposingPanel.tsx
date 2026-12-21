@@ -1,7 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Link2, Plus, Scissors, Trash2 } from 'lucide-react';
-import { Modal } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  IconButton,
+  Input,
+  Modal,
+  Select,
+  Textarea,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { channelNoteRepo } from '@/src/data/repositories';
 import type { Channel, ChannelNote, Video } from '@/src/types/models';
@@ -214,196 +227,188 @@ export function ContentRepurposingPanel({
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <Card padding="md">
+      <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
-            <Scissors className="w-4 h-4 text-slate-400" />
+          <CardTitle className="inline-flex items-center gap-1.5">
+            <Scissors className="w-4 h-4 text-fg-muted" />
             Content repurposing &amp; Shorts linker
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          </CardTitle>
+          <CardDescription>
             Connect Shorts and clips back to their parent long-form video.
-          </p>
+          </CardDescription>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={() => {
             setShortTitle(`${video.title} (Short)`.slice(0, 200));
             setShortHook(video.hook || '');
             setClipNote('');
             setCreateShortOpen(true);
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90"
+          leftIcon={<Plus className="w-3.5 h-3.5" />}
         >
-          <Plus className="w-3.5 h-3.5" />
           Spin off Short
-        </button>
-      </div>
+        </Button>
+      </CardHeader>
 
-      {loadFailed ? (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
-          Could not load repurpose links. Ensure Firestore rules include the channelNotes collection.
-        </p>
-      ) : loading ? (
-        <p className="text-xs text-slate-400">Loading linked clips…</p>
-      ) : (
-        <div className="space-y-4">
-          {/* Parent video section (shown if linked or if this video is a Short) */}
-          {(parentLinks.length > 0 || video.format === 'short') && (
+      <CardContent className="pt-4">
+        {loadFailed ? (
+          <p className="text-xs text-warning-text">
+            Could not load repurpose links. Ensure Firestore rules include the channelNotes collection.
+          </p>
+        ) : loading ? (
+          <p className="text-xs text-fg-muted">Loading linked clips…</p>
+        ) : (
+          <div className="space-y-4">
+            {(parentLinks.length > 0 || video.format === 'short') && (
+              <div className="space-y-2">
+                <p className="cs-label">Source long-form video</p>
+                {parentLinks.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {parentLinks.map((lnk) => {
+                      const parent = videoMap.get(lnk.parentVideoId);
+                      return (
+                        <div
+                          key={lnk.noteId}
+                          className="flex items-center justify-between gap-2 rounded-[var(--cs-radius-button)] border border-line bg-surface-secondary/40 px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0 flex-1 flex items-center gap-2">
+                            <Link2 className="w-3.5 h-3.5 text-fg-secondary shrink-0" />
+                            {parent ? (
+                              <Link
+                                to={`/channel/${channel.id}/ideas/${parent.id}`}
+                                className="font-medium text-fg hover:text-accent truncate inline-flex items-center gap-1 transition-colors"
+                              >
+                                {parent.title}
+                                <ArrowUpRight className="w-3 h-3 shrink-0" />
+                              </Link>
+                            ) : (
+                              <span className="text-fg-muted">Deleted parent video</span>
+                            )}
+                            {parent && (
+                              <Badge variant="default" size="sm" mono>
+                                {parent.stage}
+                              </Badge>
+                            )}
+                          </div>
+                          <IconButton
+                            label="Unlink parent video"
+                            size="sm"
+                            variant="ghost"
+                            icon={<Trash2 className="w-3.5 h-3.5" />}
+                            onClick={() => void handleRemoveLink(lnk.noteId)}
+                            className="text-fg-muted hover:text-danger-text hover:bg-danger-soft"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : availableToLinkAsParent.length > 0 ? (
+                  <div className="flex gap-2">
+                    <Select
+                      size="sm"
+                      value={linkParentId}
+                      onChange={(e) => setLinkParentId(e.target.value)}
+                      placeholder="Link parent long-form video…"
+                      options={availableToLinkAsParent.map((v) => ({
+                        value: v.id,
+                        label: `${v.title} (${v.stage})`,
+                      }))}
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={!linkParentId || submitting}
+                      onClick={() => void handleAttachParent()}
+                    >
+                      Link
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            )}
+
             <div className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Source long-form video
-              </p>
-              {parentLinks.length > 0 ? (
-                <div className="space-y-1.5">
-                  {parentLinks.map((lnk) => {
-                    const parent = videoMap.get(lnk.parentVideoId);
+              <p className="cs-label">Linked Shorts &amp; clips ({childLinks.length})</p>
+              {childLinks.length > 0 ? (
+                <div className="divide-y divide-line-subtle border border-line rounded-[var(--cs-radius-button)] overflow-hidden">
+                  {childLinks.map((lnk) => {
+                    const child = videoMap.get(lnk.childVideoId);
                     return (
                       <div
                         key={lnk.noteId}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-3 px-3 py-2 text-xs bg-surface-secondary/40"
                       >
-                        <div className="min-w-0 flex-1 flex items-center gap-2">
-                          <Link2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                          {parent ? (
-                            <Link
-                              to={`/channel/${channel.id}/ideas/${parent.id}`}
-                              className="font-medium text-slate-800 dark:text-slate-100 hover:text-blue-600 truncate inline-flex items-center gap-1"
-                            >
-                              {parent.title}
-                              <ArrowUpRight className="w-3 h-3 shrink-0" />
-                            </Link>
-                          ) : (
-                            <span className="text-slate-400">Deleted parent video</span>
-                          )}
-                          {parent && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 shrink-0">
-                              {parent.stage}
-                            </span>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {child ? (
+                              <Link
+                                to={`/channel/${channel.id}/ideas/${child.id}`}
+                                className="font-medium text-fg hover:text-accent truncate inline-flex items-center gap-1 transition-colors"
+                              >
+                                {child.title}
+                                <ArrowUpRight className="w-3 h-3 shrink-0" />
+                              </Link>
+                            ) : (
+                              <span className="text-fg-muted">Deleted clip</span>
+                            )}
+                            {child && (
+                              <Badge variant="info" size="sm" mono>
+                                {child.stage}
+                              </Badge>
+                            )}
+                          </div>
+                          {lnk.clipNote && (
+                            <p className="text-[11px] text-fg-secondary truncate">{lnk.clipNote}</p>
                           )}
                         </div>
-                        <button
-                          type="button"
+                        <IconButton
+                          label="Remove linked clip"
+                          size="sm"
+                          variant="ghost"
+                          icon={<Trash2 className="w-3.5 h-3.5" />}
                           onClick={() => void handleRemoveLink(lnk.noteId)}
-                          className="p-1 text-slate-400 hover:text-red-600"
-                          aria-label="Unlink parent video"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                          className="text-fg-muted hover:text-danger-text hover:bg-danger-soft shrink-0"
+                        />
                       </div>
                     );
                   })}
                 </div>
-              ) : availableToLinkAsParent.length > 0 ? (
-                <div className="flex gap-2">
-                  <select
-                    value={linkParentId}
-                    onChange={(e) => setLinkParentId(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-1.5 text-xs"
-                  >
-                    <option value="">Link parent long-form video…</option>
-                    {availableToLinkAsParent.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.title} ({v.stage})
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={!linkParentId || submitting}
-                    onClick={() => void handleAttachParent()}
-                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+              ) : (
+                <p className="text-xs text-fg-muted">
+                  No Shorts or clips linked yet. Spin off a derivative Short or attach an existing idea below.
+                </p>
+              )}
+
+              {availableToLinkAsChild.length > 0 && (
+                <div className="flex gap-2 pt-1">
+                  <Select
+                    size="sm"
+                    value={linkExistingId}
+                    onChange={(e) => setLinkExistingId(e.target.value)}
+                    placeholder="Link an existing video or Short…"
+                    options={availableToLinkAsChild.map((v) => ({
+                      value: v.id,
+                      label: `${v.format === 'short' ? '[Short] ' : ''}${v.title} (${v.stage})`,
+                    }))}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!linkExistingId || submitting}
+                    onClick={() => void handleAttachChild()}
                   >
                     Link
-                  </button>
+                  </Button>
                 </div>
-              ) : null}
+              )}
             </div>
-          )}
-
-          {/* Derivative Shorts / clips section */}
-          <div className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Linked Shorts &amp; clips ({childLinks.length})
-            </p>
-            {childLinks.length > 0 ? (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-                {childLinks.map((lnk) => {
-                  const child = videoMap.get(lnk.childVideoId);
-                  return (
-                    <div
-                      key={lnk.noteId}
-                      className="flex items-center justify-between gap-3 px-3 py-2 text-xs bg-slate-50/40 dark:bg-[#0B0D11]/40"
-                    >
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          {child ? (
-                            <Link
-                              to={`/channel/${channel.id}/ideas/${child.id}`}
-                              className="font-medium text-slate-800 dark:text-slate-100 hover:text-blue-600 truncate inline-flex items-center gap-1"
-                            >
-                              {child.title}
-                              <ArrowUpRight className="w-3 h-3 shrink-0" />
-                            </Link>
-                          ) : (
-                            <span className="text-slate-400">Deleted clip</span>
-                          )}
-                          {child && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-300 shrink-0">
-                              {child.stage}
-                            </span>
-                          )}
-                        </div>
-                        {lnk.clipNote && (
-                          <p className="text-[11px] text-slate-500 truncate">{lnk.clipNote}</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveLink(lnk.noteId)}
-                        className="p-1 text-slate-400 hover:text-red-600 shrink-0"
-                        aria-label="Remove linked clip"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400">
-                No Shorts or clips linked yet. Spin off a derivative Short or attach an existing idea below.
-              </p>
-            )}
-
-            {availableToLinkAsChild.length > 0 && (
-              <div className="flex gap-2 pt-1">
-                <select
-                  value={linkExistingId}
-                  onChange={(e) => setLinkExistingId(e.target.value)}
-                  className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-1.5 text-xs"
-                >
-                  <option value="">Link an existing video or Short…</option>
-                  {availableToLinkAsChild.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.format === 'short' ? '[Short] ' : ''}{v.title} ({v.stage})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={!linkExistingId || submitting}
-                  onClick={() => void handleAttachChild()}
-                  className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-                >
-                  Link
-                </button>
-              </div>
-            )}
           </div>
-        </div>
-      )}
+        )}
+      </CardContent>
 
       <Modal
         open={createShortOpen}
@@ -412,63 +417,48 @@ export function ContentRepurposingPanel({
         maxWidth="max-w-lg"
       >
         <div className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Short title
-            </label>
-            <input
-              type="text"
-              maxLength={200}
-              value={shortTitle}
-              onChange={(e) => setShortTitle(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Hook / punchline (first 3 seconds)
-            </label>
-            <textarea
-              rows={2}
-              maxLength={2000}
-              value={shortHook}
-              onChange={(e) => setShortHook(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Clip source timestamp / note (optional)
-            </label>
-            <input
-              type="text"
-              maxLength={500}
-              value={clipNote}
-              onChange={(e) => setClipNote(e.target.value)}
-              placeholder="e.g., 04:12–04:58 contrarian stat reveal"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-            />
-          </div>
+          <Input
+            label="Short title"
+            size="md"
+            maxLength={200}
+            value={shortTitle}
+            onChange={(e) => setShortTitle(e.target.value)}
+          />
+          <Textarea
+            label="Hook / punchline (first 3 seconds)"
+            rows={2}
+            maxLength={2000}
+            value={shortHook}
+            onChange={(e) => setShortHook(e.target.value)}
+          />
+          <Input
+            label="Clip source timestamp / note (optional)"
+            size="md"
+            maxLength={500}
+            value={clipNote}
+            onChange={(e) => setClipNote(e.target.value)}
+            placeholder="e.g., 04:12–04:58 contrarian stat reveal"
+          />
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               disabled={submitting}
               onClick={() => setCreateShortOpen(false)}
-              className="px-3.5 py-2 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               Cancel
-            </button>
-            <button
-              type="button"
-              disabled={submitting}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={submitting}
               onClick={() => void handleCreateDerivativeShort()}
-              className="px-3.5 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {submitting ? 'Creating…' : 'Create & link Short'}
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>
-    </section>
+    </Card>
   );
 }

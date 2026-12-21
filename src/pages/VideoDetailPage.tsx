@@ -1,9 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteField, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Check, Loader2, Trash2 } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  BarChart3,
+  BookOpen,
+  Check,
+  FileText,
+  FolderOpen,
+  Image as ImageIcon,
+  LayoutDashboard,
+  Loader2,
+  MessageSquareText,
+  Save,
+  Scissors,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { AssetRightsWarningBanner, normalizeAssetRightsStatus } from '@/src/components/assets/AssetModal';
-import { ChannelAvatar, EmptyState, LoadingRows, Modal } from '@/src/components/ui/Primitives';
+import {
+  Button,
+  Card,
+  ChannelAvatar,
+  ConfirmationDialog,
+  EmptyState,
+  IconButton,
+  Input,
+  LoadingRows,
+  Modal,
+  Select,
+  Tabs,
+} from '@/src/components/ui/Primitives';
 import { ContentRepurposingPanel } from '@/src/components/video/ContentRepurposingPanel';
 import { ProductionTemplatesPanel } from '@/src/components/video/ProductionTemplatesPanel';
 import { ShareVideoButton } from '@/src/components/video/ShareVideoModal';
@@ -11,6 +39,7 @@ import { VideoAssetsTab } from '@/src/components/video/VideoAssetsTab';
 import { VideoBriefTab, type VideoBriefDraft } from '@/src/components/video/VideoBriefTab';
 import { VideoEditNotesTab } from '@/src/components/video/VideoEditNotesTab';
 import { VideoMetricsTab } from '@/src/components/video/VideoMetricsTab';
+import { VideoOverviewSummary } from '@/src/components/video/VideoOverviewSummary';
 import { VideoPublishTab } from '@/src/components/video/VideoPublishTab';
 import { VideoResearchTab } from '@/src/components/video/VideoResearchTab';
 import { VideoReviewsTab } from '@/src/components/video/VideoReviewsTab';
@@ -18,11 +47,12 @@ import { VideoScriptTab } from '@/src/components/video/VideoScriptTab';
 import { VideoThumbnailTab } from '@/src/components/video/VideoThumbnailTab';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { isPermissionDeniedError, logPermissionDenied } from '@/src/data/firestoreDebug';
-import { activityRepo, assetRepo } from '@/src/data/repositories';
+import { activityRepo, assetRepo, scriptRepo, thumbnailRepo } from '@/src/data/repositories';
 import { PIPELINE_STAGES, PRIORITY_OPTIONS } from '@/src/lib/constants';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
-  cn,
+  countWords,
+  formatDateTime,
   getChecklistProgress,
   isValidSafeUrl,
   toDateInputValue,
@@ -31,37 +61,48 @@ import type {
   AssetItem,
   PipelineStage,
   PriorityLevel,
+  ThumbnailOption,
   Video,
   VideoFormat,
   VideoResearchLink,
 } from '@/src/types/models';
 
-type VideoSection =
-  | 'brief'
-  | 'script'
-  | 'thumbnails'
-  | 'research'
-  | 'edit'
-  | 'publish'
-  | 'metrics'
-  | 'reviews'
-  | 'assets';
-
-type SaveStatus = 'saved' | 'saving' | 'error';
+type PrimarySection = 'overview' | 'research' | 'script' | 'assets' | 'production';
+type AssetSubView = 'all' | 'thumbnails' | 'files';
+type ProductionSubView = 'edit' | 'publish' | 'reviews' | 'metrics';
+type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'error';
 
 const AUTOSAVE_DEBOUNCE_MS = 1500;
 
-const VIDEO_SECTIONS: { key: VideoSection; label: string }[] = [
-  { key: 'brief', label: 'Brief' },
-  { key: 'script', label: 'Script' },
-  { key: 'thumbnails', label: 'Thumbnails' },
-  { key: 'research', label: 'Research' },
-  { key: 'edit', label: 'Edit notes' },
-  { key: 'publish', label: 'Publish' },
-  { key: 'metrics', label: 'Metrics' },
-  { key: 'reviews', label: 'Reviews' },
-  { key: 'assets', label: 'Assets' },
-];
+function resolveSectionParam(raw: string | null): {
+  primary: PrimarySection;
+  assetSub: AssetSubView;
+  prodSub: ProductionSubView;
+} {
+  switch (raw) {
+    case 'research':
+      return { primary: 'research', assetSub: 'all', prodSub: 'edit' };
+    case 'script':
+      return { primary: 'script', assetSub: 'all', prodSub: 'edit' };
+    case 'thumbnails':
+      return { primary: 'assets', assetSub: 'thumbnails', prodSub: 'edit' };
+    case 'assets':
+      return { primary: 'assets', assetSub: 'all', prodSub: 'edit' };
+    case 'edit':
+    case 'production':
+      return { primary: 'production', assetSub: 'all', prodSub: 'edit' };
+    case 'publish':
+      return { primary: 'production', assetSub: 'all', prodSub: 'publish' };
+    case 'reviews':
+      return { primary: 'production', assetSub: 'all', prodSub: 'reviews' };
+    case 'metrics':
+      return { primary: 'production', assetSub: 'all', prodSub: 'metrics' };
+    case 'brief':
+    case 'overview':
+    default:
+      return { primary: 'overview', assetSub: 'all', prodSub: 'edit' };
+  }
+}
 
 interface EditableDraft extends VideoBriefDraft {
   priority: PriorityLevel;
@@ -120,24 +161,46 @@ export function VideoDetailPage() {
     notify,
   } = useStudio();
 
-  const [searchParams] = useSearchParams();
-  const initialSectionParam = searchParams.get('section') as VideoSection | null;
-  const validInitialSection: VideoSection =
-    initialSectionParam && VIDEO_SECTIONS.some((s) => s.key === initialSectionParam)
-      ? initialSectionParam
-      : 'brief';
-  const [section, setSection] = useState<VideoSection>(validInitialSection);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initial = useMemo(
+    () => resolveSectionParam(searchParams.get('section')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [section, setSection] = useState<PrimarySection>(initial.primary);
+  const [assetSubView, setAssetSubView] = useState<AssetSubView>(initial.assetSub);
+  const [prodSubView, setProdSubView] = useState<ProductionSubView>(initial.prodSub);
+
+  // Sync deep-link query param changes (e.g. from Notifications or Channel Assets)
   useEffect(() => {
-    const param = searchParams.get('section') as VideoSection | null;
-    if (param && VIDEO_SECTIONS.some((s) => s.key === param)) {
-      setSection(param);
+    const param = searchParams.get('section');
+    if (!param) return;
+    const mapped = resolveSectionParam(param);
+    setSection(mapped.primary);
+    if (param === 'thumbnails' || param === 'assets') {
+      setAssetSubView(mapped.assetSub);
+    }
+    if (param === 'edit' || param === 'publish' || param === 'reviews' || param === 'metrics') {
+      setProdSubView(mapped.prodSub);
     }
   }, [searchParams]);
+
+  function handleSelectSection(next: PrimarySection) {
+    setSection(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('section', next);
+    setSearchParams(nextParams, { replace: true });
+  }
+
   const [draft, setDraft] = useState<EditableDraft | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
+  const [scriptDirty, setScriptDirty] = useState(false);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const pendingPatchRef = useRef<Record<string, unknown>>({});
   const pendingClearsRef = useRef<Set<string>>(new Set());
@@ -145,8 +208,11 @@ export function VideoDetailPage() {
   const savingInFlightRef = useRef(false);
   const activeVideoIdRef = useRef<string | null>(null);
   const loadedVideoRef = useRef<Video | null>(null);
+  const scriptFlushRef = useRef<(() => Promise<void>) | null>(null);
 
   const [linkedAssets, setLinkedAssets] = useState<AssetItem[]>([]);
+  const [thumbnailOptions, setThumbnailOptions] = useState<ThumbnailOption[]>([]);
+  const [scriptStats, setScriptStats] = useState({ versionCount: 0, latestWordCount: 0 });
 
   const video = useMemo(
     () => videos.find((v) => v.id === resolvedVideoId),
@@ -161,19 +227,21 @@ export function VideoDetailPage() {
     video && (video.stage === 'Published' || video.stage === 'Analyzed')
   );
 
-  const visibleSections = useMemo(
-    () => (canShowReviews ? VIDEO_SECTIONS : VIDEO_SECTIONS.filter((s) => s.key !== 'reviews')),
-    [canShowReviews]
-  );
-
   const unapprovedAssetCount = useMemo(
-    () => linkedAssets.filter((a) => normalizeAssetRightsStatus(a.rightsStatus) !== 'approved').length,
+    () =>
+      linkedAssets.filter((a) => normalizeAssetRightsStatus(a.rightsStatus) !== 'approved')
+        .length,
     [linkedAssets]
   );
 
+  const hasAnyUnsavedChanges = isDirty || scriptDirty;
+
+  // Fetch linked assets, thumbnails, and script summary counts for Overview
   useEffect(() => {
     if (!video?.id) {
       setLinkedAssets([]);
+      setThumbnailOptions([]);
+      setScriptStats({ versionCount: 0, latestWordCount: 0 });
       return;
     }
     let active = true;
@@ -183,18 +251,32 @@ export function VideoDetailPage() {
         if (active) setLinkedAssets(rows);
       })
       .catch(() => {
-        // Non-blocking warning check
+        // Non-blocking
+      });
+    thumbnailRepo
+      .listByVideo(video.id)
+      .then((rows) => {
+        if (active) setThumbnailOptions(rows);
+      })
+      .catch(() => {
+        // Non-blocking
+      });
+    scriptRepo
+      .listByVideo(video.id)
+      .then((versions) => {
+        if (!active) return;
+        setScriptStats({
+          versionCount: versions.length,
+          latestWordCount: versions[0] ? countWords(versions[0].body) : 0,
+        });
+      })
+      .catch(() => {
+        // Non-blocking
       });
     return () => {
       active = false;
     };
   }, [video?.id]);
-
-  useEffect(() => {
-    if (video && !canShowReviews && section === 'reviews') {
-      setSection('brief');
-    }
-  }, [video, canShowReviews, section]);
 
   loadedVideoRef.current = video || null;
 
@@ -213,6 +295,7 @@ export function VideoDetailPage() {
       setSaveStatus('saved');
       setSaveError(null);
       setIsDirty(false);
+      setScriptDirty(false);
     }
   }, [video]);
 
@@ -227,14 +310,14 @@ export function VideoDetailPage() {
 
   // Warn before closing/reloading tab with unsaved changes
   useEffect(() => {
-    if (!isDirty) return;
+    if (!hasAnyUnsavedChanges) return;
     function handleBeforeUnload(e: BeforeUnloadEvent) {
       e.preventDefault();
       e.returnValue = '';
     }
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isDirty]);
+  }, [hasAnyUnsavedChanges]);
 
   const flushSave = useCallback(async (): Promise<boolean> => {
     const vidId = activeVideoIdRef.current;
@@ -261,7 +344,6 @@ export function VideoDetailPage() {
       return false;
     }
 
-    // Clear queued snapshot before awaiting network so concurrent edits stay queued
     pendingPatchRef.current = {};
     pendingClearsRef.current = new Set();
     savingInFlightRef.current = true;
@@ -325,7 +407,6 @@ export function VideoDetailPage() {
       }
       return true;
     } catch (err: unknown) {
-      // Restore failed snapshot without overwriting newer edits
       pendingPatchRef.current = {
         ...patchSnapshot,
         ...pendingPatchRef.current,
@@ -345,6 +426,22 @@ export function VideoDetailPage() {
     }
   }, [refreshAll, updateVideo]);
 
+  const handleManualSaveAll = useCallback(async (): Promise<boolean> => {
+    const ok = await flushSave();
+    let scriptOk = true;
+    if (scriptFlushRef.current) {
+      try {
+        await scriptFlushRef.current();
+      } catch {
+        scriptOk = false;
+      }
+    }
+    if (ok && scriptOk && !scriptDirty) {
+      notify('All changes saved.', 'success');
+    }
+    return ok && scriptOk;
+  }, [flushSave, scriptDirty, notify]);
+
   const queuePatch = useCallback(
     (patch: Record<string, unknown>, clears: string[] = []) => {
       for (const [k, v] of Object.entries(patch)) {
@@ -359,7 +456,7 @@ export function VideoDetailPage() {
       }
 
       setIsDirty(true);
-      setSaveStatus('saving');
+      setSaveStatus('unsaved');
       setSaveError(null);
 
       if (timerRef.current !== null) {
@@ -482,7 +579,7 @@ export function VideoDetailPage() {
           prev ? { ...prev, publishAtDate: toDateInputValue(patch.publishAt) } : prev
         );
       }
-      setSaveStatus(isDirty ? 'saving' : 'saved');
+      setSaveStatus(isDirty ? 'unsaved' : 'saved');
     } catch (err: unknown) {
       setSaveStatus('error');
       setSaveError(err instanceof Error ? err.message : 'Save failed.');
@@ -496,7 +593,7 @@ export function VideoDetailPage() {
     try {
       await moveVideoStage(video.id, next);
       await activityRepo.log(video.id, 'stage', `Moved from ${video.stage} to ${next}`);
-      setSaveStatus(isDirty ? 'saving' : 'saved');
+      setSaveStatus(isDirty ? 'unsaved' : 'saved');
       notify(`Stage changed to ${next}.`, 'success');
     } catch (err: unknown) {
       setSaveStatus('error');
@@ -504,19 +601,32 @@ export function VideoDetailPage() {
     }
   }
 
-  async function handleDelete() {
-    if (!video || !channel) return;
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
+  async function handleToggleChecklist(key: keyof Video['checklist']) {
+    if (!video) return;
+    const nextChecklist = { ...video.checklist, [key]: !video.checklist[key] };
+    await handleChildPatch({ checklist: nextChecklist });
+  }
+
+  async function handleConfirmDelete() {
+    if (!video || !channel || deleting) return;
+    setDeleting(true);
+    try {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      setIsDirty(false);
+      setScriptDirty(false);
+      await deleteVideo(video.id);
+      navigate(`/channel/${channel.id}/ideas`);
+    } finally {
+      setDeleting(false);
+      setDeleteDialogOpen(false);
     }
-    setIsDirty(false);
-    await deleteVideo(video.id);
-    navigate(`/channel/${channel.id}/ideas`);
   }
 
   function handleBackClick(e: React.MouseEvent<HTMLAnchorElement>) {
-    if (isDirty) {
+    if (hasAnyUnsavedChanges) {
       e.preventDefault();
       setLeaveModalOpen(true);
     }
@@ -526,7 +636,10 @@ export function VideoDetailPage() {
   if (!video || !channel || !draft) {
     return (
       <div className="space-y-4">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm text-fg-secondary hover:text-fg transition-colors"
+        >
           <ArrowLeft className="w-4 h-4" /> Dashboard
         </Link>
         <EmptyState title="Idea not found" description="This video idea may have been deleted." />
@@ -536,56 +649,90 @@ export function VideoDetailPage() {
 
   const ideasPath = `/channel/${channel.id}/ideas`;
   const progress = getChecklistProgress(video.checklist);
+  const isPublishedOrAnalyzed = video.stage === 'Published' || video.stage === 'Analyzed';
+
+  const effectiveSaveStatus: SaveStatus =
+    saveStatus === 'error'
+      ? 'error'
+      : saveStatus === 'saving'
+      ? 'saving'
+      : hasAnyUnsavedChanges
+      ? 'unsaved'
+      : 'saved';
 
   return (
-    <div className="space-y-5">
-      {/* Sticky header */}
-      <div className="sticky top-[68px] z-20 -mx-4 md:-mx-6 px-4 md:px-6 pt-3 pb-0 bg-[#F7F8FA]/95 dark:bg-[#0B0D11]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 space-y-3">
-        {/* Top row: back link + autosave indicator */}
+    <div className="space-y-5 pb-8">
+      {/* Sticky workspace header */}
+      <div className="sticky top-[68px] z-20 -mx-4 md:-mx-6 px-4 md:px-6 pt-3 pb-0 bg-bg/95 backdrop-blur border-b border-line space-y-3">
+        {/* Top row: Breadcrumb + Save status + Last updated + Save/Share */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Link
-            to={ideasPath}
-            onClick={handleBackClick}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="xs" />
-            <span>Ideas · {channel.name}</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <Link
+              to={ideasPath}
+              onClick={handleBackClick}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-fg-secondary hover:text-fg transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="xs" />
+              <span className="truncate">Ideas · {channel.name}</span>
+            </Link>
 
-          <div className="flex items-center gap-3 text-xs">
-            <ShareVideoButton video={video} channel={channel} />
-            {saveStatus === 'saving' && (
-              <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400" aria-live="polite">
+            <span className="hidden sm:inline text-line-strong" aria-hidden="true">·</span>
+
+            <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-fg-muted">
+              Updated {formatDateTime(video.updatedAt)}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {effectiveSaveStatus === 'saving' && (
+              <span className="inline-flex items-center gap-1.5 text-fg-secondary font-mono" aria-live="polite">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 Saving…
               </span>
             )}
-            {saveStatus === 'saved' && (
-              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400" aria-live="polite">
+            {effectiveSaveStatus === 'saved' && (
+              <span className="inline-flex items-center gap-1 text-success-text font-mono" aria-live="polite">
                 <Check className="w-3.5 h-3.5" />
                 Saved
               </span>
             )}
-            {saveStatus === 'error' && (
-              <span className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400" role="alert">
+            {effectiveSaveStatus === 'unsaved' && (
+              <span className="inline-flex items-center gap-1 text-warning-text font-mono" aria-live="polite">
+                Unsaved changes
+              </span>
+            )}
+            {effectiveSaveStatus === 'error' && (
+              <span className="inline-flex items-center gap-1.5 text-danger-text" role="alert">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate max-w-[180px]" title={saveError || 'Error saving'}>
+                <span className="truncate max-w-[160px]" title={saveError || 'Error saving'}>
                   Error
                 </span>
                 <button
                   type="button"
-                  onClick={() => void flushSave()}
+                  onClick={() => void handleManualSaveAll()}
                   className="underline underline-offset-2 font-medium hover:opacity-80"
                 >
                   Retry
                 </button>
               </span>
             )}
+
+            <Button
+              variant={hasAnyUnsavedChanges ? 'primary' : 'outline'}
+              size="sm"
+              disabled={effectiveSaveStatus === 'saving'}
+              onClick={() => void handleManualSaveAll()}
+              leftIcon={<Save className="w-3.5 h-3.5" />}
+            >
+              Save
+            </Button>
+
+            <ShareVideoButton video={video} channel={channel} />
           </div>
         </div>
 
-        {/* Title + controls row */}
+        {/* Title + core production metadata controls */}
         <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
           <input
             type="text"
@@ -594,43 +741,40 @@ export function VideoDetailPage() {
             maxLength={200}
             onChange={(e) => updateDraft({ title: e.target.value })}
             placeholder="Untitled idea…"
-            className="flex-1 min-w-0 bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-800 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:bg-white dark:focus:bg-[#13161C] rounded-lg px-2 py-1 -ml-2 font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none transition-colors"
+            className="flex-1 min-w-0 bg-transparent border border-transparent hover:border-line focus:border-[var(--cs-focus-ring)] focus:bg-surface rounded-[var(--cs-radius-input)] px-2 py-1 -ml-2 font-display text-lg sm:text-xl font-bold tracking-tight text-fg placeholder:text-fg-muted focus:outline-none transition-colors"
           />
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <select
-              aria-label="Video pipeline stage"
-              value={video.stage}
-              onChange={(e) => void handleStageChange(e.target.value as PipelineStage)}
-              className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-2.5 text-xs font-medium text-slate-800 dark:text-slate-200"
-            >
-              {PIPELINE_STAGES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            <div className="w-36">
+              <Select
+                size="sm"
+                aria-label="Video pipeline stage"
+                value={video.stage}
+                onChange={(e) => void handleStageChange(e.target.value as PipelineStage)}
+                options={PIPELINE_STAGES.map((s) => ({ value: s, label: s }))}
+              />
+            </div>
 
-            <input
-              type="date"
-              aria-label="Planned publish date"
-              value={draft.publishAtDate}
-              onChange={(e) => updateDraft({ publishAtDate: e.target.value })}
-              className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-2.5 text-xs font-mono text-slate-800 dark:text-slate-200"
-            />
+            <div className="w-36">
+              <Input
+                type="date"
+                size="sm"
+                mono
+                aria-label="Planned publish date"
+                value={draft.publishAtDate}
+                onChange={(e) => updateDraft({ publishAtDate: e.target.value })}
+              />
+            </div>
 
-            <select
-              aria-label="Priority"
-              value={draft.priority}
-              onChange={(e) => updateDraft({ priority: e.target.value as PriorityLevel })}
-              className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-2.5 text-xs font-medium text-slate-800 dark:text-slate-200"
-            >
-              {PRIORITY_OPTIONS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+            <div className="w-28">
+              <Select
+                size="sm"
+                aria-label="Priority"
+                value={draft.priority}
+                onChange={(e) => updateDraft({ priority: e.target.value as PriorityLevel })}
+                options={PRIORITY_OPTIONS.map((p) => ({ value: p.value, label: p.label }))}
+              />
+            </div>
 
             <ProductionTemplatesPanel
               video={video}
@@ -639,118 +783,268 @@ export function VideoDetailPage() {
               onApplyEditSpecs={(patch) => handleChildPatch(patch)}
             />
 
-            <button
-              type="button"
-              onClick={() => void handleDelete()}
-              aria-label={
-                video.stage === 'Published' || video.stage === 'Analyzed'
-                  ? 'Delete video'
-                  : 'Delete idea'
-              }
-              title={
-                video.stage === 'Published' || video.stage === 'Analyzed'
-                  ? 'Delete video'
-                  : 'Delete idea'
-              }
-              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            <IconButton
+              label={isPublishedOrAnalyzed ? 'Delete video' : 'Delete idea'}
+              size="sm"
+              variant="ghost"
+              icon={<Trash2 className="w-4 h-4" />}
+              onClick={() => setDeleteDialogOpen(true)}
+              className="text-fg-muted hover:text-danger-text hover:bg-danger-soft"
+            />
           </div>
         </div>
 
-        {/* Checklist progress bar */}
+        {/* Checklist progress + Asset rights banner */}
         <div className="space-y-2">
           <div className="flex items-center gap-3">
-            <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div className="flex-1 h-1.5 rounded-full bg-surface-secondary overflow-hidden">
               <div
                 className="h-full rounded-full transition-all duration-200"
                 style={{ width: `${progress.pct}%`, backgroundColor: channel.color }}
               />
             </div>
-            <span className="font-mono tabular-nums text-[11px] text-slate-500 whitespace-nowrap">
-              {progress.done}/{progress.total} checklist
+            <span className="font-mono tabular-nums text-[11px] text-fg-secondary whitespace-nowrap">
+              {progress.done}/{progress.total} checklist ({progress.pct}%)
             </span>
           </div>
           <AssetRightsWarningBanner count={unapprovedAssetCount} />
         </div>
 
-        {/* Section navigation tabs (scroll-snap on mobile) */}
-        <div
-          className="flex gap-1 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 md:mx-0 md:px-0"
-          role="tablist"
-          aria-label="Idea sections"
-        >
-          {visibleSections.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={section === t.key}
-              onClick={() => setSection(t.key)}
-              className={cn(
-                'snap-start px-3 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0',
-                section === t.key
-                  ? 'border-blue-600 text-slate-900 dark:text-white'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
+        {/* 5 Consolidated Primary Workspace Tabs */}
+        <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
+          <Tabs<PrimarySection>
+            variant="underline"
+            ariaLabel="Video workspace sections"
+            value={section}
+            onChange={handleSelectSection}
+            className="border-b-0"
+            items={[
+              {
+                value: 'overview',
+                label: 'Overview',
+                icon: <LayoutDashboard className="w-3.5 h-3.5" />,
+              },
+              {
+                value: 'research',
+                label: 'Research',
+                icon: <BookOpen className="w-3.5 h-3.5" />,
+                count: draft.researchLinks.length > 0 ? draft.researchLinks.length : undefined,
+              },
+              {
+                value: 'script',
+                label: 'Script',
+                icon: <FileText className="w-3.5 h-3.5" />,
+                count: scriptStats.versionCount > 0 ? scriptStats.versionCount : undefined,
+              },
+              {
+                value: 'assets',
+                label: 'Assets',
+                icon: <FolderOpen className="w-3.5 h-3.5" />,
+                count:
+                  linkedAssets.length + thumbnailOptions.length > 0
+                    ? linkedAssets.length + thumbnailOptions.length
+                    : undefined,
+              },
+              {
+                value: 'production',
+                label: 'Production',
+                icon: <Scissors className="w-3.5 h-3.5" />,
+              },
+            ]}
+          />
         </div>
       </div>
 
-      {/* Section content */}
+      {/* Primary section content */}
       <div>
-        {section === 'brief' && (
-          <div className="space-y-6">
-            <VideoBriefTab
-              video={video}
-              channel={channel}
-              draft={draft}
-              onChange={(patch) => updateDraft(patch)}
-            />
-            <ContentRepurposingPanel video={video} channel={channel} />
+        {section === 'overview' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-8 space-y-5 min-w-0">
+              <VideoBriefTab
+                video={video}
+                channel={channel}
+                draft={draft}
+                onChange={(patch) => updateDraft(patch)}
+              />
+              <ContentRepurposingPanel video={video} channel={channel} />
+            </div>
+            <aside className="lg:col-span-4 min-w-0">
+              <VideoOverviewSummary
+                video={video}
+                stats={{
+                  researchLinksCount: draft.researchLinks.length,
+                  hasResearchNotes: Boolean(draft.notes.trim()),
+                  scriptVersionCount: scriptStats.versionCount,
+                  latestScriptWordCount: scriptStats.latestWordCount,
+                  thumbnailCount: thumbnailOptions.length,
+                  hasChosenThumbnail: thumbnailOptions.some((t) => t.chosen),
+                  assetCount: linkedAssets.length,
+                  unapprovedAssetsCount: unapprovedAssetCount,
+                }}
+                onToggleCheck={(key) => void handleToggleChecklist(key)}
+                onNavigate={(target) => handleSelectSection(target)}
+              />
+            </aside>
           </div>
         )}
-        {section === 'script' && <VideoScriptTab video={video} channel={channel} />}
-        {section === 'thumbnails' && <VideoThumbnailTab video={video} channel={channel} />}
+
         {section === 'research' && (
           <VideoResearchTab
+            video={video}
+            channel={channel}
             links={draft.researchLinks}
             notes={draft.notes}
             onLinksChange={(next) => updateDraft({ researchLinks: next })}
             onNotesChange={(next) => updateDraft({ notes: next })}
           />
         )}
-        {section === 'edit' && (
-          <VideoEditNotesTab
-            video={video}
-            channelName={channel.name}
-            onUpdated={handleChildPatch}
-          />
-        )}
-        {section === 'publish' && (
-          <VideoPublishTab
+
+        {section === 'script' && (
+          <VideoScriptTab
             video={video}
             channel={channel}
-            unapprovedAssetCount={unapprovedAssetCount}
-            onUpdated={handleChildPatch}
+            onDirtyChange={setScriptDirty}
+            onStatsChange={setScriptStats}
+            flushRef={scriptFlushRef}
           />
         )}
-        {section === 'metrics' && <VideoMetricsTab video={video} onUpdated={handleChildPatch} />}
-        {section === 'reviews' && canShowReviews && (
-          <VideoReviewsTab channelId={video.channelId} videoId={video.id} video={video} channel={channel} />
-        )}
+
         {section === 'assets' && (
-          <VideoAssetsTab
-            channelId={video.channelId}
-            videoId={video.id}
-            onAssetsChange={setLinkedAssets}
-          />
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Tabs<AssetSubView>
+                variant="segmented"
+                ariaLabel="Asset workspace view"
+                value={assetSubView}
+                onChange={setAssetSubView}
+                items={[
+                  {
+                    value: 'all',
+                    label: 'All',
+                    count: linkedAssets.length + thumbnailOptions.length,
+                  },
+                  {
+                    value: 'thumbnails',
+                    label: 'Thumbnails',
+                    icon: <ImageIcon className="w-3.5 h-3.5" />,
+                    count: thumbnailOptions.length,
+                  },
+                  {
+                    value: 'files',
+                    label: 'Files & Drive',
+                    icon: <FolderOpen className="w-3.5 h-3.5" />,
+                    count: linkedAssets.length,
+                  },
+                ]}
+              />
+            </div>
+
+            {(assetSubView === 'all' || assetSubView === 'thumbnails') && (
+              <VideoThumbnailTab
+                video={video}
+                channel={channel}
+                onThumbnailsChange={setThumbnailOptions}
+              />
+            )}
+
+            {(assetSubView === 'all' || assetSubView === 'files') && (
+              <div className={assetSubView === 'all' ? 'pt-2 border-t border-line' : ''}>
+                <VideoAssetsTab
+                  channelId={video.channelId}
+                  videoId={video.id}
+                  onAssetsChange={setLinkedAssets}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {section === 'production' && (
+          <div className="space-y-5 max-w-5xl">
+            <div className="overflow-x-auto">
+              <Tabs<ProductionSubView>
+                variant="segmented"
+                ariaLabel="Production workflow section"
+                value={prodSubView}
+                onChange={setProdSubView}
+                items={[
+                  {
+                    value: 'edit',
+                    label: 'Editing & Specs',
+                    icon: <Scissors className="w-3.5 h-3.5" />,
+                  },
+                  {
+                    value: 'publish',
+                    label: 'Publishing & SEO',
+                    icon: <Upload className="w-3.5 h-3.5" />,
+                  },
+                  {
+                    value: 'reviews',
+                    label: 'Reviews',
+                    icon: <MessageSquareText className="w-3.5 h-3.5" />,
+                  },
+                  {
+                    value: 'metrics',
+                    label: 'Metrics',
+                    icon: <BarChart3 className="w-3.5 h-3.5" />,
+                  },
+                ]}
+              />
+            </div>
+
+            {prodSubView === 'edit' && (
+              <VideoEditNotesTab
+                video={video}
+                channelName={channel.name}
+                onUpdated={handleChildPatch}
+              />
+            )}
+
+            {prodSubView === 'publish' && (
+              <VideoPublishTab
+                video={video}
+                channel={channel}
+                unapprovedAssetCount={unapprovedAssetCount}
+                onUpdated={handleChildPatch}
+              />
+            )}
+
+            {prodSubView === 'reviews' &&
+              (canShowReviews ? (
+                <VideoReviewsTab
+                  channelId={video.channelId}
+                  videoId={video.id}
+                  video={video}
+                  channel={channel}
+                />
+              ) : (
+                <Card padding="lg" className="text-center space-y-2">
+                  <p className="cs-card-title">Post-publish reviews unlock after publishing</p>
+                  <p className="text-sm text-fg-secondary max-w-md mx-auto">
+                    Move this video&apos;s stage to <strong className="font-medium text-fg">Published</strong> or{' '}
+                    <strong className="font-medium text-fg">Analyzed</strong> to record 48h, 7d, and 28d review snapshots, AI post-mortem coaching, and comment mining.
+                  </p>
+                </Card>
+              ))}
+
+            {prodSubView === 'metrics' && (
+              <VideoMetricsTab video={video} onUpdated={handleChildPatch} />
+            )}
+          </div>
         )}
       </div>
+
+      {/* Delete confirmation dialog */}
+      <ConfirmationDialog
+        open={deleteDialogOpen}
+        title={isPublishedOrAnalyzed ? 'Delete video?' : 'Delete idea?'}
+        description={`Permanently delete "${video.title}" and its workspace record? Original Google Drive files will NOT be deleted.`}
+        confirmLabel="Delete"
+        variant="destructive"
+        loading={deleting}
+        onConfirm={() => void handleConfirmDelete()}
+        onClose={() => !deleting && setDeleteDialogOpen(false)}
+      />
 
       {/* Unsaved changes leave confirmation */}
       <Modal
@@ -760,19 +1054,16 @@ export function VideoDetailPage() {
         maxWidth="max-w-md"
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            You have unsaved edits on this idea. Save them before leaving?
+          <p className="text-sm text-fg-secondary">
+            You have unsaved edits on this video workspace. Save them before leaving?
           </p>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setLeaveModalOpen(false)}
-              className="px-3.5 py-2 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
+            <Button variant="ghost" size="sm" onClick={() => setLeaveModalOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => {
                 if (timerRef.current !== null) {
                   window.clearTimeout(timerRef.current);
@@ -781,27 +1072,28 @@ export function VideoDetailPage() {
                 pendingPatchRef.current = {};
                 pendingClearsRef.current = new Set();
                 setIsDirty(false);
+                setScriptDirty(false);
                 setLeaveModalOpen(false);
                 navigate(ideasPath);
               }}
-              className="px-3.5 py-2 text-xs font-medium rounded-lg border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+              className="border-[var(--cs-error-border)] text-danger-text hover:bg-danger-soft"
             >
               Leave without saving
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
               onClick={() => {
-                void flushSave().then((ok) => {
+                void handleManualSaveAll().then((ok) => {
                   if (ok) {
                     setLeaveModalOpen(false);
                     navigate(ideasPath);
                   }
                 });
               }}
-              className="px-3.5 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
             >
               Save &amp; leave
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>

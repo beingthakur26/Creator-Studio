@@ -1,6 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Calendar, Download, Link2, Loader2, Pencil, Plus, Upload } from 'lucide-react';
-import { ErrorBanner, Modal } from '@/src/components/ui/Primitives';
+import { Calendar, Download, Link2, Pencil, Plus, Upload } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  Input,
+  Modal,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+} from '@/src/components/ui/Primitives';
 import { CommentMiningPanel } from '@/src/components/video/CommentMiningPanel';
 import { ReviewAiCoachPanel } from '@/src/components/video/ReviewAiCoachPanel';
 import { useAuth } from '@/src/contexts/AuthContext';
@@ -65,7 +80,8 @@ type ReviewFormState = {
 };
 
 function buildInitialForm(existing?: VideoReview | null): ReviewFormState {
-  const numStr = (val: number | undefined) => (typeof val === 'number' && Number.isFinite(val) ? String(val) : '');
+  const numStr = (val: number | undefined) =>
+    typeof val === 'number' && Number.isFinite(val) ? String(val) : '';
   return {
     reviewDate: existing?.reviewDate || toDateInputValue(new Date().toISOString()),
     views: numStr(existing?.views),
@@ -87,16 +103,13 @@ function buildInitialForm(existing?: VideoReview | null): ReviewFormState {
 
 function ReviewsSkeleton() {
   return (
-    <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading reviews">
+    <div className="space-y-4" aria-busy="true" aria-label="Loading reviews">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-44 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C]"
-          />
-        ))}
+        <Skeleton className="h-44 w-full" />
+        <Skeleton className="h-44 w-full" />
+        <Skeleton className="h-44 w-full" />
       </div>
-      <div className="h-48 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C]" />
+      <Skeleton className="h-48 w-full" />
     </div>
   );
 }
@@ -287,7 +300,9 @@ export function VideoReviewsTab({
     } catch (err: unknown) {
       if (err instanceof YouTubeAnalyticsAuthError) {
         clearYouTubeAccessToken();
-        setFormError('Your YouTube Analytics session expired. Click Connect YouTube Analytics to reconnect.');
+        setFormError(
+          'Your YouTube Analytics session expired. Click Connect YouTube Analytics to reconnect.'
+        );
       } else {
         setFormError(err instanceof Error ? err.message : 'Failed to pull YouTube Analytics.');
       }
@@ -399,32 +414,30 @@ export function VideoReviewsTab({
   }
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Post-publish reviews
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <h3 className="cs-card-title">Post-publish reviews</h3>
+          <p className="text-xs text-fg-secondary mt-0.5">
             Capture 48h, 7d, and 28d snapshots manually or pull supported metrics from YouTube Analytics. Impressions and CTR remain manual.
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           {youtubeAccessToken ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+            <Badge variant="success" size="md">
               YouTube Analytics connected
-            </span>
+            </Badge>
           ) : (
-            <button
-              type="button"
-              disabled={connectingYt}
+            <Button
+              variant="outline"
+              size="sm"
+              loading={connectingYt}
               onClick={() => void handleConnectYouTube()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+              leftIcon={<Link2 className="w-3.5 h-3.5" />}
             >
-              {connectingYt ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
               Connect YouTube Analytics
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -436,20 +449,15 @@ export function VideoReviewsTab({
         {REVIEW_WINDOWS.map(({ key, label, subtitle }) => {
           const rev = byWindow.get(key);
           return (
-            <section
-              key={key}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-4 flex flex-col justify-between gap-4"
-            >
+            <Card key={key} padding="md" className="flex flex-col justify-between gap-4">
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h4 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                      {label}
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{subtitle}</p>
+                    <h4 className="font-display text-base font-semibold text-fg">{label}</h4>
+                    <p className="text-[11px] text-fg-secondary">{subtitle}</p>
                   </div>
                   {rev && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-mono text-fg-secondary whitespace-nowrap">
                       <Calendar className="w-3 h-3" />
                       {rev.reviewDate}
                     </span>
@@ -458,28 +466,30 @@ export function VideoReviewsTab({
 
                 {rev ? (
                   <div className="space-y-2.5 text-xs">
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <span className="text-[11px] text-slate-400 block">Views</span>
-                        <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                        <span className="cs-label block">Views</span>
+                        <span className="font-mono font-semibold tabular-nums text-fg">
                           {typeof rev.views === 'number' ? formatCompactNumber(rev.views) : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[11px] text-slate-400 block">CTR</span>
-                        <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                        <span className="cs-label block">CTR</span>
+                        <span className="font-mono font-semibold tabular-nums text-fg">
                           {typeof rev.ctr === 'number' ? `${rev.ctr}%` : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[11px] text-slate-400 block">Avg % viewed</span>
-                        <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                          {typeof rev.avgPercentageViewed === 'number' ? `${rev.avgPercentageViewed}%` : '—'}
+                        <span className="cs-label block">Avg % viewed</span>
+                        <span className="font-mono font-semibold tabular-nums text-fg">
+                          {typeof rev.avgPercentageViewed === 'number'
+                            ? `${rev.avgPercentageViewed}%`
+                            : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[11px] text-slate-400 block">Subs gained</span>
-                        <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                        <span className="cs-label block">Subs gained</span>
+                        <span className="font-mono font-semibold tabular-nums text-fg">
                           {typeof rev.subscribersGained === 'number'
                             ? rev.subscribersGained > 0
                               ? `+${rev.subscribersGained}`
@@ -489,136 +499,125 @@ export function VideoReviewsTab({
                       </div>
                     </div>
                     {rev.improvementAction && (
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-2 line-clamp-2">
+                      <p className="text-[11px] text-fg-secondary border-t border-line-subtle pt-2 line-clamp-2">
                         {rev.improvementAction}
                       </p>
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400 dark:text-slate-500 py-4">
+                  <p className="text-xs text-fg-muted py-4">
                     No {label} review recorded yet.
                   </p>
                 )}
               </div>
 
-              <button
-                type="button"
+              <Button
+                variant={rev ? 'outline' : 'primary'}
+                size="sm"
                 onClick={() => openModal(key)}
-                className={
-                  rev
-                    ? 'inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-                    : 'inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700'
-                }
+                leftIcon={rev ? <Pencil className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                fullWidth
               >
-                {rev ? (
-                  <>
-                    <Pencil className="w-3.5 h-3.5" />
-                    Edit review
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-3.5 h-3.5" />
-                    Add review
-                  </>
-                )}
-              </button>
-            </section>
+                {rev ? 'Edit review' : 'Add review'}
+              </Button>
+            </Card>
           );
         })}
       </div>
 
       {/* Comparison table */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
-          <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Window comparison
-          </h4>
+      <Card padding="none" className="overflow-hidden">
+        <div className="px-4 py-3 border-b border-line-subtle">
+          <h4 className="cs-card-title">Window comparison</h4>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-              <tr>
-                <th className="text-left font-medium px-4 py-2.5">Metric</th>
-                {REVIEW_WINDOWS.map((w) => (
-                  <th key={w.key} className="text-right font-medium px-4 py-2.5 font-mono">
-                    {w.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              <tr>
-                <td className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300">Review date</td>
-                {REVIEW_WINDOWS.map((w) => (
-                  <td key={w.key} className="px-4 py-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                    {byWindow.get(w.key)?.reviewDate || '—'}
-                  </td>
-                ))}
-              </tr>
-              {NUMERIC_FIELDS.map((field) => (
-                <tr key={field.key}>
-                  <td className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300">
-                    {field.label}
-                  </td>
-                  {REVIEW_WINDOWS.map((w) => {
-                    const value = byWindow.get(w.key)?.[field.key];
-                    return (
-                      <td
-                        key={w.key}
-                        className="px-4 py-2 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200"
-                      >
-                        {typeof value === 'number' && Number.isFinite(value)
-                          ? field.format(value)
-                          : '—'}
-                      </td>
-                    );
-                  })}
-                </tr>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Metric</TableHead>
+              {REVIEW_WINDOWS.map((w) => (
+                <TableHead key={w.key} align="right">
+                  {w.label}
+                </TableHead>
               ))}
-              <tr>
-                <td className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300 align-top">
-                  Traffic source mix
-                </td>
-                {REVIEW_WINDOWS.map((w) => (
-                  <td key={w.key} className="px-4 py-2 text-right text-slate-600 dark:text-slate-300 max-w-[180px] break-words">
-                    {byWindow.get(w.key)?.trafficSourceMix || '—'}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300 align-top">
-                  Retention observations
-                </td>
-                {REVIEW_WINDOWS.map((w) => (
-                  <td key={w.key} className="px-4 py-2 text-right text-slate-600 dark:text-slate-300 max-w-[180px] break-words">
-                    {byWindow.get(w.key)?.retentionObservations || '—'}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300 align-top">
-                  Hypothesis
-                </td>
-                {REVIEW_WINDOWS.map((w) => (
-                  <td key={w.key} className="px-4 py-2 text-right text-slate-600 dark:text-slate-300 max-w-[180px] break-words">
-                    {byWindow.get(w.key)?.hypothesis || '—'}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300 align-top">
-                  Improvement action
-                </td>
-                {REVIEW_WINDOWS.map((w) => (
-                  <td key={w.key} className="px-4 py-2 text-right text-slate-600 dark:text-slate-300 max-w-[180px] break-words">
-                    {byWindow.get(w.key)?.improvementAction || '—'}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell className="font-medium text-fg">Review date</TableCell>
+              {REVIEW_WINDOWS.map((w) => (
+                <TableCell key={w.key} align="right" mono className="text-fg-secondary">
+                  {byWindow.get(w.key)?.reviewDate || '—'}
+                </TableCell>
+              ))}
+            </TableRow>
+            {NUMERIC_FIELDS.map((field) => (
+              <TableRow key={field.key}>
+                <TableCell className="font-medium text-fg">{field.label}</TableCell>
+                {REVIEW_WINDOWS.map((w) => {
+                  const value = byWindow.get(w.key)?.[field.key];
+                  return (
+                    <TableCell key={w.key} align="right" mono>
+                      {typeof value === 'number' && Number.isFinite(value)
+                        ? field.format(value)
+                        : '—'}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            ))}
+            <TableRow>
+              <TableCell className="font-medium text-fg align-top">Traffic source mix</TableCell>
+              {REVIEW_WINDOWS.map((w) => (
+                <TableCell
+                  key={w.key}
+                  align="right"
+                  className="text-fg-secondary max-w-[180px] break-words"
+                >
+                  {byWindow.get(w.key)?.trafficSourceMix || '—'}
+                </TableCell>
+              ))}
+            </TableRow>
+            <TableRow>
+              <TableCell className="font-medium text-fg align-top">
+                Retention observations
+              </TableCell>
+              {REVIEW_WINDOWS.map((w) => (
+                <TableCell
+                  key={w.key}
+                  align="right"
+                  className="text-fg-secondary max-w-[180px] break-words"
+                >
+                  {byWindow.get(w.key)?.retentionObservations || '—'}
+                </TableCell>
+              ))}
+            </TableRow>
+            <TableRow>
+              <TableCell className="font-medium text-fg align-top">Hypothesis</TableCell>
+              {REVIEW_WINDOWS.map((w) => (
+                <TableCell
+                  key={w.key}
+                  align="right"
+                  className="text-fg-secondary max-w-[180px] break-words"
+                >
+                  {byWindow.get(w.key)?.hypothesis || '—'}
+                </TableCell>
+              ))}
+            </TableRow>
+            <TableRow>
+              <TableCell className="font-medium text-fg align-top">Improvement action</TableCell>
+              {REVIEW_WINDOWS.map((w) => (
+                <TableCell
+                  key={w.key}
+                  align="right"
+                  className="text-fg-secondary max-w-[180px] break-words"
+                >
+                  {byWindow.get(w.key)?.improvementAction || '—'}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableBody>
+        </Table>
+      </Card>
 
       {video && channel && (
         <ReviewAiCoachPanel video={video} channel={channel} reviews={reviews} />
@@ -642,17 +641,15 @@ export function VideoReviewsTab({
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="max-w-xs flex-1">
-              <label htmlFor="review-date" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Review date
-              </label>
-              <input
+              <Input
                 id="review-date"
+                label="Review date"
                 type="date"
+                mono
                 value={form.reviewDate}
                 onChange={(e) => setForm((prev) => ({ ...prev, reviewDate: e.target.value }))}
                 required
                 disabled={saving || pullingYt}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono"
               />
             </div>
 
@@ -664,155 +661,123 @@ export function VideoReviewsTab({
                 className="hidden"
                 onChange={(e) => void handleImportCsv(e)}
               />
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 disabled={saving || pullingYt}
                 onClick={() => csvInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                leftIcon={<Upload className="w-3.5 h-3.5" />}
                 title="Import Impressions, CTR, watch time, and engagement from a YouTube Studio CSV export"
               >
-                <Upload className="w-3.5 h-3.5" />
                 Import Studio CSV
-              </button>
+              </Button>
 
               {youtubeVideoId && (
-                <button
-                  type="button"
-                  disabled={saving || pullingYt}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={pullingYt}
+                  disabled={saving}
                   onClick={() => void handlePullAnalytics()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/50 disabled:opacity-50"
+                  leftIcon={<Download className="w-3.5 h-3.5" />}
                 >
-                  {pullingYt ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Download className="w-3.5 h-3.5" />
-                  )}
                   {pullingYt ? 'Pulling…' : 'Pull from YouTube Analytics'}
-                </button>
+                </Button>
               )}
             </div>
           </div>
 
           {!youtubeVideoId && video && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Link a YouTube URL or Video ID in the Publish tab to enable YouTube Analytics import.
+            <p className="text-[11px] text-fg-secondary">
+              Link a YouTube URL or Video ID in the Publishing section to enable YouTube Analytics import.
             </p>
           )}
 
           {ytStatusNote && (
-            <p className="rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20 px-3 py-2 text-xs text-blue-800 dark:text-blue-200">
+            <p className="rounded-[var(--cs-radius-button)] border border-[var(--cs-info-border)] bg-info-soft px-3 py-2 text-xs text-fg">
               {ytStatusNote}
             </p>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {NUMERIC_FIELDS.map((field) => (
-              <div key={field.key}>
-                <label
-                  htmlFor={`review-${field.key}`}
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                >
-                  {field.label}
-                </label>
-                <input
-                  id={`review-${field.key}`}
-                  type="number"
-                  step={field.step || 'any'}
-                  min={field.allowNegative ? undefined : 0}
-                  max={field.max}
-                  value={form[field.key]}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, [field.key]: e.target.value }))
-                  }
-                  placeholder={field.placeholder}
-                  disabled={saving}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm font-mono"
-                />
-              </div>
+              <Input
+                key={field.key}
+                id={`review-${field.key}`}
+                label={field.label}
+                type="number"
+                mono
+                step={field.step || 'any'}
+                min={field.allowNegative ? undefined : 0}
+                max={field.max}
+                value={form[field.key]}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, [field.key]: e.target.value }))
+                }
+                placeholder={field.placeholder}
+                disabled={saving}
+              />
             ))}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="review-traffic" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Traffic source mix
-              </label>
-              <textarea
-                id="review-traffic"
-                rows={2}
-                maxLength={2000}
-                value={form.trafficSourceMix}
-                onChange={(e) => setForm((prev) => ({ ...prev, trafficSourceMix: e.target.value }))}
-                placeholder="e.g. Browse 52%, Suggested 31%, Search 12%"
-                disabled={saving}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="review-retention" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Retention observations
-              </label>
-              <textarea
-                id="review-retention"
-                rows={2}
-                maxLength={4000}
-                value={form.retentionObservations}
-                onChange={(e) => setForm((prev) => ({ ...prev, retentionObservations: e.target.value }))}
-                placeholder="Hook drop-off, spikes, exit points…"
-                disabled={saving}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="review-hypothesis" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Hypothesis
-              </label>
-              <textarea
-                id="review-hypothesis"
-                rows={2}
-                maxLength={2000}
-                value={form.hypothesis}
-                onChange={(e) => setForm((prev) => ({ ...prev, hypothesis: e.target.value }))}
-                placeholder="Why did this video perform this way?"
-                disabled={saving}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="review-action" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Improvement action
-              </label>
-              <textarea
-                id="review-action"
-                rows={2}
-                maxLength={2000}
-                value={form.improvementAction}
-                onChange={(e) => setForm((prev) => ({ ...prev, improvementAction: e.target.value }))}
-                placeholder="What will you change on the next video?"
-                disabled={saving}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-              />
-            </div>
+            <Textarea
+              id="review-traffic"
+              label="Traffic source mix"
+              rows={2}
+              maxLength={2000}
+              value={form.trafficSourceMix}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, trafficSourceMix: e.target.value }))
+              }
+              placeholder="e.g. Browse 52%, Suggested 31%, Search 12%"
+              disabled={saving}
+            />
+            <Textarea
+              id="review-retention"
+              label="Retention observations"
+              rows={2}
+              maxLength={4000}
+              value={form.retentionObservations}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, retentionObservations: e.target.value }))
+              }
+              placeholder="Hook drop-off, spikes, exit points…"
+              disabled={saving}
+            />
+            <Textarea
+              id="review-hypothesis"
+              label="Hypothesis"
+              rows={2}
+              maxLength={2000}
+              value={form.hypothesis}
+              onChange={(e) => setForm((prev) => ({ ...prev, hypothesis: e.target.value }))}
+              placeholder="Why did this video perform this way?"
+              disabled={saving}
+            />
+            <Textarea
+              id="review-action"
+              label="Improvement action"
+              rows={2}
+              maxLength={2000}
+              value={form.improvementAction}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, improvementAction: e.target.value }))
+              }
+              placeholder="What will you change on the next video?"
+              disabled={saving}
+            />
           </div>
 
           {formError && <ErrorBanner message={formError} />}
 
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={closeModal}
-              className="px-4 py-2 text-sm rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
+            <Button variant="ghost" size="sm" disabled={saving} onClick={closeModal}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-            >
+            </Button>
+            <Button type="submit" variant="primary" size="sm" loading={saving}>
               {saving ? 'Saving…' : 'Save review'}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>

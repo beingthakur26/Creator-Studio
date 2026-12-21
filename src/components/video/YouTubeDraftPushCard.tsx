@@ -3,11 +3,16 @@ import {
   ChevronDown,
   ChevronRight,
   Link2,
-  Loader2,
   Send,
   Upload,
 } from 'lucide-react';
-import { ErrorBanner } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  Select,
+} from '@/src/components/ui/Primitives';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { extractYouTubeVideoId } from '@/src/services/youtubeAnalyticsService';
@@ -84,9 +89,7 @@ export function YouTubeDraftPushCard({
         privacyStatus: privacy,
       });
       setConfirmingPush(false);
-      setStatusMsg(
-        `Updated YouTube video (${res.privacyStatus}): ${res.youtubeUrl}`
-      );
+      setStatusMsg(`Updated YouTube video (${res.privacyStatus}): ${res.youtubeUrl}`);
       notify('Pushed title, description, and tags to YouTube.', 'success');
     } catch (err: unknown) {
       if (err instanceof YouTubeStudioAuthError) {
@@ -122,9 +125,7 @@ export function YouTubeDraftPushCard({
         onProgress: setUploadPct,
       });
       await onUploaded(res.youtubeUrl, res.youtubeVideoId);
-      setStatusMsg(
-        `Uploaded draft as ${privacy}: ${res.youtubeUrl}`
-      );
+      setStatusMsg(`Uploaded draft as ${privacy}: ${res.youtubeUrl}`);
       notify(`Uploaded draft video as ${privacy}.`, 'success');
     } catch (err: unknown) {
       if (err instanceof YouTubeStudioAuthError) {
@@ -139,137 +140,137 @@ export function YouTubeDraftPushCard({
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden">
+    <Card padding="none" className="overflow-hidden">
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+        className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-surface-hover/50 transition-colors"
         aria-expanded={expanded}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {expanded ? (
-            <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+            <ChevronDown className="w-4 h-4 text-fg-muted shrink-0" />
           ) : (
-            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            <ChevronRight className="w-4 h-4 text-fg-muted shrink-0" />
           )}
-          <Send className="w-4 h-4 text-red-500 shrink-0" />
+          <Send className="w-4 h-4 text-accent shrink-0" />
           <div>
-            <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-              YouTube Studio Draft Push
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <h3 className="cs-card-title">YouTube Studio Draft Push</h3>
+            <p className="text-[11px] text-fg-secondary">
               Push title, description &amp; tags to a linked video, or upload a new private/unlisted draft.
             </p>
           </div>
         </div>
-        <span className="font-mono text-[11px] text-slate-500 shrink-0">
+        <Badge variant={ytVideoId ? 'success' : 'default'} size="sm" mono>
           {ytVideoId ? 'Linked' : 'Draft upload'}
-        </span>
+        </Badge>
       </button>
 
       {expanded && (
-        <div className="px-5 pb-5 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4">
+        <div className="px-5 pb-5 pt-4 border-t border-line-subtle space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs">
-              <label htmlFor="yt-draft-privacy" className="text-slate-600 dark:text-slate-400 font-medium">
+              <label htmlFor="yt-draft-privacy" className="text-fg-secondary font-medium whitespace-nowrap">
                 Draft visibility
               </label>
-              <select
+              <Select
                 id="yt-draft-privacy"
+                size="sm"
                 value={privacy}
                 onChange={(e) => setPrivacy(e.target.value as YouTubeDraftPrivacy)}
                 disabled={pushing || uploading}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-1.5 text-xs font-medium"
-              >
-                <option value="private">Private (safest)</option>
-                <option value="unlisted">Unlisted (shareable review)</option>
-              </select>
+                className="w-56"
+                options={[
+                  { value: 'private', label: 'Private (safest)' },
+                  { value: 'unlisted', label: 'Unlisted (shareable review)' },
+                ]}
+              />
             </div>
 
             {!youtubeAccessToken && (
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => void ensureToken()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                leftIcon={<Link2 className="w-3.5 h-3.5" />}
               >
-                <Link2 className="w-3.5 h-3.5" />
                 Connect YouTube
-              </button>
+              </Button>
             )}
           </div>
 
           {error && <ErrorBanner message={error} />}
 
           {statusMsg && (
-            <p className="rounded-lg border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/70 dark:bg-emerald-950/20 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 break-words">
+            <p className="rounded-[var(--cs-radius-button)] border border-[var(--cs-success-border)] bg-success-soft px-3 py-2 text-xs text-success-text break-words">
               {statusMsg}
             </p>
           )}
 
           {/* Action 1: Push metadata to existing linked video */}
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0B0D11] p-3.5 space-y-2.5">
+          <div className="rounded-[var(--cs-radius-card)] border border-line bg-surface-secondary/50 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                <p className="text-xs font-semibold text-fg">
                   Update metadata on linked YouTube video
                 </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] text-fg-secondary">
                   {ytVideoId
                     ? `Target ID: ${ytVideoId} · Sends current title, description (${description.length} chars) and ${parsedTags.length} tags.`
                     : 'Paste a YouTube URL above or upload a draft below to link this video first.'}
                 </p>
               </div>
               {ytVideoId && !confirmingPush && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={pushing || uploading}
                   onClick={() => setConfirmingPush(true)}
-                  className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 disabled:opacity-50"
                 >
                   Review &amp; push
-                </button>
+                </Button>
               )}
             </div>
 
             {confirmingPush && ytVideoId && (
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-                <p className="text-xs text-slate-700 dark:text-slate-300">
+              <div className="pt-2.5 border-t border-line space-y-2.5">
+                <p className="text-xs text-fg-secondary">
                   This will overwrite the title, description, tags, and set visibility to{' '}
-                  <strong className="font-semibold">{privacy}</strong> on YouTube video{' '}
-                  <span className="font-mono">{ytVideoId}</span>.
+                  <strong className="font-semibold text-fg">{privacy}</strong> on YouTube video{' '}
+                  <span className="font-mono text-fg">{ytVideoId}</span>.
                 </p>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={pushing}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={pushing}
                     onClick={() => void handlePushMetadata()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                    leftIcon={<Send className="w-3.5 h-3.5" />}
                   >
-                    {pushing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                     {pushing ? 'Pushing…' : 'Confirm push'}
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     disabled={pushing}
                     onClick={() => setConfirmingPush(false)}
-                    className="px-3 py-1.5 text-xs rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
           </div>
 
           {/* Action 2: Upload local video file as private/unlisted draft */}
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0B0D11] p-3.5 space-y-2.5">
+          <div className="rounded-[var(--cs-radius-card)] border border-line bg-surface-secondary/50 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                <p className="text-xs font-semibold text-fg">
                   Upload local video file as draft
                 </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Uploads directly from your browser as a <span className="font-medium">{privacy}</span> video and saves the YouTube link automatically.
+                <p className="text-[11px] text-fg-secondary">
+                  Uploads directly from your browser as a <span className="font-medium text-fg">{privacy}</span> video and saves the YouTube link automatically.
                 </p>
               </div>
               <input
@@ -283,20 +284,21 @@ export function YouTubeDraftPushCard({
                   void handleUploadFile(file);
                 }}
               />
-              <button
-                type="button"
-                disabled={uploading || pushing}
+              <Button
+                variant="outline"
+                size="sm"
+                loading={uploading}
+                disabled={pushing}
                 onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/50 disabled:opacity-50"
+                leftIcon={<Upload className="w-3.5 h-3.5" />}
               >
-                {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                 {uploading ? `Uploading ${uploadPct}%` : 'Choose video file'}
-              </button>
+              </Button>
             </div>
             {uploading && (
-              <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div className="h-1.5 rounded-full bg-surface-secondary overflow-hidden">
                 <div
-                  className="h-full bg-blue-600 transition-all duration-150"
+                  className="h-full bg-accent transition-all duration-150"
                   style={{ width: `${uploadPct}%` }}
                 />
               </div>
@@ -304,6 +306,6 @@ export function YouTubeDraftPushCard({
           </div>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

@@ -1,6 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Columns2, Monitor, Moon, Smartphone, Sun, Tv } from 'lucide-react';
-import { ChannelAvatar } from '@/src/components/ui/Primitives';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ChannelAvatar,
+  Select,
+  Tabs,
+} from '@/src/components/ui/Primitives';
 import { cn } from '@/src/lib/utils';
 import type { Channel, ThumbnailOption, Video } from '@/src/types/models';
 
@@ -37,15 +47,17 @@ function ThumbnailCardVisual({
   titleText: string;
 }) {
   const durationLabel = formatDurationLabel(video);
+  // Intentional YouTube platform preview surface colors
   const bg = darkMode ? 'bg-[#0F0F0F] text-[#F1F1F1]' : 'bg-white text-[#0F0F0F]';
   const muted = darkMode ? 'text-[#AAAAAA]' : 'text-[#606060]';
+  const frameBorder = darkMode ? 'border-[#272727]' : 'border-[#E5E5E5]';
   const limit = layout === 'sidebar' ? 50 : layout === 'mobile' ? 58 : 65;
   const { text: displayTitle, truncated } = truncateTitle(titleText, limit);
 
   const thumbFrame = (
     <div
       className={cn(
-        'relative overflow-hidden bg-slate-900 shrink-0',
+        'relative overflow-hidden bg-[#181818] shrink-0',
         layout === 'sidebar' ? 'w-40 aspect-video rounded-lg' : 'w-full aspect-video',
         layout === 'desktop' ? 'rounded-xl' : layout === 'mobile' ? 'rounded-none' : ''
       )}
@@ -58,7 +70,7 @@ function ThumbnailCardVisual({
           className="w-full h-full object-cover"
         />
       ) : (
-        <div className="w-full h-full bg-gradient-to-br from-slate-800 via-slate-900 to-black flex items-center justify-center p-3">
+        <div className="w-full h-full bg-gradient-to-br from-[#272727] via-[#161616] to-[#0A0A0A] flex items-center justify-center p-3">
           <span
             className={cn(
               'font-display font-bold text-white text-center uppercase tracking-tight drop-shadow leading-tight',
@@ -89,14 +101,16 @@ function ThumbnailCardVisual({
 
   if (layout === 'sidebar') {
     return (
-      <div className={cn('rounded-xl p-3 flex gap-2.5 border', bg, darkMode ? 'border-slate-800' : 'border-slate-200')}>
+      <div className={cn('rounded-xl p-3 flex gap-2.5 border', bg, frameBorder)}>
         {thumbFrame}
         <div className="min-w-0 flex-1 space-y-1 py-0.5">
           <p className="text-[13px] font-medium leading-snug line-clamp-2">{displayTitle}</p>
           <p className={cn('text-[11px] truncate', muted)}>{channel.name}</p>
           <p className={cn('text-[11px]', muted)}>14K views · 2 hours ago</p>
           {truncated && (
-            <p className="text-[10px] text-amber-500 font-medium">Truncates in sidebar ({titleText.length} chars)</p>
+            <p className="text-[10px] text-warning-text font-medium">
+              Truncates in sidebar ({titleText.length} chars)
+            </p>
           )}
         </div>
       </div>
@@ -108,12 +122,12 @@ function ThumbnailCardVisual({
       className={cn(
         'rounded-xl overflow-hidden border',
         bg,
-        darkMode ? 'border-slate-800' : 'border-slate-200',
+        frameBorder,
         layout === 'mobile' ? 'max-w-[360px]' : 'w-full'
       )}
     >
       {thumbFrame}
-      <div className={cn('flex gap-3', layout === 'mobile' ? 'p-3' : 'pt-3 pb-3 px-1')}>
+      <div className={cn('flex gap-3', layout === 'mobile' ? 'p-3' : 'pt-3 pb-3 px-2')}>
         <div className="shrink-0 pt-0.5">
           <ChannelAvatar src={channel.avatarUrl} name={channel.name} color={channel.color} size="sm" />
         </div>
@@ -122,15 +136,13 @@ function ThumbnailCardVisual({
             {displayTitle}
           </p>
           <p className={cn('text-xs truncate', muted)}>
-            {layout === 'mobile'
-              ? `${channel.name} · 14K views · 2h ago`
-              : channel.name}
+            {layout === 'mobile' ? `${channel.name} · 14K views · 2h ago` : channel.name}
           </p>
           {layout === 'desktop' && (
             <p className={cn('text-xs', muted)}>14K views · 2 hours ago</p>
           )}
           {truncated && (
-            <p className="text-[10px] text-amber-500 font-medium pt-0.5">
+            <p className="text-[10px] text-warning-text font-medium pt-0.5">
               Title truncates past {limit} chars ({titleText.length} total)
             </p>
           )}
@@ -178,171 +190,114 @@ export function ThumbnailFeedMockup({
     null;
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <Card padding="md">
+      <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-            YouTube feed preview &amp; A/B mockup
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <CardTitle>YouTube feed preview &amp; A/B mockup</CardTitle>
+          <CardDescription>
             Test legibility, title truncation, and light/dark contrast before publishing.
-          </p>
+          </CardDescription>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-[#0B0D11]">
-            {(
-              [
-                { key: 'desktop', label: 'Desktop', icon: Monitor },
-                { key: 'mobile', label: 'Mobile', icon: Smartphone },
-                { key: 'sidebar', label: 'Sidebar', icon: Tv },
-              ] as const
-            ).map(({ key, label, icon: Icon }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setLayout(key)}
-                className={cn(
-                  'inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors',
-                  layout === key
-                    ? 'bg-white dark:bg-[#1C212B] text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
-                )}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Tabs<MockupLayout>
+            variant="segmented"
+            ariaLabel="YouTube preview layout"
+            value={layout}
+            onChange={setLayout}
+            items={[
+              { value: 'desktop', label: 'Desktop', icon: <Monitor className="w-3.5 h-3.5" /> },
+              { value: 'mobile', label: 'Mobile', icon: <Smartphone className="w-3.5 h-3.5" /> },
+              { value: 'sidebar', label: 'Sidebar', icon: <Tv className="w-3.5 h-3.5" /> },
+            ]}
+          />
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setDarkPreview((v) => !v)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            leftIcon={darkPreview ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
             title="Toggle YouTube preview theme"
           >
-            {darkPreview ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
             {darkPreview ? 'Dark YT' : 'Light YT'}
-          </button>
+          </Button>
 
           {options.length >= 2 && (
-            <button
-              type="button"
+            <Button
+              variant={compareMode ? 'secondary' : 'outline'}
+              size="sm"
               onClick={() => setCompareMode((v) => !v)}
-              className={cn(
-                'inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors',
-                compareMode
-                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-              )}
+              leftIcon={<Columns2 className="w-3.5 h-3.5" />}
             >
-              <Columns2 className="w-3.5 h-3.5" />
               Compare A/B
-            </button>
+            </Button>
           )}
         </div>
-      </div>
+      </CardHeader>
 
-      {/* Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        <div>
-          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-            Title to preview ({activeTitle.length} chars)
-          </label>
-          <select
+      <CardContent className="pt-4 space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <Select
+            label={`Title to preview (${activeTitle.length} chars)`}
+            size="sm"
             value={activeTitle}
             onChange={(e) => setSelectedTitle(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
-          >
-            {titleCandidates.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </div>
+            options={titleCandidates.map((t) => ({ value: t, label: t }))}
+          />
 
-        {options.length > 0 && (
-          <div>
-            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              {compareMode ? 'Variant A thumbnail' : 'Thumbnail option'}
-            </label>
-            <select
+          {options.length > 0 && (
+            <Select
+              label={compareMode ? 'Variant A thumbnail' : 'Thumbnail option'}
+              size="sm"
               value={primaryOption?.id || ''}
               onChange={(e) => setSelectedOptionId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
-            >
-              {options.map((o, idx) => (
-                <option key={o.id} value={o.id}>
-                  {o.chosen ? '★ ' : ''}Option {idx + 1}: {o.textOverlay || o.concept || 'Untitled'}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+              options={options.map((o, idx) => ({
+                value: o.id,
+                label: `${o.chosen ? '★ ' : ''}Option ${idx + 1}: ${o.textOverlay || o.concept || 'Untitled'}`,
+              }))}
+            />
+          )}
 
-        {compareMode && options.length >= 2 && (
-          <div>
-            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              Variant B thumbnail
-            </label>
-            <select
+          {compareMode && options.length >= 2 && (
+            <Select
+              label="Variant B thumbnail"
+              size="sm"
               value={secondaryOption?.id || ''}
               onChange={(e) => setCompareOptionId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
-            >
-              {options
+              options={options
                 .filter((o) => o.id !== primaryOption?.id)
-                .map((o, idx) => (
-                  <option key={o.id} value={o.id}>
-                    {o.chosen ? '★ ' : ''}Alt {idx + 1}: {o.textOverlay || o.concept || 'Untitled'}
-                  </option>
-                ))}
-            </select>
-          </div>
-        )}
-      </div>
+                .map((o, idx) => ({
+                  value: o.id,
+                  label: `${o.chosen ? '★ ' : ''}Alt ${idx + 1}: ${o.textOverlay || o.concept || 'Untitled'}`,
+                }))}
+            />
+          )}
+        </div>
 
-      {/* Preview stage */}
-      <div
-        className={cn(
-          'rounded-xl p-4 sm:p-5 border',
-          darkPreview
-            ? 'bg-[#0F0F0F] border-slate-800'
-            : 'bg-[#F9F9F9] border-slate-200'
-        )}
-      >
         <div
           className={cn(
-            'grid gap-4',
-            compareMode && secondaryOption ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1',
-            !compareMode && layout === 'desktop' && 'max-w-[400px]',
-            !compareMode && layout === 'sidebar' && 'max-w-[420px]'
+            'rounded-[var(--cs-radius-card)] p-4 sm:p-5 border',
+            darkPreview
+              ? 'bg-[#0F0F0F] border-[#272727]'
+              : 'bg-[#F9F9F9] border-[#E5E5E5]'
           )}
         >
-          <div className="space-y-1.5">
-            {compareMode && (
-              <span className="inline-block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                Variant A
-              </span>
+          <div
+            className={cn(
+              'grid gap-4',
+              compareMode && secondaryOption ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1',
+              !compareMode && layout === 'desktop' && 'max-w-[400px]',
+              !compareMode && layout === 'sidebar' && 'max-w-[420px]'
             )}
-            <ThumbnailCardVisual
-              option={primaryOption}
-              video={video}
-              channel={channel}
-              layout={layout}
-              darkMode={darkPreview}
-              titleText={activeTitle}
-            />
-          </div>
-
-          {compareMode && secondaryOption && (
+          >
             <div className="space-y-1.5">
-              <span className="inline-block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                Variant B
-              </span>
+              {compareMode && (
+                <span className="inline-block text-[10px] font-mono font-semibold uppercase tracking-wide text-[#AAAAAA]">
+                  Variant A
+                </span>
+              )}
               <ThumbnailCardVisual
-                option={secondaryOption}
+                option={primaryOption}
                 video={video}
                 channel={channel}
                 layout={layout}
@@ -350,9 +305,25 @@ export function ThumbnailFeedMockup({
                 titleText={activeTitle}
               />
             </div>
-          )}
+
+            {compareMode && secondaryOption && (
+              <div className="space-y-1.5">
+                <span className="inline-block text-[10px] font-mono font-semibold uppercase tracking-wide text-[#AAAAAA]">
+                  Variant B
+                </span>
+                <ThumbnailCardVisual
+                  option={secondaryOption}
+                  video={video}
+                  channel={channel}
+                  layout={layout}
+                  darkMode={darkPreview}
+                  titleText={activeTitle}
+                />
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-    </section>
+      </CardContent>
+    </Card>
   );
 }

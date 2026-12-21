@@ -9,7 +9,13 @@ import {
   ShieldOff,
   Trash2,
 } from 'lucide-react';
-import { ErrorBanner, Modal } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  ErrorBanner,
+  Modal,
+  Select,
+} from '@/src/components/ui/Primitives';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { scriptRepo, sharedLinkRepo } from '@/src/data/repositories';
 import { formatDateTime } from '@/src/lib/utils';
@@ -169,14 +175,14 @@ export function ShareVideoButton({ video, channel }: { video: Video; channel: Ch
 
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="sm"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+        leftIcon={<Link2 className="w-3.5 h-3.5" />}
       >
-        <Link2 className="w-3.5 h-3.5" />
         Share
-      </button>
+      </Button>
 
       <Modal
         open={open}
@@ -185,18 +191,18 @@ export function ShareVideoButton({ video, channel }: { video: Video; channel: Ch
         maxWidth="max-w-xl"
       >
         <div className="space-y-5">
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          <p className="text-xs text-fg-secondary leading-relaxed">
             Creates an unguessable, read-only link for an editor or thumbnail designer. No login required to view, and private analytics, sponsors, or email addresses are never included.
           </p>
 
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0D11]/60 p-4 space-y-3">
-            <div className="flex flex-wrap items-center gap-4 text-xs">
+          <div className="rounded-[var(--cs-radius-card)] border border-line bg-surface-secondary/60 p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-fg">
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeScript}
                   onChange={(e) => setIncludeScript(e.target.checked)}
-                  className="rounded border-slate-300 dark:border-slate-700"
+                  className="rounded border-line accent-[var(--cs-accent)]"
                 />
                 Include latest script
               </label>
@@ -205,7 +211,7 @@ export function ShareVideoButton({ video, channel }: { video: Video; channel: Ch
                   type="checkbox"
                   checked={includeEditNotes}
                   onChange={(e) => setIncludeEditNotes(e.target.checked)}
-                  className="rounded border-slate-300 dark:border-slate-700"
+                  className="rounded border-line accent-[var(--cs-accent)]"
                 />
                 Include edit notes &amp; specs
               </label>
@@ -213,48 +219,46 @@ export function ShareVideoButton({ video, channel }: { video: Video; channel: Ch
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs">
-                <label htmlFor="share-expiry" className="text-slate-600 dark:text-slate-400">
+                <label htmlFor="share-expiry" className="text-fg-secondary whitespace-nowrap">
                   Expires in
                 </label>
-                <select
+                <Select
                   id="share-expiry"
+                  size="sm"
                   value={expiry}
                   onChange={(e) => setExpiry(e.target.value as ExpiryOption)}
-                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#13161C] px-2.5 py-1 text-xs"
-                >
-                  <option value="7d">7 days</option>
-                  <option value="30d">30 days</option>
-                  <option value="never">Never</option>
-                </select>
+                  className="w-32"
+                  options={[
+                    { value: '7d', label: '7 days' },
+                    { value: '30d', label: '30 days' },
+                    { value: 'never', label: 'Never' },
+                  ]}
+                />
               </div>
-              <button
-                type="button"
-                disabled={creating}
+              <Button
+                variant="primary"
+                size="sm"
+                loading={creating}
                 onClick={() => void handleCreateLink()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                leftIcon={<Link2 className="w-3.5 h-3.5" />}
               >
-                {creating ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Link2 className="w-3.5 h-3.5" />
-                )}
                 {creating ? 'Creating…' : 'Create & copy link'}
-              </button>
+              </Button>
             </div>
           </div>
 
           {error && <ErrorBanner message={error} />}
 
           <div className="space-y-2">
-            <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <h4 className="text-xs font-semibold text-fg">
               Active &amp; past links ({links.length})
             </h4>
             {loading ? (
               <div className="py-6 flex justify-center">
-                <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+                <Loader2 className="w-5 h-5 animate-spin text-fg-muted" />
               </div>
             ) : links.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
+              <p className="text-xs text-fg-secondary py-3">
                 No share links created for this video yet.
               </p>
             ) : (
@@ -266,27 +270,27 @@ export function ShareVideoButton({ video, channel }: { video: Video; channel: Ch
                   return (
                     <div
                       key={link.id}
-                      className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2 text-xs"
+                      className="rounded-[var(--cs-radius-card)] border border-line bg-surface p-3 space-y-2 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[260px]">
+                        <span className="font-mono text-[11px] text-fg-secondary truncate max-w-[260px]">
                           /share/{link.id.slice(0, 14)}…
                         </span>
-                        <span
-                          className={
-                            link.revoked || expired
-                              ? 'px-1.5 py-0.5 rounded bg-red-500/12 text-red-700 dark:text-red-300 text-[10px] font-medium'
-                              : 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[10px] font-medium'
-                          }
-                        >
-                          {link.revoked ? 'Revoked' : expired ? 'Expired' : (
-                            <>
-                              <CheckCircle2 className="w-2.5 h-2.5" /> Active
-                            </>
-                          )}
-                        </span>
+                        {link.revoked ? (
+                          <Badge variant="error" size="sm">Revoked</Badge>
+                        ) : expired ? (
+                          <Badge variant="error" size="sm">Expired</Badge>
+                        ) : (
+                          <Badge
+                            variant="success"
+                            size="sm"
+                            icon={<CheckCircle2 className="w-3 h-3" />}
+                          >
+                            Active
+                          </Badge>
+                        )}
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="text-[11px] text-fg-secondary font-mono">
                         {link.includeScript ? 'Script' : 'No script'} ·{' '}
                         {link.includeEditNotes ? 'Edit notes' : 'No edit notes'} ·{' '}
                         {link.expiresAtMs === 0
@@ -294,45 +298,50 @@ export function ShareVideoButton({ video, channel }: { video: Video; channel: Ch
                           : `Expires ${formatDateTime(new Date(link.expiresAtMs).toISOString())}`}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={() => handleCopy(link.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                          leftIcon={<ClipboardCopy className="w-3 h-3" />}
                         >
-                          <ClipboardCopy className="w-3 h-3" /> Copy
-                        </button>
+                          Copy
+                        </Button>
                         <a
                           href={shareUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                          className="inline-flex items-center justify-center gap-1.5 h-[var(--cs-control-sm)] px-3 text-[13px] font-medium rounded-[var(--cs-radius-button)] border border-line bg-surface text-fg hover:bg-surface-elevated hover:border-line-strong transition-colors whitespace-nowrap"
                         >
                           <ExternalLink className="w-3 h-3" /> Open
                         </a>
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
+                          size="sm"
                           disabled={isBusy}
                           onClick={() => void handleRefreshSnapshot(link)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                          leftIcon={<RefreshCw className="w-3 h-3" />}
                         >
-                          <RefreshCw className="w-3 h-3" /> Sync latest
-                        </button>
-                        <button
-                          type="button"
+                          Sync latest
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           disabled={isBusy}
                           onClick={() => void handleToggleRevoke(link)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                          leftIcon={<ShieldOff className="w-3 h-3" />}
                         >
-                          <ShieldOff className="w-3 h-3" /> {link.revoked ? 'Restore' : 'Revoke'}
-                        </button>
-                        <button
-                          type="button"
+                          {link.revoked ? 'Restore' : 'Revoke'}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           disabled={isBusy}
                           onClick={() => void handleDelete(link)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50"
+                          leftIcon={<Trash2 className="w-3 h-3" />}
+                          className="text-danger-text hover:bg-danger-soft hover:text-danger-text"
                         >
-                          <Trash2 className="w-3 h-3" /> Delete
-                        </button>
+                          Delete
+                        </Button>
                       </div>
                     </div>
                   );

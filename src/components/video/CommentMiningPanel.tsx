@@ -2,12 +2,17 @@ import { useMemo, useState } from 'react';
 import {
   HelpCircle,
   Lightbulb,
-  Loader2,
   MessageSquare,
   RefreshCw,
   ThumbsUp,
 } from 'lucide-react';
-import { ErrorBanner } from '@/src/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  Tabs,
+} from '@/src/components/ui/Primitives';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useStudio } from '@/src/contexts/StudioContext';
 import { extractYouTubeVideoId } from '@/src/services/youtubeAnalyticsService';
@@ -16,7 +21,7 @@ import {
   YouTubeStudioAuthError,
   type YouTubeCommentItem,
 } from '@/src/services/youtubeStudioService';
-import { cn, formatDateShort } from '@/src/lib/utils';
+import { formatDateShort } from '@/src/lib/utils';
 import type { Video } from '@/src/types/models';
 
 type CommentFilter = 'questions' | 'all' | 'top';
@@ -113,33 +118,27 @@ export function CommentMiningPanel({ video }: { video: Video }) {
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] overflow-hidden">
-      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+    <Card padding="none" className="overflow-hidden">
+      <div className="px-5 py-3.5 border-b border-line-subtle flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <MessageSquare className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+          <MessageSquare className="w-4 h-4 text-fg-secondary shrink-0" />
           <div>
-            <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Comment mining &amp; viewer questions
-            </h4>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <h4 className="cs-card-title">Comment mining &amp; viewer questions</h4>
+            <p className="text-[11px] text-fg-secondary">
               Pull top comments from YouTube and turn recurring questions into new ideas in one click.
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          disabled={loading}
+        <Button
+          variant="outline"
+          size="sm"
+          loading={loading}
           onClick={() => void handleFetch()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+          leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
         >
-          {loading ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <RefreshCw className="w-3.5 h-3.5" />
-          )}
           {loaded ? 'Refresh comments' : 'Fetch comments'}
-        </button>
+        </Button>
       </div>
 
       {error && (
@@ -150,55 +149,40 @@ export function CommentMiningPanel({ video }: { video: Video }) {
 
       {loaded && (
         <div className="p-4 space-y-3">
-          <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-[#0B0D11]">
-            {(
-              [
-                { key: 'questions', label: 'Questions', count: questionCount },
-                { key: 'top', label: 'Top liked', count: comments.length },
-                { key: 'all', label: 'All', count: comments.length },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFilter(tab.key)}
-                className={cn(
-                  'px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors',
-                  filter === tab.key
-                    ? 'bg-white dark:bg-[#13161C] text-slate-900 dark:text-slate-100 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                )}
-              >
-                {tab.label} <span className="font-mono opacity-75 ml-0.5">{tab.count}</span>
-              </button>
-            ))}
-          </div>
+          <Tabs<CommentFilter>
+            variant="segmented"
+            ariaLabel="Filter comments"
+            value={filter}
+            onChange={setFilter}
+            items={[
+              { value: 'questions', label: 'Questions', count: questionCount },
+              { value: 'top', label: 'Top liked', count: comments.length },
+              { value: 'all', label: 'All', count: comments.length },
+            ]}
+          />
 
           {filtered.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
+            <p className="text-xs text-fg-secondary py-4 text-center">
               {filter === 'questions'
                 ? 'No question comments detected. Try switching to All or Top liked.'
                 : 'No comments available on this video.'}
             </p>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-80 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <div className="divide-y divide-line-subtle max-h-80 overflow-y-auto rounded-[var(--cs-radius-card)] border border-line bg-surface">
               {filtered.map((comment) => (
                 <div
                   key={comment.id}
-                  className="p-3 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                  className="p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
                 >
                   <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {comment.authorName}
-                      </span>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-fg-secondary">
+                      <span className="font-semibold text-fg">{comment.authorName}</span>
                       {comment.isQuestion && (
-                        <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-medium">
-                          <HelpCircle className="w-3 h-3" />
+                        <Badge variant="warning" size="sm" icon={<HelpCircle className="w-3 h-3" />}>
                           Question
-                        </span>
+                        </Badge>
                       )}
-                      <span className="inline-flex items-center gap-0.5 font-mono tabular-nums">
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                         <ThumbsUp className="w-3 h-3" />
                         {comment.likeCount}
                       </span>
@@ -206,26 +190,26 @@ export function CommentMiningPanel({ video }: { video: Video }) {
                         <span className="font-mono">{formatDateShort(comment.publishedAt)}</span>
                       )}
                     </div>
-                    <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap break-words">
+                    <p className="text-xs text-fg leading-relaxed whitespace-pre-wrap break-words">
                       {comment.text}
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={creatingId === comment.id}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={creatingId === comment.id}
                     onClick={() => void handleTurnIntoIdea(comment)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/30 shrink-0 disabled:opacity-50"
+                    leftIcon={<Lightbulb className="w-3.5 h-3.5" />}
                   >
-                    <Lightbulb className="w-3.5 h-3.5" />
                     {creatingId === comment.id ? 'Creating…' : 'Turn into Idea'}
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
           )}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

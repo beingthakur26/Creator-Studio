@@ -1,5 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { ExternalLink, FolderPlus, HardDrive, Loader2, Save } from 'lucide-react';
+import { ExternalLink, FolderPlus, HardDrive, Save } from 'lucide-react';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+  Textarea,
+} from '@/src/components/ui/Primitives';
 import { DrivePickerModal } from '@/src/components/video/DrivePickerModal';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useStudio } from '@/src/contexts/StudioContext';
@@ -84,130 +94,114 @@ export function VideoEditNotesTab({
   }
 
   return (
-    <form onSubmit={(e) => void handleSave(e)} className="max-w-3xl space-y-5">
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#13161C] p-5 space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-            Video file link (Google Drive / Dropbox)
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="url"
-              value={driveLink}
-              onChange={(e) => setDriveLink(e.target.value)}
-              placeholder="https://drive.google.com/..."
-              className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
-            />
-            {isValidSafeUrl(driveLink) && (
-              <a
-                href={driveLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                Open <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setDrivePickerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-            >
-              <HardDrive className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              Pick from Google Drive
-            </button>
-            <button
-              type="button"
-              disabled={creatingFolders}
-              onClick={() => void handleCreateFolders()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
-              {creatingFolders ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <FolderPlus className="w-3.5 h-3.5 text-amber-500" />
-              )}
-              {creatingFolders ? 'Creating folders…' : 'Create production folders'}
-            </button>
-          </div>
-        </div>
+    <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
+      <Card padding="md">
+        <CardHeader>
+          <CardTitle>Editing notes &amp; production specs</CardTitle>
+          <CardDescription>
+            Link your Google Drive project folder and give editors clear style, audio, and pacing specs.
+          </CardDescription>
+        </CardHeader>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Style</label>
-            <input
-              type="text"
+        <CardContent className="pt-4 space-y-4">
+          <div className="space-y-2">
+            <div className="flex items-start gap-2">
+              <Input
+                label="Video file link (Google Drive / Dropbox)"
+                type="url"
+                value={driveLink}
+                onChange={(e) => setDriveLink(e.target.value)}
+                placeholder="https://drive.google.com/..."
+                wrapperClassName="flex-1"
+              />
+              {isValidSafeUrl(driveLink) && (
+                <a
+                  href={driveLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-[25px] inline-flex items-center justify-center gap-1 h-[var(--cs-control-md)] px-3 rounded-[var(--cs-radius-button)] border border-line bg-surface text-xs font-medium text-fg hover:bg-surface-hover shrink-0 transition-colors"
+                >
+                  Open <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDrivePickerOpen(true)}
+                leftIcon={<HardDrive className="w-3.5 h-3.5 text-fg-secondary" />}
+              >
+                Pick from Google Drive
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                loading={creatingFolders}
+                onClick={() => void handleCreateFolders()}
+                leftIcon={<FolderPlus className="w-3.5 h-3.5 text-warning-text" />}
+              >
+                {creatingFolders ? 'Creating folders…' : 'Create production folders'}
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Style"
               value={specs.style}
               onChange={(e) => setSpecs((s) => ({ ...s, style: e.target.value }))}
               placeholder="e.g., Documentary calm, clean lower thirds"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Music</label>
-            <input
-              type="text"
+            <Input
+              label="Music"
               value={specs.music}
               onChange={(e) => setSpecs((s) => ({ ...s, music: e.target.value }))}
               placeholder="Track names or BPM mood"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">SFX</label>
-            <input
-              type="text"
+            <Input
+              label="SFX"
               value={specs.sfx}
               onChange={(e) => setSpecs((s) => ({ ...s, sfx: e.target.value }))}
               placeholder="Risers, subtle clicks, room tone"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Pacing notes</label>
-            <input
-              type="text"
+            <Input
+              label="Pacing notes"
               value={specs.pacing}
               onChange={(e) => setSpecs((s) => ({ ...s, pacing: e.target.value }))}
               placeholder="Cut pattern changes every 12–18s"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
             />
           </div>
-        </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">B-roll list</label>
-          <textarea
+          <Textarea
+            label="B-roll list"
             value={specs.bRoll}
             onChange={(e) => setSpecs((s) => ({ ...s, bRoll: e.target.value }))}
             rows={3}
             placeholder="List key shots, overlays, or archive footage…"
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
           />
-        </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">General edit notes</label>
-          <textarea
+          <Textarea
+            label="General edit notes"
             value={editNotes}
             onChange={(e) => setEditNotes(e.target.value)}
             rows={5}
             placeholder="Timecode notes, color grade targets, audio mix reminders…"
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B0D11] px-3 py-2 text-sm"
           />
-        </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" />
-          {saving ? 'Saving…' : 'Save edit notes'}
-        </button>
-      </div>
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              loading={saving}
+              leftIcon={<Save className="w-4 h-4" />}
+            >
+              {saving ? 'Saving…' : 'Save edit notes'}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       <DrivePickerModal
         open={drivePickerOpen}
