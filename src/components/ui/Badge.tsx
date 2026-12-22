@@ -10,7 +10,7 @@ const VARIANT_CLASSES: Record<BadgeVariant, string> = {
   warning: 'bg-warning-soft text-warning-text border-[var(--cs-warning-border)]',
   error: 'bg-danger-soft text-danger-text border-[var(--cs-error-border)]',
   info: 'bg-info-soft text-info-text border-[var(--cs-info-border)]',
-  accent: 'bg-accent-soft text-accent border-[var(--cs-accent-border)]',
+  accent: 'bg-accent-soft text-accent-text border-[var(--cs-accent-border)]',
 };
 
 const SIZE_CLASSES: Record<BadgeSize, string> = {

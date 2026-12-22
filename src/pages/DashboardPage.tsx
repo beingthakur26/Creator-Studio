@@ -232,7 +232,7 @@ export function DashboardPage() {
                 >
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: ch?.color || '#FF0033' }}
+                    style={{ backgroundColor: ch?.color || 'var(--cs-accent)' }}
                     aria-hidden="true"
                   />
                   <span className="font-medium text-fg truncate">{video.title}</span>

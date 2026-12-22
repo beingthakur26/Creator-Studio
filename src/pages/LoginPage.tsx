@@ -8,13 +8,13 @@ export function LoginPage({ accessDenied = false }: { accessDenied?: boolean }) 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-canvas text-fg">
       {/* Left studio hero photo */}
-      <div className="relative hidden lg:block lg:col-span-7 overflow-hidden bg-[#181818]">
+      <div className="relative hidden lg:block lg:col-span-7 overflow-hidden bg-[#111619]">
         <img
           src="/src/assets/images/studio_hero_banner_1797684741120.jpg"
           alt="Modern creator editing studio desk"
           className="w-full h-full object-cover opacity-80"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/40 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#111619] via-[#111619]/40 to-transparent" />
         <div className="absolute bottom-10 left-10 right-10 max-w-lg text-white">
           <p className="text-[11px] font-mono font-medium tracking-wide text-white/75 mb-3">
             MULTI-CHANNEL PRODUCTION

@@ -475,7 +475,7 @@ export function ChannelCompetitorsTab({ channelId }: { channelId: string }) {
                     <ChannelAvatar
                       src={comp.avatarUrl}
                       name={comp.name}
-                      color="#242424"
+                      color="#222B30"
                       size="md"
                     />
                     <div className="min-w-0">

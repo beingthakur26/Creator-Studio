@@ -587,7 +587,7 @@ export function ChannelCalendarView({
                         const dot = !scopedChannelId && ch ? (
                           <span
                             className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: ch.color || '#FF0033' }}
+                            style={{ backgroundColor: ch.color || 'var(--cs-accent)' }}
                             aria-hidden="true"
                           />
                         ) : null;

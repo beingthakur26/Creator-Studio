@@ -184,7 +184,7 @@ export function ChannelCard({
       {/* Banner strip */}
       <div
         className="h-20 w-full shrink-0 bg-surface-secondary overflow-hidden"
-        style={!channel.bannerUrl || bannerFailed ? { backgroundColor: channel.color || '#242424' } : undefined}
+        style={!channel.bannerUrl || bannerFailed ? { backgroundColor: channel.color || '#222B30' } : undefined}
       >
         {channel.bannerUrl && !bannerFailed && (
           <img

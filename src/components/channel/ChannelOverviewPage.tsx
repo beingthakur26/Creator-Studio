@@ -451,7 +451,7 @@ export function ChannelOverviewPage({
                 ) : (
                   <div
                     className="w-16 h-16 sm:w-20 sm:h-20 rounded-[var(--cs-radius-card)] flex items-center justify-center font-display text-xl sm:text-2xl font-bold text-white border-2 border-surface shadow-[var(--cs-shadow-sm)] select-none"
-                    style={{ backgroundColor: channel.color || '#FF0033' }}
+                    style={{ backgroundColor: channel.color || 'var(--cs-accent)' }}
                     aria-label={channel.name}
                   >
                     {initials || 'C'}
@@ -662,7 +662,7 @@ export function ChannelOverviewPage({
                   <span className="text-fg-muted">Brand colour</span>
                   <span
                     className="w-4 h-4 rounded-[var(--cs-radius-xs)] border border-line shrink-0"
-                    style={{ backgroundColor: channel.color || '#FF0033' }}
+                    style={{ backgroundColor: channel.color || 'var(--cs-accent)' }}
                     aria-hidden="true"
                   />
                   <span className="font-mono text-fg">{channel.color || 'Default'}</span>

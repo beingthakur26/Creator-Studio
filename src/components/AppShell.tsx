@@ -352,7 +352,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <ChannelAvatar
                   src={activeChannel?.avatarUrl}
                   name={activeChannel?.name || 'Channel'}
-                  color={activeChannel?.color || '#FF0033'}
+                  color={activeChannel?.color || 'var(--cs-accent)'}
                   size="sm"
                 />
                 {!collapsed && (

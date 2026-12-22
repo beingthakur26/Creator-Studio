@@ -155,7 +155,7 @@ function IdeaCard({
         <div
           className="h-11 w-full px-3.5 flex items-center justify-between border-b border-line-subtle bg-surface-secondary/70"
           style={{
-            borderTop: `2px solid ${channelColor || '#FF0033'}`,
+            borderTop: `2px solid ${channelColor || 'var(--cs-accent)'}`,
           }}
         >
           <div className="flex items-center gap-1.5">

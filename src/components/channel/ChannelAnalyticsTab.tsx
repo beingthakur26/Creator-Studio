@@ -682,7 +682,7 @@ export function ChannelAnalyticsTab({
                   type="monotone"
                   dataKey={growthMetric}
                   name={growthMetric === 'subscribers' ? 'Subscribers' : 'Total views'}
-                  stroke={channel.color || '#FF0033'}
+                  stroke={channel.color || '#0D9DA4'}
                   strokeWidth={2.5}
                   dot={{ r: 3 }}
                   activeDot={{ r: 5 }}
@@ -801,7 +801,7 @@ export function ChannelAnalyticsTab({
                       formatter={(v) => formatCompactNumber(Number(v ?? 0))}
                       contentStyle={CHART_TOOLTIP_STYLE}
                     />
-                    <Bar dataKey="avgViews" name="Avg views" fill={channel.color || '#FF0033'} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="avgViews" name="Avg views" fill={channel.color || '#0D9DA4'} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -847,7 +847,7 @@ export function ChannelAnalyticsTab({
                           : `${value ?? 0} chars`
                       }
                     />
-                    <Scatter name="Videos" data={titleLengthScatter} fill={channel.color || '#FF0033'} />
+                    <Scatter name="Videos" data={titleLengthScatter} fill={channel.color || '#0D9DA4'} />
                   </ScatterChart>
                 </ResponsiveContainer>
               </div>
@@ -936,7 +936,7 @@ export function ChannelAnalyticsTab({
                     <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }} stroke="var(--cs-border)" />
                     <YAxis type="category" dataKey="stage" width={88} tick={{ fontSize: 11, fill: 'var(--cs-text-muted)' }} stroke="var(--cs-border)" />
                     <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                    <Bar dataKey="count" name="Videos" fill={channel.color || '#FF0033'} radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="count" name="Videos" fill={channel.color || '#0D9DA4'} radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
