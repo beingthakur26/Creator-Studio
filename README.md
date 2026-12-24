@@ -134,3 +134,5 @@ npm run build
 - **Link-based assets and thumbnails**: Assets and thumbnail options store URLs/links only (no direct binary file uploads to Cloud Storage).
 - **Allowlist maintenance**: `VITE_ALLOWED_EMAILS` (UI) and `isAllowedEmail()` inside `firestore.rules` (database) are maintained separately—keep both in sync whenever changing allowed emails.
 - **Export/import scope**: JSON backups cover all 10 collections (`channels`, `videos`, `scriptVersions`, `thumbnails`, `assets`, `competitors`, `competitorVideos`, `channelSnapshots`, `tasks`, `activityLogs`), subject to per-collection repository query limits.
+#   C r e a t o r - S t u d i o  
+ 
