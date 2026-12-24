@@ -1,0 +1,112 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-onest), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-accent: var(--cs-accent);
+  --color-accent-hover: var(--cs-accent-hover);
+  --color-accent-active: var(--cs-accent-active);
+  --color-accent-foreground: var(--cs-accent-foreground);
+  --color-accent-soft: var(--cs-accent-soft);
+
+  --color-canvas: var(--cs-bg);
+  --color-surface: var(--cs-surface);
+  --color-surface-elevated: var(--cs-surface-elevated);
+  --color-surface-hover: var(--cs-surface-hover);
+
+  --color-fg: var(--cs-text-primary);
+  --color-fg-secondary: var(--cs-text-secondary);
+  --color-fg-muted: var(--cs-text-muted);
+
+  --color-line: var(--cs-border);
+  --color-line-subtle: var(--cs-border-subtle);
+}
+
+:root {
+  --cs-accent: #0D9DA4;
+  --cs-accent-hover: #12B5BD;
+  --cs-accent-active: #0B8E94;
+  --cs-accent-foreground: #111619;
+  --cs-accent-soft: #DDF4F2;
+  --cs-accent-border: rgba(13, 157, 164, 0.35);
+
+  --cs-bg: #F4F8F7;
+  --cs-surface: #FFFFFF;
+  --cs-surface-elevated: #EAF2F1;
+  --cs-surface-hover: #E3EEEC;
+
+  --cs-text-primary: #192427;
+  --cs-text-secondary: #617070;
+  --cs-text-muted: #617070;
+
+  --cs-border: #DCE6E4;
+  --cs-border-subtle: #E7EFED;
+
+  --cs-glass-bg: rgba(255, 255, 255, 0.84);
+  --cs-glass-border: rgba(220, 230, 228, 0.92);
+  --cs-glass-shadow: 0 12px 32px rgba(17, 22, 25, 0.08), 0 1px 2px rgba(17, 22, 25, 0.04);
+
+  --cs-danger: #DC2626;
+  --cs-danger-soft: rgba(220, 38, 38, 0.08);
+}
+
+.dark {
+  --cs-accent: #0D9DA4;
+  --cs-accent-hover: #12B5BD;
+  --cs-accent-active: #0B8E94;
+  --cs-accent-foreground: #111619;
+  --cs-accent-soft: rgba(13, 157, 164, 0.14);
+  --cs-accent-border: rgba(13, 157, 164, 0.40);
+
+  --cs-bg: #111619;
+  --cs-surface: #191F23;
+  --cs-surface-elevated: #222B30;
+  --cs-surface-hover: #2A353B;
+
+  --cs-text-primary: #F4F8F7;
+  --cs-text-secondary: #A5B2B2;
+  --cs-text-muted: #849393;
+
+  --cs-border: #303B40;
+  --cs-border-subtle: #242E33;
+
+  --cs-glass-bg: rgba(25, 31, 35, 0.86);
+  --cs-glass-border: rgba(48, 59, 64, 0.85);
+  --cs-glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.24);
+
+  --cs-danger: #F87171;
+  --cs-danger-soft: rgba(248, 113, 113, 0.10);
+}
+
+html,
+body {
+  background-color: var(--cs-bg);
+  color: var(--cs-text-primary);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+.cs-glass {
+  background-color: var(--cs-glass-bg);
+  border: 1px solid var(--cs-glass-border);
+  box-shadow: var(--cs-glass-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.cs-ambient-canvas {
+  position: relative;
+  min-height: 100dvh;
+  background-color: var(--cs-bg);
+  background-image:
+    radial-gradient(640px circle at 82% 8%, rgba(13, 157, 164, 0.12), transparent 65%),
+    radial-gradient(560px circle at 12% 88%, rgba(13, 157, 164, 0.08), transparent 65%);
+}
+
+.dark .cs-ambient-canvas {
+  background-image:
+    radial-gradient(680px circle at 82% 8%, rgba(13, 157, 164, 0.11), transparent 62%),
+    radial-gradient(580px circle at 12% 88%, rgba(13, 157, 164, 0.07), transparent 62%);
+}

@@ -1,8 +1,19 @@
-import firebaseRulesPlugin from '@firebase/eslint-plugin-security-rules';
+import { FlatCompat } from '@eslint/eslintrc';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-export default [
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const compat = new FlatCompat({
+  baseDirectory: __dirname,
+});
+
+const eslintConfig = [
   {
-    ignores: ['dist/**/*', 'node_modules/**/*'],
+    ignores: ['.next/**', 'node_modules/**', 'legacy-reference/**', 'next-app/**'],
   },
-  firebaseRulesPlugin.configs['flat/recommended'],
+  ...compat.extends('next/core-web-vitals', 'next/typescript'),
 ];
+
+export default eslintConfig;
